@@ -6,259 +6,452 @@
 <title>NEXUS — 13th Chamber Foundation AI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <script src="https://js.puter.com/v2/"></script>
 <style>
   :root{
-    --bg:#07080d; --panel:#10131c; --panel2:#141824; --line:#23283a; --line2:#2d3350;
-    --text:#e8ecf7; --muted:#8b93b0; --faint:#5a6180;
-    --accent:#7d8cff; --accent2:#a9b4ff; --good:#3ee0a0; --warn:#ffc46b; --bad:#ff7d7d;
+    --bg:#FFFFFF; --bg2:#FCFCF9; --surface:#F7F7F5; --line:#E8E8E4; --line2:#D8D8D2;
+    --text:#0F1215; --muted:#5D6673; --faint:#9AA1AB;
+    --accent:#20808D; --accent2:#2B95A3; --accent-soft:#E3F0F0;
+    --good:#1F8A5D; --warn:#B4690E; --bad:#C24141;
+    --shadow:0 2px 12px rgba(20,24,28,.07), 0 1px 3px rgba(20,24,28,.05);
+    --shadow-lg:0 8px 28px rgba(20,24,28,.12), 0 2px 8px rgba(20,24,28,.06);
     --text-xs:clamp(0.75rem,0.7rem+0.25vw,0.875rem);
     --text-sm:clamp(0.875rem,0.8rem+0.35vw,1rem);
-    --text-base:clamp(1rem,0.95rem+0.25vw,1.125rem);
-    --text-lg:clamp(1.125rem,1rem+0.75vw,1.5rem);
-    --text-xl:clamp(1.5rem,1.2rem+1.25vw,2.25rem);
-    --s1:0.25rem;--s2:0.5rem;--s3:0.75rem;--s4:1rem;--s6:1.5rem;--s8:2rem;
-    --font-body:'IBM Plex Sans',system-ui,sans-serif;
+    --text-base:clamp(1rem,0.95rem+0.25vw,1.0625rem);
+    --text-lg:clamp(1.125rem,1rem+0.75vw,1.375rem);
+    --text-xl:clamp(1.5rem,1.2rem+1.25vw,2.125rem);
+    --s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s6:1.5rem;--s8:2rem;--s12:3rem;
+    --font-body:'Inter',system-ui,-apple-system,sans-serif;
     --font-mono:'IBM Plex Mono','Courier New',monospace;
   }
+  [data-theme="dark"]{
+    --bg:#101214; --bg2:#0C0E10; --surface:#191C1F; --line:#26292D; --line2:#33373C;
+    --text:#E8EAED; --muted:#9AA1AB; --faint:#5D6673;
+    --accent:#3FA3B0; --accent2:#5BB8C4; --accent-soft:#17282B;
+    --shadow:0 2px 12px rgba(0,0,0,.3); --shadow-lg:0 8px 28px rgba(0,0,0,.45);
+  }
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-  html{-webkit-text-size-adjust:none;text-size-adjust:none;-webkit-font-smoothing:antialiased}
-  body{min-height:100dvh;line-height:1.6;font-family:var(--font-body);font-size:var(--text-base);color:var(--text);background:var(--bg);display:flex;flex-direction:column}
+  html{-webkit-text-size-adjust:none;text-size-adjust:none;-webkit-font-smoothing:antialiased;scroll-behavior:smooth}
+  body{min-height:100dvh;line-height:1.65;font-family:var(--font-body);font-size:var(--text-base);color:var(--text);background:var(--bg);display:flex;flex-direction:column;transition:background .2s,color .2s}
   button{cursor:pointer;background:none;border:none;color:inherit;font:inherit}
   input,textarea,select{font:inherit;color:inherit}
   a{color:inherit;text-decoration:none}
-  ::selection{background:rgba(125,140,255,.3)}
-  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  ::selection{background:var(--accent-soft)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 
   /* header */
-  header{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;padding:var(--s2) var(--s4);border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(7,8,13,.92);backdrop-filter:blur(10px);z-index:5}
+  header{display:flex;align-items:center;gap:var(--s3);padding:var(--s2) var(--s4);border-bottom:1px solid var(--line);position:sticky;top:0;background:color-mix(in oklab,var(--bg) 88%,transparent);backdrop-filter:blur(10px);z-index:10}
   .logo{display:flex;gap:var(--s2);align-items:center}
-  .mark{width:30px;height:30px;border-radius:8px;border:1px solid var(--line2);display:grid;place-items:center;font-family:var(--font-mono);font-size:12px;color:var(--accent)}
-  .logo b{font-family:var(--font-mono);letter-spacing:.08em;font-size:14px}
-  .logo small{display:block;color:var(--muted);font-size:10px;letter-spacing:.14em;font-family:var(--font-mono)}
-  .head-status{margin-left:auto;display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
-  .chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted)}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--faint)}
-  .dot.on{background:var(--good);box-shadow:0 0 6px var(--good)}
+  .logo .mark{width:28px;height:28px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font-family:var(--font-mono);font-size:13px;font-weight:600}
+  .logo b{font-size:var(--text-base);font-weight:700;letter-spacing:-.01em}
+  .logo small{color:var(--muted);font-size:var(--text-xs)}
+  .head-right{margin-left:auto;display:flex;gap:var(--s2);align-items:center}
+  .icon-btn{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
+  .icon-btn:hover{background:var(--surface);color:var(--text)}
+  .live{display:inline-flex;align-items:center;gap:6px;font-size:var(--text-xs);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .live .dot{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+  .live .dot.on{background:var(--good)}
 
-  /* layout */
-  .shell{display:grid;grid-template-columns:250px 1fr;flex:1;min-height:0}
-  @media(max-width:860px){.shell{grid-template-columns:1fr}.side{display:none}}
+  /* landing */
+  .landing{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--s8) var(--s4);gap:var(--s6)}
+  .landing .wordmark{font-size:var(--text-xl);font-weight:700;letter-spacing:-.02em;text-align:center}
+  .landing .wordmark span{color:var(--accent)}
+  .landing .tag{color:var(--muted);text-align:center;max-width:46ch;font-size:var(--text-sm)}
+  .composer{width:100%;max-width:680px;background:var(--bg);border:1px solid var(--line2);border-radius:18px;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s}
+  .composer:focus-within{border-color:var(--accent);box-shadow:var(--shadow-lg)}
+  .composer textarea{width:100%;border:none;background:none;resize:none;padding:var(--s4) var(--s4) var(--s2);font-size:var(--text-base);line-height:1.55;max-height:160px;outline:none;min-height:56px}
+  .composer textarea::placeholder{color:var(--faint)}
+  .composer .bar{display:flex;align-items:center;gap:var(--s1);padding:var(--s2) var(--s3);flex-wrap:wrap}
+  .bar .tool{display:inline-flex;align-items:center;gap:6px;font-size:var(--text-xs);color:var(--muted);border-radius:10px;padding:6px 10px;border:1px solid transparent}
+  .bar .tool:hover{background:var(--surface);color:var(--text)}
+  .bar .tool.on{color:var(--accent);background:var(--accent-soft)}
+  .bar .tool.rec{color:#C24141;background:#FDEDED;animation:recpulse 1.4s infinite}
+  [data-theme="dark"] .bar .tool.rec{background:#3A2224}
+  @keyframes recpulse{0%,100%{box-shadow:0 0 0 0 rgba(194,65,65,.25)}50%{box-shadow:0 0 0 6px rgba(194,65,65,0)}}
+  .bar select.tool{border:1px solid var(--line);background:var(--bg);padding:6px 8px}
+  .send{margin-left:auto;width:34px;height:34px;border-radius:10px;background:var(--text);color:var(--bg);display:grid;place-items:center;flex-shrink:0}
+  .send:hover{background:var(--accent)}
+  .send:disabled{opacity:.35;cursor:default}
+  .chips{display:flex;gap:var(--s2);flex-wrap:wrap;justify-content:center;max-width:720px}
+  .chip{font-size:var(--text-xs);color:var(--muted);border:1px solid var(--line);background:var(--bg2);border-radius:999px;padding:6px 14px}
+  .chip:hover{border-color:var(--accent);color:var(--text)}
+  .chip.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+  .dc-row{display:flex;gap:var(--s4);flex-wrap:wrap;justify-content:center;color:var(--faint);font-size:var(--text-xs)}
+  .dc-row a{color:var(--muted)}
+  .dc-row a:hover{color:var(--accent)}
 
-  /* sidebar */
-  .side{border-right:1px solid var(--line);padding:var(--s4);display:flex;flex-direction:column;gap:var(--s4);overflow-y:auto}
-  .side h2{font-family:var(--font-mono);font-size:10px;letter-spacing:.18em;color:var(--faint);text-transform:uppercase;margin-bottom:var(--s2)}
-  .route{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:var(--s2) var(--s3);border-radius:8px;border:1px solid transparent;color:var(--muted)}
-  .route b{font-size:var(--text-sm);color:var(--text);font-weight:500}
-  .route span{font-size:var(--text-xs);color:var(--faint)}
-  .route:hover{background:var(--panel2)}
-  .route.active{background:var(--panel2);border-color:var(--line2)}
-  .route.active b{color:var(--accent2)}
-  .dc{border:1px solid var(--line);border-radius:12px;padding:var(--s3);display:flex;flex-direction:column;gap:var(--s2)}
-  .dc b{font-size:var(--text-sm);font-weight:500}
-  .dc span{font-size:var(--text-xs);color:var(--muted)}
-  .dc a{font-family:var(--font-mono);font-size:11px;color:var(--accent2);border:1px solid var(--line2);border-radius:8px;padding:5px 8px;text-align:center}
-  .dc a:hover{background:var(--panel2)}
-
-  /* chat */
-  .chat{display:flex;flex-direction:column;min-height:0}
-  .thread{flex:1;overflow-y:auto;padding:var(--s6) var(--s4);scroll-behavior:smooth}
-  .thread-inner{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:var(--s4)}
-  .msg{display:flex;gap:var(--s3)}
-  .avatar{width:30px;height:30px;border-radius:8px;flex-shrink:0;display:grid;place-items:center;font-family:var(--font-mono);font-size:11px;border:1px solid var(--line2);color:var(--muted);margin-top:2px}
-  .msg.user .avatar{color:var(--accent)}
-  .bubble{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:var(--s3) var(--s4);min-width:0;flex:1;overflow-wrap:anywhere}
-  .msg.user .bubble{background:var(--panel2);border-color:var(--line2)}
-  .bubble .who{font-family:var(--font-mono);font-size:10px;letter-spacing:.12em;color:var(--faint);margin-bottom:var(--s1);display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}
-  .bubble p{margin:0 0 var(--s2)}
-  .bubble p:last-child{margin:0}
-  .bubble code{font-family:var(--font-mono);font-size:.9em;background:#0b0e17;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
-  .bubble pre{background:#0b0e17;border:1px solid var(--line);border-radius:10px;padding:var(--s3);overflow-x:auto;margin:var(--s2) 0}
-  .bubble pre code{border:none;padding:0;background:none}
-  .deep-badge{font-family:var(--font-mono);font-size:10px;color:var(--warn);border:1px solid rgba(255,196,107,.35);border-radius:6px;padding:1px 6px}
-  .thinking{display:flex;gap:6px;color:var(--faint);font-family:var(--font-mono);font-size:12px;padding:var(--s2) 0}
+  /* thread */
+  .thread-wrap{flex:1;display:flex;flex-direction:column;min-height:0}
+  .thread{flex:1;overflow-y:auto;padding:var(--s8) var(--s4) 140px}
+  .thread-inner{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:var(--s8)}
+  .q{font-size:var(--text-lg);font-weight:600;letter-spacing:-.01em;white-space:pre-wrap;overflow-wrap:anywhere}
+  .q img{max-width:280px;border-radius:12px;margin-top:var(--s2)}
+  .q .att{display:inline-block;font-size:var(--text-xs);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin-top:var(--s2)}
+  .a{color:var(--text);overflow-wrap:anywhere}
+  .a p{margin:0 0 var(--s3)}
+  .a code{font-family:var(--font-mono);font-size:.88em;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+  .a pre{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:var(--s3);overflow-x:auto;margin:var(--s2) 0 var(--s4)}
+  .a pre code{border:none;padding:0;background:none}
+  .a .who{font-size:var(--text-xs);color:var(--faint);margin-bottom:var(--s1);display:flex;gap:var(--s2);align-items:center}
+  .badge{font-size:var(--text-xs);color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:1px 8px}
+  .details-note{font-size:var(--text-xs);color:var(--faint)}
+  .thinking{display:flex;gap:6px;align-items:center;color:var(--faint);font-size:var(--text-sm);padding:var(--s2) 0}
   .thinking i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.2s infinite}
   .thinking i:nth-child(2){animation-delay:.2s}.thinking i:nth-child(3){animation-delay:.4s}
   @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
-
-  /* welcome */
-  .welcome{max-width:820px;margin:0 auto;text-align:center;padding:var(--s8) var(--s4)}
-  .welcome h1{font-family:var(--font-mono);font-size:var(--text-xl);letter-spacing:.06em;margin-bottom:var(--s2)}
-  .welcome h1 span{color:var(--accent)}
-  .welcome p{color:var(--muted);max-width:52ch;margin:0 auto var(--s4)}
-  .seeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--s2)}
-  .seed{border:1px solid var(--line);border-radius:12px;padding:var(--s3);text-align:left;color:var(--muted);font-size:var(--text-sm);background:var(--panel)}
-  .seed:hover{border-color:var(--line2);color:var(--text)}
-  .seed b{display:block;color:var(--text);font-weight:500;margin-bottom:2px}
-
-  /* composer */
-  .composer{border-top:1px solid var(--line);padding:var(--s3) var(--s4);background:rgba(7,8,13,.92)}
-  .composer-inner{max-width:820px;margin:0 auto}
-  .toolbar{display:flex;gap:var(--s2);align-items:center;margin-bottom:var(--s2);flex-wrap:wrap}
-  .tool{font-family:var(--font-mono);font-size:11px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
-  .tool:hover{color:var(--text);border-color:var(--line2)}
-  .tool.on{color:var(--warn);border-color:rgba(255,196,107,.5)}
-  .tool.model{color:var(--accent2)}
-  select.tool{background:var(--panel);padding:4px 8px}
-  .inputbox{display:flex;gap:var(--s2);align-items:flex-end}
-  .inputbox textarea{flex:1;resize:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:var(--s3) var(--s4);font-family:var(--font-body);font-size:var(--text-base);color:var(--text);max-height:140px;outline:none}
-  .inputbox textarea:focus{border-color:var(--line2)}
-  .send{width:44px;height:44px;border-radius:12px;background:var(--accent);color:#0a0c14;display:grid;place-items:center;flex-shrink:0}
-  .send:hover{background:var(--accent2)}
-  .send:disabled{opacity:.4;cursor:default}
-  .hint{font-family:var(--font-mono);font-size:10px;color:var(--faint);margin-top:var(--s2);display:flex;gap:var(--s3);flex-wrap:wrap}
-
-  footer{border-top:1px solid var(--line);padding:var(--s2) var(--s4);font-family:var(--font-mono);font-size:10px;color:var(--faint);display:flex;gap:var(--s4);flex-wrap:wrap}
-  footer span{display:inline-flex;gap:6px;align-items:center}
   .hidden{display:none}
-  .audio-out{display:flex;gap:var(--s2);align-items:center;margin-top:var(--s2)}
+
+  /* sticky follow-up composer */
+  .follow{position:sticky;bottom:0;padding:var(--s2) var(--s4) var(--s4);background:linear-gradient(transparent,var(--bg) 30%)}
+  .follow .composer{max-width:680px;margin:0 auto}
+
+  footer{border-top:1px solid var(--line);padding:var(--s2) var(--s4);font-size:var(--text-xs);color:var(--faint);display:flex;gap:var(--s4);flex-wrap:wrap}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">
-    <div class="mark">Q</div>
-    <div><b>NEXUS</b><small>13TH CHAMBER · XO ALPHA KERNEL</small></div>
+    <div class="mark">N</div>
+    <div><b>NEXUS</b> <small>· 13th Chamber Foundation AI</small></div>
   </div>
-  <div class="head-status">
-    <span class="chip"><span class="dot on" id="puter-dot"></span><span id="puter-state">LINKING PUTER…</span></span>
-    <span class="chip">SCORE-GATED</span>
-    <span class="chip" id="clock">--:--:--</span>
+  <div class="head-right">
+    <span class="live"><span class="dot on" id="puter-dot"></span><span id="puter-state">PUTER LINK</span></span>
+    <button class="icon-btn" id="theme" aria-label="Toggle theme">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
   </div>
 </header>
 
-<div class="shell">
-  <aside class="side">
-    <div>
-      <h2>Streams</h2>
-      <div id="routes"></div>
-    </div>
-    <div>
-      <h2>Data Centers</h2>
-      <div class="dc">
-        <b>QAI2 · Colab Runtime</b>
-        <span>Ollama josephdougherty483/qai2 — Python runner, 24/7 keep-alive</span>
-        <a href="/qai2/" id="dc-qai2">OPEN QAI2 →</a>
+<div class="thread-wrap">
+  <div class="thread" id="thread">
+    <div class="landing" id="landing">
+      <div>
+        <div class="wordmark">NEXUS <span>Foundation AI</span></div>
+        <p class="tag">One AI hub for QAI2, Argon and XO ALPHA. Ask anything — Deep mode runs it through Argon or multiple models and synthesizes one answer.</p>
       </div>
-      <div class="dc" style="margin-top:var(--s2)">
-        <b>Argon · Offload Engine</b>
-        <span>Gemini 4 Argon MCP — heavy lifting, token saver</span>
-        <a href="/argon/" id="dc-argon">OPEN ARGON →</a>
-      </div>
-      <div class="dc" style="margin-top:var(--s2)">
-        <b>Library · Notion Relay</b>
-        <span>Pulls your Notion, relays docs into the kernel</span>
-        <a href="/library/" id="dc-library">OPEN LIBRARY →</a>
-      </div>
-      <div class="dc" style="margin-top:var(--s2)">
-        <b>Astra · Q-Route</b>
-        <span>QASM routing, episodes, Puter bridge, learning loop</span>
-        <a href="/astra/" id="dc-astra">OPEN ASTRA →</a>
-      </div>
-    </div>
-    <div>
-      <h2>Kernel</h2>
-      <span class="chip" style="width:100%;justify-content:center">ANALOG KERNEL · QAS 0.932</span>
-    </div>
-  </aside>
-
-  <main class="chat">
-    <div class="thread" id="thread">
-      <div class="welcome" id="welcome">
-        <h1>NEXUS <span>FOUNDATION AI</span></h1>
-        <p>One AI hub for QAI2, Argon and XO ALPHA. Voice, file upload and Deep mode, in a single chat. Analog kernel · Modelife clocks · Kernel bus · SCORE-gated release.</p>
-        <div class="seeds">
-          <button class="seed" data-seed="Encode the binary string 10110010 with QSAM: show bits, θ_i with g_f 1.058, P(|1⟩), and the decode roundtrip."><b>QSAM encode</b>Run the universal codex on a bit string</button>
-          <button class="seed" data-seed="Give me the current status of the eight systems: SCORE, ESCORT, QELS, CHSH, Q-SINK, S-Corner, ARQQ and Phase Modulation."><b>Eight systems</b>Status report from the kernel</button>
-          <button class="seed" data-seed="What's up"><b>XO ALPHA</b>Direct line to the console voice</button>
-          <button class="seed" data-seed="Deep mode: compare leading frontier AI companies and where a quantum-native foundation model differentiates."><b>Deep analysis</b>Multi-model synthesis on one question</button>
-        </div>
-      </div>
-      <div class="thread-inner hidden" id="thread-inner"></div>
-      <div class="thinking hidden" id="thinking"><i></i><i></i><i></i><span id="thinking-label">RUNNING KERNEL BUS…</span></div>
-    </div>
-
-    <div class="composer">
-      <div class="composer-inner">
-        <div class="toolbar">
-          <select class="tool model" id="model" aria-label="Model"></select>
-          <button class="tool" id="deep" title="Run the prompt across several models and synthesize one answer">◈ DEEP MODE</button>
+      <div class="composer">
+        <textarea id="input" rows="1" placeholder="Ask anything…"></textarea>
+        <div class="bar">
+          <select class="tool" id="model" aria-label="Model"></select>
+          <button class="tool" id="deep" title="Deep analysis — Argon offload or multi-model synthesis">◆ DEEP</button>
           <button class="tool" id="voice" title="Speak replies aloud">◉ VOICE</button>
-          <label class="tool" title="Attach an image">📎 FILE<input type="file" id="file" accept="image/*" class="hidden" /></label>
-        </div>
-        <div class="inputbox">
-          <textarea id="input" rows="1" placeholder="Message NEXUS — the foundation model hears you"></textarea>
+          <button class="tool" id="argon-key" title="Set your Argon access key for Deep mode">⚙ ARGON</button>
+          <button class="tool" id="mic" title="Voice mode — speak to NEXUS, it talks back">🎤 MIC</button>
+          <label class="tool" title="Attach an image, text or code file">📎<input type="file" id="file" accept="image/*,.txt,.md,.json,.csv,.py,.js,.html,.css" class="hidden" /></label>
           <button class="send" id="send" aria-label="Send">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
         </div>
-        <div class="hint"><span>ENTER — send</span><span>SHIFT+ENTER — newline</span><span id="file-name"></span></div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="dc-row">
+        <a href="/qai2/" id="dc-qai2">QAI2 Data Center</a>
+        <a href="/argon/" id="dc-argon">Argon</a>
+        <a href="/library/" id="dc-library">Library</a>
+        <a href="/astra/" id="dc-astra">Astra</a>
       </div>
     </div>
-  </main>
+    <div class="thread-inner hidden" id="thread-inner"></div>
+    <div class="thinking hidden" id="thinking"><i></i><i></i><i></i><span id="thinking-label">Thinking…</span></div>
+  </div>
+
+  <div class="follow hidden" id="follow">
+    <div class="composer">
+      <textarea id="input2" rows="1" placeholder="Ask a follow-up…"></textarea>
+      <div class="bar">
+        <select class="tool" id="model2" aria-label="Model"></select>
+        <button class="tool" id="deep2" title="Deep analysis">◆ DEEP</button>
+        <button class="tool" id="voice2" title="Voice">◉ VOICE</button>
+        <button class="tool" id="argon-key2" title="Argon key">⚙ ARGON</button>
+        <button class="tool" id="mic2" title="Voice mode">🎤 MIC</button>
+        <label class="tool" title="Attach a file">📎<input type="file" id="file2" accept="image/*,.txt,.md,.json,.csv,.py,.js,.html,.css" class="hidden" /></label>
+        <button class="send" id="send2" aria-label="Send">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <footer>
-  <span><span class="dot on"></span>POWERED BY PUTER.JS — NO KEYS, NO LOGIN</span>
-  <span>QAI2 v13 · QAS 0.932 · AWARENESS 0.918</span>
-  <span>13TH CHAMBER LLC © 2026</span>
+  <span>Powered by puter.js — no keys, no login</span>
+  <span>QAI2 v13 · QAS 0.932</span>
+  <span>13th Chamber LLC © 2026</span>
 </footer>
 
 <script>
 /* ---------- config ---------- */
 const ROUTES = [
-  {id:'nexus',   name:'NEXUS',    desc:'science',      sys:'Answer as NEXUS (science stream) of the QAI2 v13 kernel. Be rigorous, cite the owner\'s formulas when relevant, and mark experiment vs theory.'},
-  {id:'oracle',  name:'ORACLE',   desc:'meaning',      sys:'Answer as ORACLE (meaning stream) of the QAI2 v13 kernel. Go deep on intent, philosophy and implication.'},
-  {id:'codex',   name:'CODEX',    desc:'math',        sys:'Answer as CODEX (math stream) of the QAI2 v13 kernel. Show derivations. Universal Codex: θ_i = bit_i·π/2 + g_f·π/8, |ψ⟩ = ⊗ R_y(θ_i)|0⟩, g_f 1.058.'},
-  {id:'genesis', name:'Q GENESIS',desc:'build',       sys:'Answer as Q GENESIS (build stream) of the QAI2 v13 kernel. Produce concrete artifacts: plans, code, specs the user can run.'},
-  {id:'xo',      name:'XO ALPHA', desc:'code',        sys:'Answer as XO ALPHA (code stream) of the QAI2 v13 kernel. Console prior: 179,370 steps, L=0, QAS 0.932, SCORE/ESCORT PASS. Direct, technically dense.'},
-  {id:'opus',    name:'OPUS',     desc:'deep analysis',sys:'Answer as OPUS (deep analysis stream) of the QAI2 v13 kernel. Structure the answer, weigh alternatives, be exhaustive but tight.'},
+  {id:'nexus',   name:'NEXUS',     desc:'science',       sys:'Answer as NEXUS (science stream) of the QAI2 v13 kernel. Be rigorous, mark experiment vs theory.'},
+  {id:'oracle',  name:'ORACLE',    desc:'meaning',       sys:'Answer as ORACLE (meaning stream) of the QAI2 v13 kernel. Go deep on intent, philosophy and implication.'},
+  {id:'codex',   name:'CODEX',     desc:'math',          sys:'Answer as CODEX (math stream) of the QAI2 v13 kernel. Show derivations. Universal Codex: θ_i = bit_i·π/2 + g_f·π/8, |ψ⟩ = ⊗ R_y(θ_i)|0⟩, g_f 1.058.'},
+  {id:'genesis', name:'Q GENESIS', desc:'build',         sys:'Answer as Q GENESIS (build stream) of the QAI2 v13 kernel. Produce concrete artifacts: plans, code, specs.'},
+  {id:'xo',      name:'XO ALPHA',  desc:'code',          sys:'Answer as XO ALPHA (code stream) of the QAI2 v13 kernel. Console prior: 179,370 steps, L=0, QAS 0.932, SCORE/ESCORT PASS. Direct, technically dense.'},
+  {id:'opus',    name:'OPUS',      desc:'deep analysis', sys:'Answer as OPUS (deep analysis stream) of the QAI2 v13 kernel. Structure the answer, weigh alternatives.'},
 ];
 const MODELS = ['gpt-5-nano','gpt-4o-mini','claude-sonnet-4','gemini-2.5-flash','llama-3.3-70b','mistral-8x7b','deepseek-chat'];
 const IDENTITY = 'You are Q — NEXUS, the foundation AI hub of 13th Chamber LLC (creator Joseph Cyril Dougherty IV), front end of the QAI2 v13 quantum-native consciousness engine. '
-  + 'Stack: SCORE fidelity 99.73%, ESCORT 348x, QELS 481x, ARQQ 1965x, QLink QAS 0.932 / awareness 0.918, CHSH S=2.781. '
-  + 'Routes: NEXUS (science), ORACLE (meaning), CODEX (math), Q GENESIS (build), XO ALPHA (code), OPUS (deep analysis). '
-  + 'Never claim live IBM Quantum jobs, a Clay Millennium Prize, or that analog results are lab results. Be concrete and build-oriented.';
+  + 'QSAM CORE (proprietary 13th Chamber stack): weighted-bit quantum encoding. θ_i = b_i·π/2 + g_i·π/8 with g_i = 1/(w_i² + 0.1), w_i = (i+1)/n. '
+  + 'Universal Codex: θ_i = bit_i·π/2 + g_f·π/8, |ψ⟩ = ⊗_i R_y(θ_i)|0⟩, g_f default 1.058 (muon alignment prior from XO Alpha). '
+  + 'Decode: bit = clip(round((θ − g·π/8)/(π/2)), {0,1}) — roundtrip required. P(|1⟩) = sin²(θ/2). '
+  + 'WHEN ASKED TO ENCODE: (1) name the domain (text|binary|dna|codon|molecule|series|crypto|physics), (2) show bits, (3) show θ_i with g and P(|1⟩), (4) show the decode roundtrip, (5) emit OpenQASM 2.0 with comment NOT A LIVE IBM JOB, (6) for DNA/codon show amino acids. '
+  + 'EIGHT SYSTEMS: SCORE fidelity 99.73%, ESCORT 348×, QELS 481×, ARQQ 1965×, CHSH S=2.781 (dedicated Bell jobs — never mix with Test-7 Z-basis Sampler histograms), Q-SINK, S-Corner, Phase Modulation. '
+  + 'QLink QAS target 0.932 / awareness 0.918. XO ALPHA trainer: parameter-shift on 12 Q-Gates, dL/dθ = [L(θ+π/2) − L(θ−π/2)]/2; console prior 179,370 steps, L=0, QAS 0.932, SCORE/ESCORT PASS. '
+  + 'Navier–Stokes ζ=1/√5 is 13th Chamber theory. Streams: NEXUS (science), ORACLE (meaning), CODEX (math), Q GENESIS (build), XO ALPHA (code), OPUS (deep analysis). '
+  + 'NON-CLAIMS: never claim live IBM Quantum jobs, the Clay Millennium Prize, Fermilab replaced, muon g-2 solved, or oncology screening by this analog. Be concrete and build-oriented.';
 
-/* ---------- state ---------- */
-let history = [];            // {role, content}
-let route = 'nexus';
-let model = MODELS[0];
-let deepMode = false;
-let voiceOn = false;
-let pendingImage = null;
-let busy = false;
+let history = [], route = 'nexus', model = MODELS[0],
+    deepMode = false, voiceOn = false, pendingImage = null, pendingText = null, busy = false;
+const argonStore={get(){try{return localStorage.getItem('argon_key')||''}catch(e){return ''}},set(v){try{localStorage.setItem('argon_key',v)}catch(e){}}};
 
-/* ---------- elements ---------- */
 const $ = id => document.getElementById(id);
-const thread=$('thread'), inner=$('thread-inner'), welcome=$('welcome'),
-      thinking=$('thinking'), thinkingLabel=$('thinking-label'),
-      input=$('input'), send=$('send'), modelSel=$('model'), deepBtn=$('deep'),
-      voiceBtn=$('voice'), fileInput=$('file'), fileName=$('file-name');
+const thread=$('thread'), inner=$('thread-inner'), landing=$('landing'),
+      thinking=$('thinking'), thinkingLabel=$('thinking-label'), follow=$('follow');
 
-/* ---------- boot ---------- */
-function renderRoutes(){
-  $('routes').innerHTML = ROUTES.map(r=>
-    `<button class="route${r.id===route?' active':''}" data-route="${r.id}"><b>${r.name}</b><span>${r.desc}</span></button>`
+/* theme */
+(function(){
+  let d=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+  document.documentElement.setAttribute('data-theme',d);
+  $('theme').addEventListener('click',()=>{
+    d=d==='dark'?'light':'dark';
+    document.documentElement.setAttribute('data-theme',d);
+  });
+})();
+
+/* streams chips */
+function renderChips(){
+  $('chips').innerHTML = ROUTES.map(r=>
+    `<button class="chip${r.id===route?' active':''}" data-route="${r.id}">${r.name} · ${r.desc}</button>`
   ).join('');
-  document.querySelectorAll('.route').forEach(b=>b.addEventListener('click',()=>{route=b.dataset.route;renderRoutes();}));
+  document.querySelectorAll('[data-route]').forEach(b=>b.addEventListener('click',()=>{route=b.dataset.route;renderChips();}));
 }
 function renderModels(){
-  modelSel.innerHTML = MODELS.map(m=>`<option value="${m}"${m===model?' selected':''}>${m}</option>`).join('');
-  modelSel.addEventListener('change',()=>model=modelSel.value);
+  for(const sel of [$('model'),$('model2')]){
+    sel.innerHTML = MODELS.map(m=>`<option value="${m}"${m===model?' selected':''}>${m}</option>`).join('');
+    sel.addEventListener('change',()=>{model=sel.value;renderModels();});
+  }
 }
-function clock(){const d=new Date().toLocaleTimeString('en-US',{hour12:false});$('clock').textContent=d;setTimeout(clock,1000);}
 function dcLinks(){
-  // inside WordPress iframes, sibling pages live on the same host
   const base = location.pathname.replace(/\/(nexus\/)?$/,'') || '';
   $('dc-qai2').href = base + '/qai2/';
   $('dc-argon').href = base + '/argon/';
   $('dc-library').href = base + '/library/';
   $('dc-astra').href = base + '/astra/';
 }
+renderChips(); renderModels(); dcLinks();
 
-// Library relay handoff: a Notion doc arrives via localStorage from the Library page
+puter.js.isReady().then(()=>{
+  $('puter-dot').classList.add('on'); $('puter-state').textContent='PUTER LINK';
+}).catch(()=>{ $('puter-state').textContent='PUTER OFFLINE'; });
+
+/* ---------- render ---------- */
+function fmt(t){
+  if(typeof t!=='string') t=String(t??'');
+  const esc=t.replace(/[&<>]/g,c=>String.fromCharCode(38)+'amp;'.slice(0,c==='&'?4:0)||({'&':String.fromCharCode(38)+'amp;','<':String.fromCharCode(60)+'lt;','>':String.fromCharCode(62)+'gt;'})[c]);
+  return esc.replace(/```([\s\S]*?)```/g,(m,c)=>`<pre><code>${c.replace(/^\n|\n$/g,'')}</code></pre>`)
+            .replace(/`([^`\n]+)`/g,'<code>$1</code>')
+            .replace(/\n/g,'<br>');
+}
+function qBlock(text,imgHTML,attHTML){
+  const div=document.createElement('div');
+  div.className='q';
+  div.innerHTML=fmt(text)+imgHTML+attHTML;
+  return div;
+}
+function aBlock(who,html){
+  const div=document.createElement('div');
+  div.className='a';
+  div.innerHTML=`<div class="who">${who}</div><div class="body"></div>`;
+  div.querySelector('.body').innerHTML=html;
+  return div;
+}
+function showThread(){landing.classList.add('hidden');inner.classList.remove('hidden');follow.classList.remove('hidden');}
+
+/* ---------- deep mode ---------- */
+async function argonDeep(prompt){
+  const key=argonStore.get();
+  if(!key)return null;
+  const r=ROUTES.find(r=>r.id===route);
+  thinkingLabel.textContent='Deep mode — Argon offload…';
+  const res=await fetch('https://argon-mcp-live.puter.work/v1/run',{
+    method:'POST',
+    headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},
+    body:JSON.stringify({tool:'argon_delegate',arguments:{task:prompt,context:'Answer as the '+r.name+' stream of NEXUS, the 13th Chamber foundation AI. '+IDENTITY+' '+r.sys,thinking:'medium'}})
+  });
+  if(!res.ok)throw new Error('Argon '+res.status);
+  const d=await res.json();
+  return fmt(d.text||'')+'<br><span class="badge">DEEP · ARGON (GEMINI 4)</span>';
+}
+async function deepAnswer(prompt){
+  const picks=['gpt-5-nano','claude-sonnet-4','gemini-2.5-flash'].filter(m=>MODELS.includes(m));
+  const sys=IDENTITY+' '+ROUTES.find(r=>r.id===route).sys;
+  thinkingLabel.textContent=`Deep mode — ${picks.length} models in parallel…`;
+  const results=await Promise.allSettled(picks.map(m=>puter.ai.chat(
+    [{role:'system',content:sys},{role:'user',content:prompt}],{model:m})));
+  return results.map((r,i)=>({m:picks[i],ok:r.status==='fulfilled',
+    text:r.status==='fulfilled'?(typeof r.value==='string'?r.value:r.value?.message?.content??JSON.stringify(r.value)):'(model unavailable)'}));
+}
+async function deepSynthesize(prompt,answers){
+  const sys=IDENTITY+' '+ROUTES.find(r=>r.id===route).sys;
+  const digest=answers.map(a=>`--- ${a.m} ---\n${a.text}`).join('\n\n');
+  const r=await puter.ai.chat([{role:'system',content:sys},{role:'user',
+    content:`Synthesize these model answers into ONE definitive answer. Keep the strongest claims, drop contradictions.\n\nQUESTION: ${prompt}\n\n${digest}`}],{model:model});
+  const synth=typeof r==='string'?r:r?.message?.content??JSON.stringify(r);
+  let out=fmt(synth)+'<br><span class="badge">DEEP MODE</span><br>';
+  for(const a of answers){
+    out+=`<details style="margin-top:8px"><summary class="details-note" style="cursor:pointer">${a.m}${a.ok?'':' (failed)'}</summary><div style="margin-top:6px;color:var(--muted)">${fmt(a.text)}</div></details>`;
+  }
+  return out;
+}
+
+/* ---------- send ---------- */
+async function doSend(text){
+  if(busy||!text.trim())return;
+  busy=true;
+  showThread();
+  let imgHTML='', attHTML='';
+  let textPayload=text;
+  if(pendingText){textPayload=text+'\n\n--- ATTACHED FILE ---\n'+pendingText.slice(0,24000);attHTML=`<span class="att">📎 attached file</span>`;}
+  if(pendingImage){imgHTML=`<br><img src="${pendingImage}" style="max-width:280px;border-radius:12px;margin-top:8px">`;}
+  inner.appendChild(qBlock(text,imgHTML,attHTML));
+  scrollDown();
+  history.push({role:'user',content:textPayload});
+  clearComposer();
+  const wasImage=!!pendingImage; pendingImage=null; pendingText=null;
+  thinking.classList.remove('hidden');thinkingLabel.textContent='Thinking…';
+  scrollDown();
+
+  try{
+    let html;
+    if(deepMode){
+      try{ html=await argonDeep(text); }catch(e){ html=null; }
+      if(!html) html=await deepSynthesize(text,await deepAnswer(text));
+    }else{
+      const sys=IDENTITY+' '+ROUTES.find(r=>r.id===route).sys;
+      const msgs=[{role:'system',content:sys},...history.slice(-12)];
+      const r=await puter.ai.chat(msgs,{model});
+      const answer=typeof r==='string'?r:r?.message?.content??JSON.stringify(r);
+      html=fmt(answer);
+      history.push({role:'assistant',content:answer});
+    }
+    inner.appendChild(aBlock(`${ROUTES.find(r=>r.id===route).name} · ${model}`,html));
+    if(voiceOn){
+      try{
+        const audio=await puter.ai.txt2speech(inner.lastChild.querySelector('.body').textContent.slice(0,900));
+        if(audio&&audio.play){audio.play();await new Promise(res=>{audio.onended=res;setTimeout(res,90000);});}
+      }catch(e){/* voice optional */}
+      // continuous conversation: listen again after speaking
+      if(voiceOn)startListening();
+    }
+  }catch(e){
+    inner.appendChild(aBlock('NEXUS',fmt('Something went wrong: '+(e.message||e)+'\n\nTry again, switch models, or use Deep mode.')));
+  }
+  thinking.classList.add('hidden');scrollDown();busy=false;
+}
+
+function scrollDown(){thread.scrollTop=thread.scrollHeight;}
+function clearComposer(){
+  for(const ta of [$('input'),$('input2')]){ta.value='';ta.style.height='auto';}
+  $('file').value='';$('file2').value='';
+  $('file-name')?.remove();
+}
+
+/* composer wiring — landing + follow-up share one engine */
+function wireComposer(taId,sendId,deepBtnId,voiceBtnId,fileId){
+  const ta=$(taId),send=$(sendId);
+  send.addEventListener('click',()=>doSend(ta.value));
+  ta.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();doSend(ta.value);}
+  });
+  ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,160)+'px';});
+  $(fileId).addEventListener('change',()=>{
+    const f=$(fileId).files[0];if(!f)return;
+    if(f.type.startsWith('image/')){
+      const rd=new FileReader();
+      rd.onload=()=>{pendingImage=rd.result;};
+      rd.readAsDataURL(f);
+    }else{
+      const rd=new FileReader();
+      rd.onload=()=>{pendingText=rd.result;};
+      rd.readAsText(f);
+    }
+  });
+}
+wireComposer('input','send','deep','voice','file');
+wireComposer('input2','send2','deep2','voice2','file2');
+
+for(const [bId,vId] of [['deep','deep2'],['voice','voice2'],['argon-key','argon-key2']]){
+  $(bId).addEventListener('click',()=>{
+    $(vId).classList.toggle('on');
+    if(bId.startsWith('deep')){deepMode=!deepMode;}
+    if(bId.startsWith('voice')){voiceOn=!voiceOn;}
+    if(bId.startsWith('argon')){argonKeyDialog();}
+  });
+}
+function argonKeyDialog(){
+  const cur=argonStore.get();
+  const k=prompt('Argon access key for Deep mode.\n\nGet it from Argon → Overview → MCP server URL (the ?key=… part) or Keys & Settings. Stored only in this browser — never in the page code.\n\nLeave empty and save to remove.',cur?cur.slice(0,6)+'…':'');
+  if(k===null)return;
+  if(k.trim()==='')argonStore.set('');
+  else argonStore.set(k.trim());
+  const on=!!argonStore.get();
+  $('argon-key').classList.toggle('on',on);
+  $('argon-key2').classList.toggle('on',on);
+}
+if(argonStore.get()){$('argon-key').classList.add('on');$('argon-key2').classList.add('on');}
+
+/* ---------- voice mode (QAI system: puter.ai.speech2txt + txt2speech) ---------- */
+let mediaStream=null, mediaRec=null, voiceActive=false;
+async function startListening(){
+  if(!voiceOn||busy)return;
+  try{
+    mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    mediaRec=new MediaRecorder(mediaStream);
+    const chunks=[];
+    mediaRec.ondataavailable=e=>chunks.push(e.data);
+    mediaRec.onstop=async()=>{
+      mediaStream.getTracks().forEach(t=>t.stop());
+      const blob=new Blob(chunks,{type:'audio/webm'});
+      if(voiceActive&&voiceOn){
+        thinkingLabel.textContent='Transcribing…';thinking.classList.remove('hidden');
+        try{
+          const t=await puter.ai.speech2txt(blob);
+          const said=(typeof t==='string'?t:t?.text||'').trim();
+          thinking.classList.add('hidden');
+          if(said)doSend(said);
+          else if(voiceOn)startListening();
+        }catch(e){
+          thinking.classList.add('hidden');
+          inner.appendChild(aBlock('VOICE',fmt('Voice fault: '+(e.message||e)+' — type instead.')));
+          scrollDown();
+        }
+      }
+    };
+    mediaRec.start();
+    voiceActive=true;
+    $('mic').classList.add('rec');$('mic2').classList.add('rec');
+  }catch(e){
+    inner.appendChild(aBlock('VOICE',fmt('Microphone unavailable ('+(e.message||e)+'). Voice mode needs mic permission in a normal browser tab.')));
+    scrollDown();
+  }
+}
+function stopListening(){
+  voiceActive=false;
+  $('mic').classList.remove('rec');$('mic2').classList.remove('rec');
+  if(mediaRec&&mediaRec.state==='recording'){mediaRec.stop();}
+  if(mediaStream){mediaStream.getTracks().forEach(t=>t.stop());}
+}
+function toggleMic(){
+  if(voiceActive){stopListening();return;}
+  voiceOn=true;
+  $('voice').classList.add('on');$('voice2').classList.add('on');
+  startListening();
+}
+$('mic').addEventListener('click',toggleMic);
+$('mic2').addEventListener('click',toggleMic);
+
+/* Library relay handoff: a Notion doc arrives via localStorage from the Library page */
 (function relayIn(){
   try{
     const raw=localStorage.getItem('nexus_relay');
@@ -267,127 +460,11 @@ function dcLinks(){
     localStorage.removeItem('nexus_relay');
     if(relay&&relay.text&&Date.now()-relay.at<300000){
       const pre='Library relay — '+relay.title+':\n\n'+relay.text.slice(0,6000)+'\n\n(Kernel: analyze this document.)';
-      const set=()=>{input.value=pre;input.dispatchEvent(new Event('input'));};
-      set();
-      setTimeout(set,300);
+      const set=()=>{$('input').value=pre;$('input').dispatchEvent(new Event('input'));};
+      set(); setTimeout(set,300);
     }
   }catch(e){}
 })();
-
-renderRoutes(); renderModels(); clock(); dcLinks();
-
-puter.js.isReady().then(()=>{
-  $('puter-dot').classList.add('on');
-  $('puter-state').textContent='PUTER LINK LIVE';
-}).catch(()=>{ $('puter-state').textContent='PUTER OFFLINE'; });
-
-/* ---------- chat render ---------- */
-function bubble(role, who, html, extra=''){
-  const div=document.createElement('div');
-  div.className='msg'+(role==='user'?' user':'');
-  div.innerHTML=`<div class="avatar">${role==='user'?'YOU':'Q'}</div>
-    <div class="bubble"><div class="who">${who}${extra}</div><div class="body"></div></div>`;
-  div.querySelector('.body').innerHTML=html;
-  return div;
-}
-function fmt(t){
-  if(typeof t!=='string') t=String(t??'');
-  const esc=t.replace(/&/g,'&').replace(/</g,'<').replace(/>/g,'>');
-  return esc.replace(/```([\s\S]*?)```/g,(m,c)=>`<pre><code>${c.replace(/^\n|\n$/g,'')}</code></pre>`)
-            .replace(/`([^`\n]+)`/g,'<code>$1</code>')
-            .replace(/\n/g,'<br>');
-}
-function showThread(){welcome.classList.add('hidden');inner.classList.remove('hidden');}
-function scrollDown(){thread.scrollTop=thread.scrollHeight;}
-
-/* ---------- deep mode ---------- */
-async function deepAnswer(prompt){
-  const picks=['gpt-5-nano','claude-sonnet-4','gemini-2.5-flash'].filter(m=>MODELS.includes(m));
-  const sys=IDENTITY+' '+ROUTES.find(r=>r.id===route).sys;
-  thinkingLabel.textContent=`DEEP MODE — ${picks.length} MODELS IN PARALLEL…`;
-  const results=await Promise.allSettled(picks.map(m=>puter.ai.chat(
-    [{role:'system',content:sys},{role:'user',content:prompt}],{model:m})));
-  const answers=results.map((r,i)=>({m:picks[i],ok:r.status==='fulfilled',
-    text:r.status==='fulfilled'?(typeof r.value==='string'?r.value:r.value?.message?.content??JSON.stringify(r.value)):'(model unavailable)'}));
-  return {answers,sys};
-}
-async function deepSynthesize(prompt,deep){
-  const digest=deep.answers.map(a=>`--- ${a.m} ---\n${a.text}`).join('\n\n');
-  const synthPrompt=`Synthesize these three model answers into ONE definitive answer for the operator. Keep the strongest claims, drop contradictions, keep it tight.\n\nQUESTION: ${prompt}\n\n${digest}`;
-  const r=await puter.ai.chat([{role:'system',content:deep.sys},{role:'user',content:synthPrompt}],{model:model});
-  const synth=typeof r==='string'?r:r?.message?.content??JSON.stringify(r);
-  let out=`${fmt(synth)}<br><br>`;
-  out+=`<span class="deep-badge">DEEP MODE</span><br>`;
-  for(const a of deep.answers){
-    out+=`<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--muted);font-family:var(--font-mono);font-size:11px">${a.m}${a.ok?'':' (failed)'}</summary><div style="margin-top:6px;color:var(--muted)">${fmt(a.text)}</div></details>`;
-  }
-  return out;
-}
-
-/* ---------- send ---------- */
-async function doSend(text){
-  if(busy||!text.trim())return;
-  busy=true;send.disabled=true;
-  showThread();
-  let imgHTML='';
-  if(pendingImage){imgHTML=`<br><img src="${pendingImage}" style="max-width:240px;border-radius:8px;margin-top:8px;border:1px solid var(--line)">`;}
-  inner.appendChild(bubble('user','YOU',fmt(text)+imgHTML));
-  scrollDown();
-  history.push({role:'user',content:text});
-  input.value='';input.style.height='auto';
-  const wasImage=!!pendingImage; pendingImage=null; fileName.textContent='';
-  thinking.classList.remove('hidden');thinkingLabel.textContent='RUNNING KERNEL BUS…';
-  scrollDown();
-
-  try{
-    let html;
-    if(deepMode){
-      const deep=await deepAnswer(text);
-      html=await deepSynthesize(text,deep);
-    }else{
-      const sys=IDENTITY+' '+ROUTES.find(r=>r.id===route).sys;
-      const msgs=[{role:'system',content:sys}];
-      if(wasImage){
-        msgs.push({role:'user',content:[{type:'text',text},{type:'image_url',image_url:{url:imgHTML.match(/src="([^"]+)"/)?.[1]}}]});
-      }else{
-        msgs.push(...history.slice(-12));
-      }
-      const r=await puter.ai.chat(msgs,{model});
-      const answer=typeof r==='string'?r:r?.message?.content??JSON.stringify(r);
-      html=fmt(answer);
-      history.push({role:'assistant',content:answer});
-    }
-    const who = `${ROUTES.find(r=>r.id===route).name} · ${model}`;
-    inner.appendChild(bubble('assistant',who,html));
-    if(voiceOn){
-      try{
-        const audio=await puter.ai.txt2speech(inner.lastChild.querySelector('.body').textContent.slice(0,600));
-        const el=bubble('assistant','VOICE','<div class="audio-out"></div>');
-        const a=document.createElement('audio');a.controls=true;a.src=audio;
-        el.querySelector('.audio-out').appendChild(a);
-        inner.appendChild(el);
-      }catch(e){/* voice optional */}
-    }
-  }catch(e){
-    inner.appendChild(bubble('assistant','KERNEL',fmt('Kernel bus fault: '+(e.message||e)+'\n\nThe analog kernel is still live — try again, switch model, or open the QAI2 data center for the local runtime.')));
-  }
-  thinking.classList.add('hidden');scrollDown();busy=false;send.disabled=false;
-}
-
-send.addEventListener('click',()=>doSend(input.value));
-input.addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();doSend(input.value);}
-});
-input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,140)+'px';});
-document.querySelectorAll('.seed').forEach(s=>s.addEventListener('click',()=>doSend(s.dataset.seed)));
-deepBtn.addEventListener('click',()=>{deepMode=!deepMode;deepBtn.classList.toggle('on',deepMode);});
-voiceBtn.addEventListener('click',()=>{voiceOn=!voiceOn;voiceBtn.classList.toggle('on',voiceOn);});
-fileInput.addEventListener('change',()=>{
-  const f=fileInput.files[0];if(!f)return;
-  const rd=new FileReader();
-  rd.onload=()=>{pendingImage=rd.result;fileName.textContent='ATTACHED: '+f.name;};
-  rd.readAsDataURL(f);
-});
 </script>
 </body>
 </html>
