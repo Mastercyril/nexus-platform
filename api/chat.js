@@ -1,0 +1,48 @@
+// Nexus Foundation AI — server-side brain.
+// Vercel serverless function: proxies chat to the Vercel AI Gateway so the
+// AI Gateway key never touches the browser. WordPress data-center pages and
+// the Nexus hub all call this one endpoint.
+const GATEWAY = 'https://ai-gateway.vercel.sh/v1/chat/completions';
+const ALLOWED_ORIGINS = [
+  'https://nexusxo-josephdougherty483-7465s-projects.vercel.app',
+  'https://13thchamber.wordpress.com',
+  'https://13thchamber.wpcomstaging.com',
+  'https://13thchamberllc.com',
+  'https://13thchamberinc.com',
+  'https://quantumqsam.com',
+];
+
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
+
+  const origin = req.headers.origin || '';
+  if (origin && !ALLOWED_ORIGINS.includes(origin)) {
+    return res.status(403).json({ error: 'origin not allowed' });
+  }
+
+  const { messages, model } = req.body || {};
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return res.status(400).json({ error: 'messages required' });
+  }
+
+  const key = process.env.AI_GATEWAY_API_KEY;
+  if (!key) return res.status(500).json({ error: 'gateway key not configured' });
+
+  try {
+    const r = await fetch(GATEWAY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model: model || 'openai/gpt-4o-mini', messages, stream: false }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return res.status(r.status).json({ error: j.error?.message || 'gateway error' });
+    const content = j.choices?.[0]?.message?.content || '';
+    return res.status(200).json({ content, model: j.model, via: 'vercel-ai-gateway' });
+  } catch (e) {
+    return res.status(502).json({ error: 'gateway unreachable: ' + e.message });
+  }
+}
