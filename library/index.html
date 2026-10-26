@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Library Data Center — 13th Chamber</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<script src="https://js.puter.com/v2/"></script>
+<style>
+  :root{
+    --bg:#07080d; --panel:#10131c; --panel2:#141824; --line:#23283a; --line2:#2d3350;
+    --text:#e8ecf7; --muted:#8b93b0; --faint:#5a6180;
+    --accent:#7d8cff; --accent2:#a9b4ff; --good:#3ee0a0; --warn:#ffc46b; --bad:#ff7d7d;
+    --text-xs:clamp(0.75rem,0.7rem+0.25vw,0.875rem);
+    --text-sm:clamp(0.875rem,0.8rem+0.35vw,1rem);
+    --text-base:clamp(1rem,0.95rem+0.25vw,1.125rem);
+    --text-lg:clamp(1.125rem,1rem+0.75vw,1.5rem);
+    --text-xl:clamp(1.5rem,1.2rem+1.25vw,2.25rem);
+    --s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s6:1.5rem;--s8:2rem;
+    --font-body:'IBM Plex Sans',system-ui,sans-serif;
+    --font-mono:'IBM Plex Mono','Courier New',monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:none;text-size-adjust:none;-webkit-font-smoothing:antialiased}
+  body{min-height:100dvh;line-height:1.6;font-family:var(--font-body);font-size:var(--text-base);color:var(--text);background:var(--bg);display:flex;flex-direction:column}
+  button{cursor:pointer;background:none;border:none;color:inherit;font:inherit}
+  input,textarea,select{font:inherit;color:inherit}
+  a{color:inherit;text-decoration:none}
+  ::selection{background:rgba(125,140,255,.3)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+  header{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;padding:var(--s2) var(--s4);border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(7,8,13,.92);backdrop-filter:blur(10px);z-index:5}
+  .logo{display:flex;gap:var(--s2);align-items:center}
+  .mark{width:30px;height:30px;border-radius:8px;border:1px solid var(--line2);display:grid;place-items:center;font-family:var(--font-mono);font-size:12px;color:var(--accent)}
+  .logo b{font-family:var(--font-mono);letter-spacing:.08em;font-size:14px}
+  .logo small{display:block;color:var(--muted);font-size:10px;letter-spacing:.14em;font-family:var(--font-mono)}
+  .head-status{margin-left:auto;display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+  .dot.on{background:var(--good);box-shadow:0 0 6px var(--good)}
+
+  .wrap{max-width:1080px;margin:0 auto;padding:var(--s6) var(--s4) var(--s16);display:flex;flex-direction:column;gap:var(--s6);width:100%}
+  .hero h1{font-family:var(--font-mono);font-size:var(--text-xl);letter-spacing:.05em}
+  .hero h1 span{color:var(--accent)}
+  .hero p{color:var(--muted);max-width:64ch;margin-top:var(--s2)}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s3)}
+  .card h2{font-family:var(--font-mono);font-size:11px;letter-spacing:.16em;color:var(--faint);text-transform:uppercase}
+  .row{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+  .in{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:var(--s2) var(--s3);font-family:var(--font-mono);font-size:var(--text-sm)}
+  .in:focus{border-color:var(--line2)}
+  .btn{font-family:var(--font-mono);font-size:12px;border:1px solid var(--line2);border-radius:10px;padding:var(--s2) var(--s3);color:var(--accent2);background:var(--panel2)}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#0a0c14;border-color:var(--accent)}
+  .btn.primary:hover{background:var(--accent2)}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4)}
+  @media(max-width:860px){.grid2{grid-template-columns:1fr}}
+
+  .doclist{display:flex;flex-direction:column;gap:var(--s1);max-height:340px;overflow-y:auto}
+  .doc{display:flex;gap:var(--s2);align-items:center;padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:10px;text-align:left;width:100%}
+  .doc:hover{border-color:var(--line2);background:var(--panel2)}
+  .doc.active{border-color:var(--accent);background:var(--panel2)}
+  .doc .t{font-size:var(--text-sm);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .doc .k{font-family:var(--font-mono);font-size:10px;color:var(--faint)}
+
+  .docview{background:#0b0e17;border:1px solid var(--line);border-radius:12px;padding:var(--s4);max-height:340px;overflow-y:auto;font-size:var(--text-sm);color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+  .docview b{color:var(--text)}
+
+  .chatlog{background:#0b0e17;border:1px solid var(--line);border-radius:12px;padding:var(--s3);height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:var(--s2)}
+  .cmsg{font-size:var(--text-sm)}
+  .cmsg b{font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;color:var(--accent2)}
+  .cmsg.user b{color:var(--muted)}
+
+  .steps{font-size:var(--text-xs);color:var(--faint);display:flex;flex-direction:column;gap:4px}
+  .steps code{font-family:var(--font-mono);color:var(--accent2)}
+
+  footer{border-top:1px solid var(--line);padding:var(--s2) var(--s4);font-family:var(--font-mono);font-size:10px;color:var(--faint);display:flex;gap:var(--s4);flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="mark">L</div>
+    <div><b>LIBRARY DATA CENTER</b><small>13TH CHAMBER · NOTION RELAY</small></div>
+  </div>
+  <div class="head-status">
+    <span class="chip"><span class="dot" id="nt-dot"></span><span id="nt-state">NOTION OFFLINE</span></span>
+    <span class="chip">RELAYS → NEXUS</span>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="hero">
+    <h1>LIBRARY <span>RELAY</span> — NOTION DATA CENTER</h1>
+    <p>This page is a data center. It pulls your knowledge straight from Notion, lets you read it here, ask questions against it, and relay any document straight into the NEXUS foundation model. Your token stays in this browser — it is never sent anywhere except api.notion.com.</p>
+  </section>
+
+  <section class="card">
+    <h2>Notion link</h2>
+    <div class="row">
+      <input class="in" id="nt-token" type="password" placeholder="Paste your Notion integration token (secret_…)" />
+      <button class="btn primary" id="nt-connect">CONNECT</button>
+      <button class="btn" id="nt-clear">CLEAR</button>
+    </div>
+    <div class="steps">
+      <span>1. Create an integration at <code>notion.so/my-integrations</code> (or use an existing one).</span>
+      <span>2. In Notion, open each page you want the library to see → ⋯ menu → <code>Connections</code> → add your integration.</span>
+      <span>3. Copy the integration's <code>Internal Integration Secret</code> and paste it above.</span>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Library index</h2>
+      <div class="doclist" id="doclist"><div class="doc"><span class="t" style="color:var(--faint)">Connect Notion to load your workspace…</span></div></div>
+    </div>
+    <div class="card">
+      <h2>Document</h2>
+      <div class="docview" id="docview">Select a document from the index.</div>
+      <div class="row">
+        <button class="btn" id="relay">RELAY TO NEXUS →</button>
+        <button class="btn" id="summarize">SUMMARIZE ON LIBRARY AI</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Library AI — ask your knowledge</h2>
+    <div class="chatlog" id="chatlog"><div class="cmsg"><b>KERNEL</b><br />Select a document, then ask anything about it. Runs on puter.js — no keys.</div></div>
+    <div class="row" style="margin-top:var(--s2)">
+      <input class="in" id="chat-in" placeholder="Ask the library…" />
+      <button class="btn primary" id="chat-send">SEND</button>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <span>LIBRARY · NOTION API · PUTER.JS</span>
+  <span>RELAY FEEDS NEXUS FOUNDATION MODEL</span>
+  <span>13TH CHAMBER LLC © 2026</span>
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const store={get(){try{return localStorage.getItem('nt_token')||''}catch(e){return ''}},set(v){try{localStorage.setItem('nt_token',v)}catch(e){}}};
+let TOKEN=store.get(), DOCS=[], CURRENT=null;
+
+$('nt-token').value=TOKEN;
+
+async function notion(path, body){
+  const r=await fetch('https://api.notion.com/v1'+path,{
+    method: body?'POST':'GET',
+    headers:{'Authorization':'Bearer '+TOKEN,'Notion-Version':'2022-06-28','Content-Type':'application/json'},
+    body: body?JSON.stringify(body):undefined
+  });
+  if(!r.ok) throw new Error('Notion '+r.status+': '+(await r.text()).slice(0,120));
+  return r.json();
+}
+
+async function connect(){
+  TOKEN=$('nt-token').value.trim();
+  if(!TOKEN){$('nt-state').textContent='NO TOKEN';return;}
+  store.set(TOKEN);
+  $('nt-dot').className='dot';$('nt-state').textContent='HANDSHAKE…';
+  try{
+    const res=await notion('/search',{page_size:100,sort:{direction:'descending',timestamp:'last_edited_time'}});
+    DOCS=(res.results||[]).filter(d=>d.object==='page');
+    $('nt-dot').className='dot on';$('nt-state').textContent='NOTION LIVE · '+DOCS.length+' DOCS';
+    renderDocs();
+  }catch(e){
+    $('nt-dot').className='dot';$('nt-state').textContent='NOTION ERROR';
+    $('doclist').innerHTML='<div class="doc"><span class="t" style="color:var(--bad)">'+String(e.message).replace(/</g,'<')+'</span></div>';
+  }
+}
+function renderDocs(){
+  $('doclist').innerHTML=DOCS.map((d,i)=>{
+    const t=(d.properties?.title?.title?.[0]?.plain_text)||d.properties?.Name?.title?.[0]?.plain_text||('Untitled '+d.id.slice(0,8));
+    const edited=(d.last_edited_time||'').slice(0,10);
+    return `<button class="doc" data-i="${i}"><span class="t">${t.replace(/</g,'<')}</span><span class="k">${edited}</span></button>`;
+  }).join('')||'<div class="doc"><span class="t" style="color:var(--faint)">No pages shared with the integration yet.</span></div>';
+  document.querySelectorAll('.doc[data-i]').forEach(b=>b.addEventListener('click',()=>loadDoc(Number(b.dataset.i))));
+}
+async function loadDoc(i){
+  const d=DOCS[i];if(!d)return;CURRENT=d;
+  document.querySelectorAll('.doc').forEach(x=>x.classList.remove('active'));
+  document.querySelector(`.doc[data-i="${i}"]`)?.classList.add('active');
+  $('docview').textContent='Loading…';
+  try{
+    const blocks=await notion('/blocks/'+d.id+'/children?page_size=100');
+    const lines=[];
+    for(const b of (blocks.results||[])){
+      const t=(b[b.type]||{rich_text:[]}).rich_text||[];
+      const txt=t.map(x=>x.plain_text).join('');
+      if(b.type.startsWith('heading'))lines.push('\n'+txt.toUpperCase());
+      else if(b.type==='bulleted_list_item'||b.type==='numbered_list_item')lines.push('· '+txt);
+      else if(txt)lines.push(txt);
+    }
+    CURRENT._text=lines.join('\n');
+    const title=(d.properties?.title?.title?.[0]?.plain_text)||d.properties?.Name?.title?.[0]?.plain_text||'Untitled';
+    $('docview').innerHTML='<b>'+title.replace(/</g,'<')+'</b>\n\n'+CURRENT._text.replace(/</g,'<');
+  }catch(e){
+    $('docview').textContent='Could not load blocks: '+e.message;
+  }
+}
+$('nt-connect').addEventListener('click',connect);
+$('nt-clear').addEventListener('click',()=>{store.set('');TOKEN='';$('nt-token').value='';$('nt-state').textContent='NOTION OFFLINE';$('nt-dot').className='dot';});
+if(TOKEN)connect();
+
+/* Library AI */
+const IDENTITY='You are the LIBRARY stream of NEXUS, the 13th Chamber LLC foundation AI. You answer questions strictly from the provided Notion document content, staying faithful to it. The document is the source of truth; if it does not contain the answer, say so.';
+async function ask(prompt,extraCtx){
+  const log=$('chatlog');
+  log.innerHTML+=`<div class="cmsg user"><b>YOU</b><br />${prompt.replace(/</g,'<')}</div>`;
+  log.innerHTML+=`<div class="cmsg"><b>LIBRARY</b><br />…kernel bus…</div>`;
+  log.scrollTop=log.scrollHeight;
+  try{
+    const msgs=[{role:'system',content:IDENTITY+(extraCtx?'\n\nDOCUMENT:\n'+extraCtx:'')}];
+    if(!extraCtx&&CURRENT?._text)msgs.push({role:'system',content:'DOCUMENT:\n'+CURRENT._text.slice(0,12000)});
+    msgs.push({role:'user',content:prompt});
+    const r=await puter.ai.chat(msgs,{model:'gpt-5-nano'});
+    const answer=typeof r==='string'?r:r?.message?.content??JSON.stringify(r);
+    log.lastChild.innerHTML='<b>LIBRARY</b><br />'+answer.replace(/</g,'<');
+  }catch(e){
+    log.lastChild.innerHTML='<b>KERNEL</b><br />Fault: '+(e.message||e);
+  }
+  log.scrollTop=log.scrollHeight;
+}
+$('chat-send').addEventListener('click',()=>{const v=$('chat-in').value.trim();if(v){$('chat-in').value='';ask(v);}});
+$('chat-in').addEventListener('keydown',e=>{if(e.key==='Enter')$('chat-send').click();});
+
+$('summarize').addEventListener('click',()=>{if(CURRENT?._text)ask('Summarize this document in tight bullet points.',CURRENT._text);else $('chatlog').innerHTML+='<div class="cmsg"><b>KERNEL</b><br />Load a document first.</div>';});
+
+/* Relay to NEXUS: same-origin localStorage handoff */
+$('relay').addEventListener('click',()=>{
+  if(!CURRENT?._text)return;
+  const title=(CURRENT.properties?.title?.title?.[0]?.plain_text)||CURRENT.properties?.Name?.title?.[0]?.plain_text||'Untitled';
+  const relay={title,text:CURRENT._text.slice(0,12000),at:Date.now()};
+  try{localStorage.setItem('nexus_relay',JSON.stringify(relay));}catch(e){}
+  const base=location.pathname.replace(/\/(library\/)?$/,'');
+  window.open(base+'/nexus/','_blank','noopener');
+});
+</script>
+</body>
+</html>

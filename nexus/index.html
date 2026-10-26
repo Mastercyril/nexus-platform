@@ -146,6 +146,16 @@
         <span>Gemini 4 Argon MCP — heavy lifting, token saver</span>
         <a href="/argon/" id="dc-argon">OPEN ARGON →</a>
       </div>
+      <div class="dc" style="margin-top:var(--s2)">
+        <b>Library · Notion Relay</b>
+        <span>Pulls your Notion, relays docs into the kernel</span>
+        <a href="/library/" id="dc-library">OPEN LIBRARY →</a>
+      </div>
+      <div class="dc" style="margin-top:var(--s2)">
+        <b>Astra · Q-Route</b>
+        <span>QASM routing, episodes, Puter bridge, learning loop</span>
+        <a href="/astra/" id="dc-astra">OPEN ASTRA →</a>
+      </div>
     </div>
     <div>
       <h2>Kernel</h2>
@@ -244,7 +254,25 @@ function dcLinks(){
   const base = location.pathname.replace(/\/(nexus\/)?$/,'') || '';
   $('dc-qai2').href = base + '/qai2/';
   $('dc-argon').href = base + '/argon/';
+  $('dc-library').href = base + '/library/';
+  $('dc-astra').href = base + '/astra/';
 }
+
+// Library relay handoff: a Notion doc arrives via localStorage from the Library page
+(function relayIn(){
+  try{
+    const raw=localStorage.getItem('nexus_relay');
+    if(!raw)return;
+    const relay=JSON.parse(raw);
+    localStorage.removeItem('nexus_relay');
+    if(relay&&relay.text&&Date.now()-relay.at<300000){
+      const pre='Library relay — '+relay.title+':\n\n'+relay.text.slice(0,6000)+'\n\n(Kernel: analyze this document.)';
+      const set=()=>{input.value=pre;input.dispatchEvent(new Event('input'));};
+      set();
+      setTimeout(set,300);
+    }
+  }catch(e){}
+})();
 
 renderRoutes(); renderModels(); clock(); dcLinks();
 

@@ -8,7 +8,11 @@ through puter.js (free AI, no keys) and a Colab-hosted Ollama runtime.
 NEXUS (landing, public)   →  https://13thchamber.wordpress.com/nexus/
 QAI2 Data Center (private) →  /qai2-datacenter/
 Argon Data Center (private) →  /argon-datacenter/
+Library Data Center (private) → /library-datacenter/
+Astra Data Center (private) → /astra-datacenter/
 ```
+
+The landing page contains ONLY the foundation model embed — no other content.
 
 ## Architecture
 
@@ -17,6 +21,8 @@ Argon Data Center (private) →  /argon-datacenter/
 | `nexus/index.html` | Landing hub — puter.js chat, 6 streams (NEXUS/ORACLE/CODEX/Q GENESIS/XO ALPHA/OPUS), Deep mode (multi-model + synthesis), voice, vision | Hosted on Vercel, embedded in the public Nexus page |
 | `qai2/index.html` | Colab-style data center — in-browser Python (Pyodide), Ollama runtime link + keep-alive, direct chat to josephdougherty483/qai2 | Hosted on Vercel, embedded in the private QAI2 page |
 | `argon/index.html` | Offload data center — live Argon console (Gemini 4 Argon MCP) | Hosted on Vercel, embedded in the private Argon page |
+| `library/index.html` | Notion relay — pulls the workspace, Library AI Q&A, relays docs into NEXUS | Hosted on Vercel, embedded in the private Library page |
+| `astra/` | ASTRA Q-Route — QASM routing, episodes, Puter bridge, learning loop (bundled from Mastercyril/astra-qroute) | Hosted on Vercel, embedded in the private Astra page |
 | `colab/qai2_runtime.ipynb` | Google Colab notebook — installs Ollama, builds/pulls josephdougherty483/qai2, serves it, exposes via Cloudflare quick tunnel, keep-alive loop | Google Colab (T4 GPU) |
 | `modelfiles/` | QAI2 Modelfiles (v13 + XO standalone) — source of the model's identity | Mirror of Google Drive originals |
 
@@ -41,8 +47,9 @@ Argon Data Center (private) →  /argon-datacenter/
 
 ## Deployment
 
-The `nexus/`, `qai2/`, `argon/` folders deploy to Vercel as one project
-(routes: `/`, `/qai2/`, `/argon/`). WordPress embeds each route in an
+The `nexus/`, `qai2/`, `argon/`, `library/`, `astra/` folders deploy to
+Vercel as one project (routes: `/nexus/`, `/qai2/`, `/argon/`, `/library/`,
+`/astra/`). WordPress embeds each route in an
 HTML block on the matching page. Re-deploy with `vercel --prod` from the
 repo root.
 
