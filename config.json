@@ -1,0 +1,116 @@
+{
+ "name": "Nexus",
+ "owner": "13th Chamber LLC",
+ "ollama": {
+  "url": "http://localhost:11434",
+  "model": "josephdougherty483/nexus",
+  "fallbackModel": "josephdougherty483/qai2"
+ },
+ "puter": {
+  "fallbackModel": "gpt-4o-mini",
+  "argonModel": "gemini-2.5-flash",
+  "site": "https://nexus-13thchamber.puter.site",
+  "relay": "https://nexus-relay.puter.work",
+  "channel": "global",
+  "workers": {
+   "nexus-code": "https://nexus-code.puter.work",
+   "nexus-logs": "https://nexus-logs.puter.work",
+   "nexus-memory": "https://nexus-memory.puter.work",
+   "nexus-relay": "https://nexus-relay.puter.work",
+   "nexus-research": "https://nexus-research.puter.work",
+   "nexus-skills": "https://nexus-skills.puter.work"
+  }
+ },
+ "dataNodes": [
+  "https://13thchamber.wordpress.com",
+  "https://13thchamberllc.com"
+ ],
+ "deep": {
+  "auto": true,
+  "chain": [
+   "delegate",
+   "research",
+   "reason",
+   "code",
+   "compress"
+  ]
+ },
+ "links": {
+  "argon": "https://argon.puter.site",
+  "ollama": "https://ollama.com/josephdougherty483/qai2"
+ },
+ "shards": {
+  "logs": {
+   "worker": "nexus-logs",
+   "url": "https://nexus-logs.puter.work",
+   "channel": "logs",
+   "pages": [
+    "https://13thchamber.wordpress.com/portfolio/",
+    "https://13thchamber.wordpress.com/donations/",
+    "https://13thchamber.wordpress.com/scholar-exchange/",
+    "https://13thchamber.wordpress.com/blog/",
+    "https://13thchamberinc-bcyzh.wordpress.com/video-session/"
+   ]
+  },
+  "code": {
+   "worker": "nexus-code",
+   "url": "https://nexus-code.puter.work",
+   "channel": "code",
+   "pages": [
+    "https://13thchamberinc-bcyzh.wordpress.com/quantumpay-wallet-qbtc-wallet-release/",
+    "https://13thchamberinc-bcyzh.wordpress.com/qbtc-quantum-bitcoin-pay/",
+    "https://13thchamberinc-bcyzh.wordpress.com/downloads/",
+    "https://13thchamberinc-bcyzh.wordpress.com/cryptocurrency-module-protection/"
+   ]
+  },
+  "research": {
+   "worker": "nexus-research",
+   "url": "https://nexus-research.puter.work",
+   "channel": "research",
+   "pages": [
+    "https://13thchamber.wordpress.com/120-2/",
+    "https://13thchamberinc-bcyzh.wordpress.com/nexus-orchestra/",
+    "https://13thchamberinc-bcyzh.wordpress.com/breakthroughs/",
+    "https://13thchamberinc-bcyzh.wordpress.com/211-2/",
+    "https://13thchamberinc-bcyzh.wordpress.com/ibm-test-benchmarks/",
+    "https://13thchamberinc-bcyzh.wordpress.com/quantum-applications/",
+    "https://13thchamberinc-bcyzh.wordpress.com/solar-observatory-quantum-systems/",
+    "https://13thchamberinc-bcyzh.wordpress.com/molecular-quantum-simulation/"
+   ]
+  },
+  "skills": {
+   "worker": "nexus-skills",
+   "url": "https://nexus-skills.puter.work",
+   "channel": "skills",
+   "pages": [
+    "https://13thchamberinc-bcyzh.wordpress.com/new-page/",
+    "https://13thchamberinc-bcyzh.wordpress.com/launch-quantum-ai/",
+    "https://13thchamberinc-bcyzh.wordpress.com/quantum-artificial-intelligence/",
+    "https://13thchamberinc-bcyzh.wordpress.com/ai/",
+    "https://13thchamberinc-bcyzh.wordpress.com/aliveai-2/",
+    "https://13thchamberinc-bcyzh.wordpress.com/aliveai/",
+    "https://13thchamberinc-bcyzh.wordpress.com/cyrilq/",
+    "https://13thchamberinc-bcyzh.wordpress.com/the-beacon-ai-hub/",
+    "https://13thchamberinc-bcyzh.wordpress.com/q-genesis-ultimate-quantum-ai/",
+    "https://13thchamberinc-bcyzh.wordpress.com/qgenesis-ai-chat/",
+    "https://13thchamberinc-bcyzh.wordpress.com/quantum-ai-2/",
+    "https://13thchamberinc-bcyzh.wordpress.com/221-2/",
+    "https://13thchamberinc-bcyzh.wordpress.com/services/"
+   ]
+  },
+  "memory": {
+   "worker": "nexus-memory",
+   "url": "https://nexus-memory.puter.work",
+   "channel": "memory",
+   "pages": [
+    "https://13thchamber.wordpress.com/contact/",
+    "https://13thchamber.wordpress.com/home/",
+    "https://13thchamberinc-bcyzh.wordpress.com/media-base44-com-files-public-6a767ccf65231123e806b26c-a9196437b_qgenesis-unified-html/",
+    "https://13thchamberinc-bcyzh.wordpress.com/quantum-ai/",
+    "https://13thchamberinc-bcyzh.wordpress.com/posts/",
+    "https://13thchamberinc-bcyzh.wordpress.com/team/",
+    "https://13thchamberinc-bcyzh.wordpress.com/"
+   ]
+  }
+ }
+}

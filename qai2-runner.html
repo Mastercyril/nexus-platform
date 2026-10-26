@@ -1,0 +1,556 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QAI2 Runner — 13th Chamber LLC</title>
+<script src="https://js.puter.com/v2/"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:"IBM Plex Sans",system-ui,sans-serif;background:#07080c;color:#e6e8f0}
+.nav{display:flex;gap:18px;padding:10px 24px;background:#0b0d14;border-bottom:1px solid #1c2029;font-family:"IBM Plex Mono",monospace;font-size:12px}
+.nav a{color:#9db4ff;text-decoration:none}.nav a.on{color:#7ee2b0;border-bottom:2px solid #7ee2b0;padding-bottom:2px}
+header{padding:18px 24px;border-bottom:1px solid #1c2029;display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-family:Syne,sans-serif;font-size:24px;letter-spacing:2px}h1 span{color:#9ec4c8}small,.mono{font-family:"IBM Plex Mono",monospace}
+.wrap{display:grid;grid-template-columns:1fr 360px;gap:16px;padding:16px;max-width:1300px;margin:auto}
+.card{background:#0e1016;border:1px solid #1c2029;border-radius:10px;padding:14px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.up{background:#4ade80}.down{background:#e27e7e}.warn{background:#e2cf7e}
+textarea,input,select{width:100%;box-sizing:border-box;background:#0b0d14;color:#e6e8f0;border:1px solid #2b3550;border-radius:6px;padding:8px;font-family:"IBM Plex Mono",monospace;font-size:13px}
+button{background:#2f6f78;color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font-family:"IBM Plex Sans",sans-serif}
+.row{display:flex;gap:8px;margin-top:8px}small{color:#8b93a7}
+pre{background:#0b0d14;border:1px solid #2b3550;border-radius:8px;padding:12px;overflow:auto;font-family:"IBM Plex Mono",monospace;font-size:12px;white-space:pre-wrap;max-height:300px}
+.cell{border-left:3px solid #4ade80;padding-left:12px;margin:12px 0}
+#log{height:40vh;overflow:auto}.m{margin:8px 0;padding:10px;border-radius:8px;white-space:pre-wrap}.u{background:#1c2438}.a{background:#0f1a14;border-left:3px solid #4ade80}
+@media(max-width:850px){.wrap{grid-template-columns:1fr}}
+</style></head><body>
+<div class="nav"><a href="./index.html">◆ Nexus hub</a><a class="on" href="./qai2-runner.html">◇ QAI2 runner</a><a href="./argon-console.html">◈ Argon console</a><a href="https://13thchamber.wordpress.com/nexus/" target="_blank">↗ WordPress</a></div>
+<header><h1>QAI<span>2</span> <small>· Colab-style runtime · 13th Chamber LLC</small></h1><small id="status">checking backends…</small></header>
+<div class="wrap">
+<div>
+  <div class="card"><b>Chat with QAI2</b> <small id="backend"></small><div id="log"></div>
+  <div class="row"><textarea id="q" rows="3" placeholder="Ask QAI2… (Enter to send)"></textarea><button id="go">Send</button></div></div>
+  <div class="card" style="margin-top:12px"><b>Runner notebook (Colab-style)</b><small> — paste into a Colab cell, Runtime → Run all, then copy the printed tunnel URL into the endpoint box</small>
+  <div class="cell mono" id="notebook">Loading…</div>
+  <div class="row"><button id="copynb">Copy notebook</button><a href="https://colab.research.google.com/" target="_blank" style="align-self:center"><button>Open Colab</button></a></div></div>
+</div>
+<div>
+  <div class="card"><b>QAI2 endpoint</b>
+    <small>Modal service (A10G GPU, 24/7)</small><input id="epModal" value="https://mastercyril--qai-service-ollamamultiserver-serve.modal.run">
+    <small>Colab tunnel / Ollama URL</small><input id="epColab" value="http://localhost:11434" placeholder="https://…trycloudflare.com or http://localhost:11434">
+    <small>Model</small><input id="model" value="josephdougherty483/qai2">
+    <div class="row"><button id="useModal">Use Modal</button><button id="useColab">Use Colab</button><button id="save">Save</button></div>
+  </div>
+  <div class="card" style="margin-top:12px"><b>Backend health</b><ul id="health" style="font-family:'IBM Plex Mono',monospace;font-size:12px"></ul></div>
+  <div class="card" style="margin-top:12px"><b>Relay</b><small>feeds the Nexus hub</small><ul id="feed" style="font-family:'IBM Plex Mono',monospace;font-size:12px"></ul></div>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+const RELAY='https://nexus-relay.puter.work', CHANNEL='global';
+const ENDPOINTS={modal:'https://mastercyril--qai-service-ollamamultiserver-serve.modal.run',colab:'http://localhost:11434'};
+let EP=ENDPOINTS.modal;
+function add(cls,txt){const d=document.createElement('div');d.className='m '+cls;d.textContent=txt;$('log').append(d);$('log').scrollTop=1e9;return d}
+async function healthCheck(url){try{const c=await fetch(url+'/v1/models',{signal:AbortSignal.timeout(8000)});return c.ok?'up':(c.status===404?'up':c.status)}catch(e){return 'down'}}
+async function checkAll(){
+  $('health').innerHTML='';
+  for(const [k,u] of Object.entries(ENDPOINTS)){
+    const s=await healthCheck(u);
+    const li=document.createElement('li');
+    const dot=s==='up'?'up':(s==='down'?'down':'warn');
+    li.innerHTML=`<span class="dot ${dot}"></span><b>${k}</b> <small>${u.replace(/^https?:\/\//,'').slice(0,42)}</small> → ${s}`;
+    $('health').append(li);
+  }
+  const s=await healthCheck(EP);$('status').textContent=`endpoint ${s==='up'?'ONLINE':'OFFLINE'} · ${EP.slice(8,50)}…`;
+  $('backend').textContent=`via ${EP.includes('modal.run')?'Modal (A10G GPU)':'Colab/Ollama'}`;
+}
+async function ask(q){
+  add('u',q);
+  const box=add('a','…');
+  try{
+    const payload={model:$('model').value,stream:false,messages:[{role:'user',content:q}]};
+    let r=await fetch(EP+'/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    if(!r.ok)throw Error('EP '+r.status);
+    const j=await r.json();
+    box.textContent=j.choices?.[0]?.message?.content||j.message?.content||'(empty)';
+    // relay the answer to the Nexus hub feed
+    fetch(RELAY+'/relay',{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({channel:CHANNEL,from:'qai2-runner',type:'answer',data:{q,answer:box.textContent.slice(0,500)}})}).catch(()=>{});
+  }catch(e){
+    // fallback to Puter AI
+    try{
+      const r=await puter.ai.chat(q,{model:'gpt-4o-mini'});
+      box.textContent=(typeof r==='string'?r:(r?.message?.content?.[0]?.text||r?.message?.content||String(r)))+'\n\n[QAI2 offline — Puter fallback]';
+    }catch(e2){box.textContent='Error: '+e.message}
+  }
+}
+$('go').onclick=()=>{const q=$('q').value.trim();if(q){$('q').value='';ask(q)}};
+$('q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('go').click()}};
+$('useModal').onclick=()=>{EP=$('epModal').value=ENDPOINTS.modal=EP=$('epModal').value;checkAll()};
+$('useColab').onclick=()=>{EP=$('epColab').value=ENDPOINTS.colab=EP=$('epColab').value;checkAll()};
+$('save').onclick=()=>{ENDPOINTS.modal=$('epModal').value;ENDPOINTS.colab=$('epColab').value;EP=EP.includes('modal.run')?ENDPOINTS.modal:ENDPOINTS.colab;checkAll()};
+$('copynb').onclick=()=>{navigator.clipboard.writeText($('notebook').textContent).then(()=>$('copynb').textContent='Copied ✓').catch(()=>$('copynb').textContent='Copy failed')};
+// Relay feed
+async function relaySync(){try{const j=await(await fetch(RELAY+'/relay?channel='+CHANNEL)).json();window._feed=j.messages||[];$('feed').innerHTML='';window._feed.slice(-8).reverse().forEach(m=>{const li=document.createElement('li');li.textContent=`${m.from}: ${String(m.data).slice(0,80)}`;$('feed').append(li)})}catch(e){}}
+setInterval(checkAll,30000);checkAll();setInterval(relaySync,15000);relaySync();
+add('a',"QAI2 runner online. This is the Colab-style data center for josephdougherty483/qai2. Ask me anything — I relay answers to the Nexus hub.");
+// Runner notebook (the Colab cell that serves QAI2)
+$('notebook').textContent=`# QAI2 Colab Runner — 13th Chamber LLC
+# Runtime: Change runtime type → T4 GPU (or A100 if available)
+!pip install -q ollama
+!curl -fsSL https://ollama.com/install.sh | sh
+import subprocess, threading, time, requests
+# start ollama serve in the background
+threading.Thread(target=lambda: subprocess.run(['ollama','serve']), daemon=True).start()
+time.sleep(5)
+# pull and run QAI2
+!ollama pull josephdougherty483/qai2
+# expose via cloudflare tunnel (no login required)
+!wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O /usr/local/bin/cloudflared
+!chmod +x /usr/local/bin/cloudflared
+import subprocess as sp, re
+proc = sp.Popen(['cloudflared','tunnel','--url','http://localhost:11434'], stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
+url=None
+for line in iter(proc.stdout.readline,''):
+    m=re.search(r'https://[a-z0-9-]+\\.trycloudflare\\.com',line)
+    if m: url=m.group(0); break
+print("QAI2 ENDPOINT:",url)
+print("Paste this URL into the QAI2 endpoint box (Colab/Ollama field) on the runner page and the Nexus hub settings.")
+# keep alive
+import time
+while True: time.sleep(60); requests.get(url+'/v1/models') if url else None`;
+</script><script data-pplx-inline-edit>
+(function () {
+  if (window === window.top) return;
+
+  const allowedParentOrigins = ["https://www.perplexity.ai","https://perplexity.ai","https://testing.perplexity.ai","https://staging.perplexity.ai","https://*.preview.i.perplexity.ai","http://perplexity.localhost","http://localhost:1420","http://127.0.0.1:1420","http://localhost:3000","http://127.0.0.1:3000","http://localhost:5173","http://127.0.0.1:5173"];
+  const MAX_FONT_BYTES = 500 * 1024;
+  const MAX_TOTAL_FONT_BYTES = 2 * 1024 * 1024;
+  const DEFAULT_LINE_HEIGHT = 16;
+  let scrollForwarding = false;
+  let scrollRaf = 0;
+  let trustedTopOrigin = null;
+
+  // Allow entries like "https://*.preview.i.perplexity.ai" — the wildcard
+  // matches a single DNS label (no dots), so "https://*.foo" cannot stretch
+  // across multiple labels.
+  function matchesAllowedOrigin(origin) {
+    if (!origin) return false;
+    for (const entry of allowedParentOrigins) {
+      if (!entry.includes("*")) {
+        if (entry === origin) return true;
+        continue;
+      }
+      const pattern = new RegExp(
+        "^" +
+          entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^.]+") +
+          "$",
+      );
+      if (pattern.test(origin)) return true;
+    }
+    return false;
+  }
+
+  // Trust decision: when the sender is same-origin-visible (event.origin is a
+  // real origin like https://www.perplexity.ai) we trust event.origin directly.
+  // When event.origin is "null" (opaque broker srcdoc), we fall back to the
+  // broker's stamped `parentOrigin` to identify the top window. The fallback
+  // is claim-only — we rely on the browser's native `targetOrigin` enforcement
+  // on the response path (see postToTrustedTop) to ensure replies can't be
+  // delivered to anyone but the actual top window of that claimed origin.
+  function getTrustedParentOrigin(event) {
+    const forwardedParentOrigin =
+      typeof event.data.parentOrigin === "string" ? event.data.parentOrigin : null;
+    const parentOrigin = event.origin === "null" ? forwardedParentOrigin : event.origin;
+    return matchesAllowedOrigin(parentOrigin) ? parentOrigin : null;
+  }
+
+  // All responses go to window.top with targetOrigin = the allowlisted origin.
+  // An attacker that iframes us inside their own null-origin broker can claim
+  // any parentOrigin they like, but the browser will drop the reply whenever
+  // the real top's origin doesn't match — so the screenshot never leaves.
+  function postToTrustedTop(message) {
+    if (!trustedTopOrigin) return;
+    try {
+      window.top.postMessage(message, trustedTopOrigin);
+    } catch (_error) {}
+  }
+
+  const PICK_CAPABILITIES = ["pick"];
+  const PICK_CHAIN_LENGTH = 4;
+  const PICK_MAX_TEXT_CHARS = 120;
+  const PICK_MAX_HTML_CHARS = 300;
+
+  function truncate(value, maxChars) {
+    return value.length > maxChars ? value.slice(0, maxChars - 1) + "…" : value;
+  }
+
+  function isPickableElement(element) {
+    return (
+      element instanceof Element &&
+      element !== document.documentElement &&
+      element !== document.body
+    );
+  }
+
+  function resolvePickTarget(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const element = document.elementFromPoint(x, y);
+    return isPickableElement(element) ? element.closest("svg") || element : null;
+  }
+
+  function pickLabel(element) {
+    if (element.id) return element.localName + "#" + element.id;
+    return [element.localName].concat(Array.from(element.classList).slice(0, 2)).join(".");
+  }
+
+  // Only attributes that help find the element in source. data-* values and URL
+  // query strings or fragments can carry tokens.
+  const PICK_ATTRIBUTES = new Set([
+    "id",
+    "class",
+    "name",
+    "type",
+    "role",
+    "alt",
+    "aria-label",
+    "href",
+    "src",
+  ]);
+
+  function pickAttributeValue(attribute) {
+    return attribute.name === "href" || attribute.name === "src"
+      ? attribute.value.split(/[?#]/)[0]
+      : attribute.value;
+  }
+
+  function describePickElement(element) {
+    const chain = [];
+    for (
+      let current = element;
+      isPickableElement(current) && chain.length < PICK_CHAIN_LENGTH;
+      current = current.parentElement
+    ) {
+      chain.unshift(current);
+    }
+    const attributes = Array.from(element.attributes)
+      .filter((attribute) => PICK_ATTRIBUTES.has(attribute.name))
+      .map((attribute) => ` ${attribute.name}="${pickAttributeValue(attribute).replace(/"/g, "&quot;")}"`)
+      .join("");
+    const text = (element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
+    return {
+      chain: chain.map(pickLabel),
+      html: truncate(`<${element.localName}${attributes}>`, PICK_MAX_HTML_CHARS),
+      text: text ? truncate(text, PICK_MAX_TEXT_CHARS) : undefined,
+    };
+  }
+
+  // Hover asks once per frame, and innerText on a large section forces layout,
+  // so only the rect is re-read while the pointer stays on the same element.
+  // Clicks ask for fresh details since the page may have changed the element.
+  let lastPick = null;
+
+  function describePickTarget(element, fresh) {
+    if (fresh || lastPick?.element !== element) {
+      lastPick = { element, details: describePickElement(element) };
+    }
+    const rect = element.getBoundingClientRect();
+    return {
+      rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+      ...lastPick.details,
+    };
+  }
+
+  function inlineAll(original, clone) {
+    if (original.nodeType !== 1 || clone.nodeType !== 1) return;
+
+    try {
+      const computedStyle = getComputedStyle(original);
+      // cssText on a computed style is the serialized declaration in modern
+      // Chromium/Safari — a single read beats enumerating ~400 longhand
+      // properties. Firefox returns "" here, so we fall back on empty.
+      const serialized = computedStyle.cssText;
+      if (serialized) {
+        clone.style.cssText = serialized;
+      } else {
+        const parts = new Array(computedStyle.length);
+        for (let index = 0; index < computedStyle.length; index += 1) {
+          const property = computedStyle[index];
+          parts[index] = `${property}:${computedStyle.getPropertyValue(property)};`;
+        }
+        clone.style.cssText = parts.join("");
+      }
+    } catch (_error) {}
+
+    const originalChildren = original.children;
+    const clonedChildren = clone.children;
+    for (
+      let index = 0;
+      index < originalChildren.length && index < clonedChildren.length;
+      index += 1
+    ) {
+      inlineAll(originalChildren[index], clonedChildren[index]);
+    }
+  }
+
+  function extractFontUrl(srcValue) {
+    const matches = [
+      ...srcValue.matchAll(
+        /url\(["']?([^"')]+)["']?\)(?:\s*format\(["']?([^"')]+)["']?\))?/gi,
+      ),
+    ];
+    if (matches.length === 0) return null;
+    const woff2 = matches.find((m) => m[2] && m[2].toLowerCase().includes("woff2"));
+    if (woff2) return woff2[1];
+    const woff = matches.find((m) => m[2] && m[2].toLowerCase().includes("woff"));
+    if (woff) return woff[1];
+    return matches[0][1];
+  }
+
+  // Cache resolved font URL -> data URI across captures. Fonts on a page
+  // essentially never change, and a batch run emits multiple captures back to
+  // back — without this we'd refetch + re-base64 every time.
+  const fontDataUriCache = new Map();
+  const SRC_DECLARATION_RE = /src\s*:\s*[^;}]+/i;
+
+  async function fetchAsDataUri(url) {
+    if (fontDataUriCache.has(url)) return fontDataUriCache.get(url);
+    let dataUri = null;
+    try {
+      const response = await fetch(url, { mode: "cors", credentials: "omit" });
+      if (response.ok) {
+        const blob = await response.blob();
+        if (blob.size <= MAX_FONT_BYTES) {
+          dataUri = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () =>
+              resolve(typeof reader.result === "string" ? reader.result : null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+          });
+        }
+      }
+    } catch (_error) {
+      dataUri = null;
+    }
+    fontDataUriCache.set(url, dataUri);
+    return dataUri;
+  }
+
+  function collectFontFaceRuleTexts() {
+    const rules = [];
+    for (const sheet of document.styleSheets) {
+      let cssRules;
+      try {
+        cssRules = sheet.cssRules;
+      } catch (_error) {
+        continue;
+      }
+      if (!cssRules) continue;
+      for (const rule of cssRules) {
+        const cssText = rule.cssText || "";
+        if (cssText.startsWith("@font-face")) rules.push(cssText);
+      }
+    }
+    return rules;
+  }
+
+  async function buildInlinedFontCss() {
+    const ruleTexts = collectFontFaceRuleTexts();
+    if (ruleTexts.length === 0) return null;
+
+    const resolved = ruleTexts.map((cssText) => {
+      if (!SRC_DECLARATION_RE.test(cssText)) return null;
+      const srcMatch = cssText.match(/src\s*:\s*([^;}]+)[;}]/i);
+      if (!srcMatch) return null;
+      const url = extractFontUrl(srcMatch[1]);
+      if (!url) return null;
+      try {
+        return { cssText, url: new URL(url, document.baseURI).href };
+      } catch (_error) {
+        return null;
+      }
+    });
+
+    const dataUris = await Promise.all(
+      resolved.map((entry) => (entry ? fetchAsDataUri(entry.url) : Promise.resolve(null))),
+    );
+
+    const inlined = [];
+    let totalBytes = 0;
+    for (let index = 0; index < resolved.length; index += 1) {
+      const entry = resolved[index];
+      const dataUri = dataUris[index];
+      if (!entry || !dataUri) continue;
+      const approxBytes = dataUri.length * 0.75;
+      if (totalBytes + approxBytes > MAX_TOTAL_FONT_BYTES) break;
+      totalBytes += approxBytes;
+      inlined.push(entry.cssText.replace(SRC_DECLARATION_RE, `src: url("${dataUri}")`));
+    }
+    return inlined.length > 0 ? inlined.join("\n") : null;
+  }
+
+  function stripExternal(clone) {
+    const images = clone.querySelectorAll("img");
+    for (let index = 0; index < images.length; index += 1) {
+      const src = images[index].getAttribute("src");
+      if (src && !src.startsWith("data:")) images[index].removeAttribute("src");
+    }
+
+    const elements = clone.querySelectorAll("*");
+    for (let index = 0; index < elements.length; index += 1) {
+      const style = elements[index].style.cssText;
+      if (style && style.includes("url(")) {
+        elements[index].style.cssText = style.replace(
+          /url\(["']?(?!data:)[^)"']*["']?\)/gi,
+          "none",
+        );
+      }
+    }
+  }
+
+  function emitScroll() {
+    scrollRaf = 0;
+    if (!scrollForwarding) return;
+    postToTrustedTop({
+      type: "INLINE_EDIT_SCROLL",
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      capabilities: PICK_CAPABILITIES,
+    });
+  }
+
+  window.addEventListener(
+    "scroll",
+    function () {
+      if (!scrollForwarding || scrollRaf) return;
+      scrollRaf = requestAnimationFrame(emitScroll);
+    },
+    { passive: true, capture: true },
+  );
+
+  async function handleCaptureRequest(event) {
+    const requestId = event.data.requestId;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+
+    function postResult(dataUrl) {
+      postToTrustedTop({
+        type: "INLINE_EDIT_SCREENSHOT_RESULT",
+        requestId,
+        dataUrl,
+        scrollX,
+        scrollY,
+      });
+    }
+
+    try {
+      // Wait for any pending web fonts to resolve so both inline metrics and
+      // the @font-face inlining below see the same loaded faces.
+      if (document.fonts && document.fonts.ready) {
+        try {
+          await document.fonts.ready;
+        } catch (_error) {}
+      }
+
+      const clone = document.documentElement.cloneNode(true);
+      inlineAll(document.documentElement, clone);
+
+      const removedNodes = clone.querySelectorAll("script,link[rel=\"stylesheet\"],style");
+      for (let index = 0; index < removedNodes.length; index += 1) {
+        removedNodes[index].remove();
+      }
+
+      stripExternal(clone);
+
+      // Re-embed web fonts as data-URI @font-face rules so the SVG rasterizer
+      // can resolve them — external font URLs aren't fetched during
+      // foreignObject rendering, which would otherwise force a fallback face
+      // and change text metrics.
+      const inlinedFontCss = await buildInlinedFontCss();
+      if (inlinedFontCss) {
+        const styleEl = document.createElement("style");
+        styleEl.textContent = inlinedFontCss;
+        const head = clone.querySelector("head");
+        if (head) head.appendChild(styleEl);
+        else clone.insertBefore(styleEl, clone.firstChild);
+      }
+
+      const html = new XMLSerializer().serializeToString(clone);
+      const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+        '<foreignObject width="100%" height="100%">' +
+        `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px;overflow:hidden">` +
+        `<div style="position:relative;left:-${scrollX}px;top:-${scrollY}px">` +
+        html +
+        "</div></div></foreignObject></svg>";
+      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const image = new Image();
+      image.onload = function () {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d").drawImage(image, 0, 0);
+        postResult(canvas.toDataURL("image/png"));
+      };
+      image.onerror = function () {
+        postResult(null);
+      };
+      image.src = svgUrl;
+    } catch (_error) {
+      postResult(null);
+    }
+  }
+
+  window.addEventListener("message", function (event) {
+    if (!event.data) return;
+    // Only accept messages from the direct parent frame. Blocks sibling /
+    // unrelated-window postMessage senders that could otherwise reach us.
+    if (event.source !== window.parent) return;
+
+    const trustedParentOrigin = getTrustedParentOrigin(event);
+    if (!trustedParentOrigin) return;
+    trustedTopOrigin = trustedParentOrigin;
+
+    if (event.data.type === "INLINE_EDIT_PICK") {
+      const element = resolvePickTarget(event.data.x, event.data.y);
+      postToTrustedTop({
+        type: "INLINE_EDIT_PICK_RESULT",
+        seq: event.data.seq,
+        target: element ? describePickTarget(element, event.data.fresh === true) : null,
+      });
+      return;
+    }
+
+    if (event.data.type === "INLINE_EDIT_SCROLL_START") {
+      scrollForwarding = true;
+      emitScroll();
+      return;
+    }
+
+    if (event.data.type === "INLINE_EDIT_SCROLL_STOP") {
+      scrollForwarding = false;
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+      return;
+    }
+
+    if (event.data.type === "INLINE_EDIT_SCROLL_BY") {
+      const { deltaX, deltaY, deltaMode } = event.data;
+      if (!scrollForwarding || !Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
+      if (deltaMode !== 0 && deltaMode !== 1 && deltaMode !== 2) return;
+      const lineHeight =
+        parseFloat(getComputedStyle(document.documentElement).lineHeight) || DEFAULT_LINE_HEIGHT;
+      const scaleX = deltaMode === 1 ? lineHeight : deltaMode === 2 ? window.innerWidth : 1;
+      const scaleY = deltaMode === 1 ? lineHeight : deltaMode === 2 ? window.innerHeight : 1;
+      // The selection overlay receives the wheel event instead of this iframe.
+      // Instant scrolling preserves trackpad deltas even on smooth-scroll sites.
+      window.scrollBy({ left: deltaX * scaleX, top: deltaY * scaleY, behavior: "instant" });
+      emitScroll();
+      return;
+    }
+
+    if (event.data.type !== "INLINE_EDIT_CAPTURE_REQUEST") return;
+
+    handleCaptureRequest(event);
+  });
+})();
+
+
+</script></body></html>

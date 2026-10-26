@@ -1,0 +1,219 @@
+{
+ "source": "https://bison-iris-brook-timber.grok.me/ (XO ALPHA corpus)",
+ "items": [
+  {
+   "id": "qpr",
+   "kind": "notion",
+   "title": "QPR-2026-001 · Public Technical Disclosure",
+   "summary": "QSAM encoding + ibm_torino campaign bound. Formula: θᵢ = bᵢ·π/2 + gᵢ·π/8, gᵢ = 1/(wᵢ²+0.1), wᵢ = (i+1)/n.",
+   "href": "https://app.notion.com/p/3d79201c682d8191b78ddeadef8a71c2",
+   "ingested": "2026-09-10"
+  },
+  {
+   "id": "arxiv",
+   "kind": "notion",
+   "title": "arXiv package — QSAM / ibm_torino",
+   "summary": "Author: Joseph C. Dougherty. Matched circuits on Heron-class ibm_torino using the QSAM binary-to-angle map.",
+   "href": "https://app.notion.com/p/3db9201c682d81a187b6e8f357578d6f",
+   "ingested": "2026-09-17"
+  },
+  {
+   "id": "patent",
+   "kind": "notion",
+   "title": "Complete Patent Technical Specification (50 claims)",
+   "summary": "Eight modules: QSAM, Universal Codex, SCORE, ESCORT, QPCM, QAI agents, BSU-Alpha (Twin Human / Modelife).",
+   "href": "https://app.notion.com/p/33e9201c682d81509b61fa1b802b54a6",
+   "ingested": "2026-08-29"
+  },
+  {
+   "id": "bsu",
+   "kind": "notion",
+   "title": "BSU-Alpha · Twin Human Digital Twin",
+   "summary": "Patent §§14–16. Computational twin of timed biological function — Modelife is the analog of this claim.",
+   "href": "https://app.notion.com/p/33e9201c682d81dfabd1e877addf820d",
+   "ingested": "2026-04-10"
+  },
+  {
+   "id": "catalog",
+   "kind": "notion",
+   "title": "Quantum Software Product Catalog (April 2026)",
+   "summary": "Independent products. No external license required to run the analog stack.",
+   "href": "https://app.notion.com/p/3449201c682d817e9b6adfd32abcf42e",
+   "ingested": "2026-04-16"
+  },
+  {
+   "id": "qtransform",
+   "kind": "notion",
+   "title": "QAI2 v8 Q-Transform",
+   "summary": "Quantum-native forward pass architecture. Companion to Ox Alpha / Opus adapters — not this analog kernel.",
+   "href": "https://app.notion.com/p/3c69201c682d81e8842fedd6df9efa9d",
+   "ingested": "2026-08-29"
+  },
+  {
+   "id": "oxalpha",
+   "kind": "notion",
+   "title": "QAI2 v6 Ox Alpha — Ollama Modelfile",
+   "summary": "Pushed Modelfile.qai2-v6-oxalpha. Offline brain: 8 quantum systems, Codex, QSAM/QBTC, Tavus, Puter.",
+   "href": "https://app.notion.com/p/3c69201c682d810cba41fce0141bafea",
+   "ingested": "2026-08-24"
+  },
+  {
+   "id": "drug",
+   "kind": "notion",
+   "title": "Quantum Drug Discovery status (Jan 2026)",
+   "summary": "Oncology initiative. This analog is not the 59-compound screener.",
+   "href": "https://app.notion.com/p/2ef9201c682d811299a7fd6fc2080ef9",
+   "ingested": "2026-01-21"
+  },
+  {
+   "id": "workbench",
+   "kind": "drive",
+   "title": "Scientist workbench — 2026-09-20",
+   "summary": "Domain-tagged encoder: payload → QSAM/Codex → OpenQASM 2.0. Honest bounds: analog is not ibm_fez Test-7, not CHSH S=2.781.",
+   "href": "https://drive.google.com/file/d/1Ebm68NJ_3o86yWy8jG1Sw0HkKIXM6svJ/view",
+   "ingested": "2026-09-20"
+  },
+  {
+   "id": "qsam-py",
+   "kind": "drive",
+   "title": "qsam.py",
+   "summary": "Console analog of QSAM + Codex maps. Decode recovers bits by rounding. Does not submit IBM Runtime jobs.",
+   "href": "https://drive.google.com/file/d/1uvV1cLyAL3zg8xAFKgEn_if-ywYVCZT5/view",
+   "ingested": "2026-09-20"
+  },
+  {
+   "id": "modelfile",
+   "kind": "drive",
+   "title": "Modelfile.qai2-scientist",
+   "summary": "Ollama create josephdougherty483/qai2-scientist. Offline backup brain for the scientist kit.",
+   "href": "https://drive.google.com/file/d/1fiFEcAQi6ojIJW_jwlXNaSOogddBkypN/view",
+   "ingested": "2026-09-20"
+  },
+  {
+   "id": "kit-zip",
+   "kind": "drive",
+   "title": "qsam-scientist-kit-2026-09-20.zip",
+   "summary": "Published kit wrapping qsam.py + Modelfile + workbench notes.",
+   "href": "https://drive.google.com/file/d/1rVGzrKqDRwV9FizTjQC38vmfML1e0i1X/view",
+   "ingested": "2026-09-20"
+  },
+  {
+   "id": "gh-qai",
+   "kind": "github",
+   "title": "QAI-Neural-Inspired-Quantum-Enhanced-",
+   "summary": "QSAM Quantum Token Ecosystem. SCORE encryption, entanglement rewards.",
+   "href": "https://github.com/Mastercyril/QAI-Neural-Inspired-Quantum-Enhanced-",
+   "ingested": "2026-08-30"
+  },
+  {
+   "id": "gh-qbp",
+   "kind": "github",
+   "title": "QuantumBitcoinPay-backend",
+   "summary": "Wallet APK, desktop installer, presale. Ollama Modelfiles v6–v10 live here.",
+   "href": "https://github.com/Mastercyril/QuantumBitcoinPay-backend",
+   "ingested": "2026-08-29"
+  },
+  {
+   "id": "gh-qai1",
+   "kind": "github",
+   "title": "qai1",
+   "summary": "Next.js TypeScript multi-model chatbot. Topic: quantum-ai.",
+   "href": "https://github.com/Mastercyril/qai1",
+   "ingested": "2026-07-12"
+  },
+  {
+   "id": "gh-qai-kt",
+   "kind": "github",
+   "title": "Qai",
+   "summary": "Kotlin QAI client.",
+   "href": "https://github.com/Mastercyril/Qai",
+   "ingested": "2026-08-06"
+  },
+  {
+   "id": "gh-sup",
+   "kind": "github",
+   "title": "Quantum-Supremacy-",
+   "summary": "Cyril-QAI Kotlin build.",
+   "href": "https://github.com/Mastercyril/Quantum-Supremacy-",
+   "ingested": "2026-07-11"
+  },
+  {
+   "id": "gh-destiny",
+   "kind": "github",
+   "title": "destinys-world-viverse",
+   "summary": "3D investigation game for VIVERSE — AI-in-games line from the X bio.",
+   "href": "https://github.com/Mastercyril/destinys-world-viverse",
+   "ingested": "2026-09-17"
+  },
+  {
+   "id": "hf-scientist",
+   "kind": "huggingface",
+   "title": "josephdougherty483/qai2-scientist",
+   "summary": "Ollama/HF tag from the 2026-09-20 kit. No public Hugging Face model card found — local create only.",
+   "href": "https://huggingface.co/josephdougherty483",
+   "ingested": "2026-09-20"
+  },
+  {
+   "id": "ollama",
+   "kind": "ollama",
+   "title": "Offline backup brain",
+   "summary": "ollama create josephdougherty483/qai2-scientist -f ollama/Modelfile.qai2-scientist. This preview cannot reach your machine.",
+   "href": "https://ollama.com",
+   "ingested": "2026-09-20"
+  },
+  {
+   "id": "vercel-xo",
+   "kind": "vercel",
+   "title": "xo-alpha",
+   "summary": "This GUI. Current Vercel project for the analog kernel.",
+   "href": "https://vercel.com",
+   "ingested": "2026-09-22"
+  },
+  {
+   "id": "vercel-lab",
+   "kind": "vercel",
+   "title": "chamber-qsam-lab",
+   "summary": "QSAM lab deploy sibling.",
+   "href": "https://vercel.com",
+   "ingested": "2026-09-22"
+  },
+  {
+   "id": "vercel-chamber",
+   "kind": "vercel",
+   "title": "13th-chamber",
+   "summary": "Firm site deploy.",
+   "href": "https://vercel.com",
+   "ingested": "2026-09-22"
+  },
+  {
+   "id": "vercel-qai1",
+   "kind": "vercel",
+   "title": "qai1 / qai-repository / quantum-breakthrough",
+   "summary": "Earlier QAI and breakthrough deploys on the same Vercel team.",
+   "href": "https://vercel.com",
+   "ingested": "2026-09-22"
+  }
+ ],
+ "bounds": [
+  {
+   "claim": "This GUI session",
+   "bound": "Local analog — not a live IBM job"
+  },
+  {
+   "claim": "Test-7 |01001⟩ ~97%",
+   "bound": "ibm_fez / ibm_marrakesh Runtime JSON 2026-09-17"
+  },
+  {
+   "claim": "SCORE fidelity 99.73%",
+   "bound": "SCORE campaign — not this analog"
+  },
+  {
+   "claim": "ESCORT 348× / 92% depth",
+   "bound": "ESCORT campaign — analog uses 92% cut as display"
+  },
+  {
+   "claim": "CHSH S=2.781",
+   "bound": "Dedicated Bell jobs — not muon Test-7 Z-basis"
+  }
+ ]
+}
