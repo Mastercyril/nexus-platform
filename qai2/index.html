@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QAI2 Data Center — 13th Chamber</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#07080d; --panel:#10131c; --panel2:#141824; --line:#23283a; --line2:#2d3350;
+    --text:#e8ecf7; --muted:#8b93b0; --faint:#5a6180;
+    --accent:#7d8cff; --accent2:#a9b4ff; --good:#3ee0a0; --warn:#ffc46b; --bad:#ff7d7d;
+    --text-xs:clamp(0.75rem,0.7rem+0.25vw,0.875rem);
+    --text-sm:clamp(0.875rem,0.8rem+0.35vw,1rem);
+    --text-base:clamp(1rem,0.95rem+0.25vw,1.125rem);
+    --text-lg:clamp(1.125rem,1rem+0.75vw,1.5rem);
+    --text-xl:clamp(1.5rem,1.2rem+1.25vw,2.25rem);
+    --s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s6:1.5rem;--s8:2rem;
+    --font-body:'IBM Plex Sans',system-ui,sans-serif;
+    --font-mono:'IBM Plex Mono','Courier New',monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:none;text-size-adjust:none;-webkit-font-smoothing:antialiased}
+  body{min-height:100dvh;line-height:1.6;font-family:var(--font-body);font-size:var(--text-base);color:var(--text);background:var(--bg)}
+  button{cursor:pointer;background:none;border:none;color:inherit;font:inherit}
+  input,textarea,select{font:inherit;color:inherit}
+  a{color:inherit;text-decoration:none}
+  ::selection{background:rgba(125,140,255,.3)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+  header{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;padding:var(--s2) var(--s4);border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(7,8,13,.92);backdrop-filter:blur(10px);z-index:5}
+  .logo{display:flex;gap:var(--s2);align-items:center}
+  .mark{width:30px;height:30px;border-radius:8px;border:1px solid var(--line2);display:grid;place-items:center;font-family:var(--font-mono);font-size:12px;color:var(--accent)}
+  .logo b{font-family:var(--font-mono);letter-spacing:.08em;font-size:14px}
+  .logo small{display:block;color:var(--muted);font-size:10px;letter-spacing:.14em;font-family:var(--font-mono)}
+  .head-status{margin-left:auto;display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+  .dot.on{background:var(--good);box-shadow:0 0 6px var(--good)}
+  .dot.warn{background:var(--warn);box-shadow:0 0 6px var(--warn)}
+
+  .wrap{max-width:980px;margin:0 auto;padding:var(--s6) var(--s4) var(--s16);display:flex;flex-direction:column;gap:var(--s6)}
+  .hero h1{font-family:var(--font-mono);font-size:var(--text-xl);letter-spacing:.05em}
+  .hero h1 span{color:var(--accent)}
+  .hero p{color:var(--muted);max-width:60ch;margin-top:var(--s2)}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4)}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s3)}
+  .card h2{font-family:var(--font-mono);font-size:12px;letter-spacing:.16em;color:var(--faint);text-transform:uppercase}
+  .card h3{font-size:var(--text-lg);font-weight:500}
+
+  /* runtime bar */
+  .rt{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+  .rt input{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:var(--s2) var(--s3);font-family:var(--font-mono);font-size:var(--text-sm);color:var(--text)}
+  .rt input:focus{border-color:var(--line2)}
+  .btn{font-family:var(--font-mono);font-size:12px;border:1px solid var(--line2);border-radius:10px;padding:var(--s2) var(--s3);color:var(--accent2);background:var(--panel2)}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#0a0c14;border-color:var(--accent)}
+  .btn.primary:hover{background:var(--accent2)}
+  .statrow{display:flex;gap:var(--s4);flex-wrap:wrap;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+  .statrow b{color:var(--text);font-weight:500}
+
+  /* cells */
+  .cell{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+  .cell-head{display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s3);border-bottom:1px solid var(--line);background:var(--panel2)}
+  .cell-head .idx{font-family:var(--font-mono);font-size:11px;color:var(--faint)}
+  .cell-head .lang{font-family:var(--font-mono);font-size:10px;color:var(--accent2);border:1px solid var(--line2);border-radius:6px;padding:1px 6px}
+  .cell-head .run{margin-left:auto;font-family:var(--font-mono);font-size:11px;color:var(--good);border:1px solid rgba(62,224,160,.4);border-radius:8px;padding:3px 10px}
+  .cell-head .run:hover{background:rgba(62,224,160,.08)}
+  .cell-head .run.busy{color:var(--warn);border-color:rgba(255,196,107,.4)}
+  .cell textarea{width:100%;background:#0b0e17;border:none;padding:var(--s3);font-family:var(--font-mono);font-size:var(--text-sm);line-height:1.6;color:var(--text);resize:vertical;min-height:90px;outline:none;white-space:pre;overflow-x:auto}
+  .out{border-top:1px solid var(--line);background:#0b0e17;padding:var(--s3);font-family:var(--font-mono);font-size:var(--text-sm);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);display:none;max-height:320px;overflow-y:auto}
+  .out.show{display:block}
+  .out .ok{color:var(--good)} .out .err{color:var(--bad)}
+
+  .log{font-family:var(--font-mono);font-size:12px;color:var(--muted);background:#0b0e17;border:1px solid var(--line);border-radius:12px;padding:var(--s3);height:180px;overflow-y:auto;white-space:pre-wrap}
+  .log .t{color:var(--faint)}
+
+  /* chat */
+  .chatbox{display:flex;flex-direction:column;gap:var(--s2)}
+  .chatlog{background:#0b0e17;border:1px solid var(--line);border-radius:12px;padding:var(--s3);height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:var(--s2)}
+  .cmsg{font-size:var(--text-sm)}
+  .cmsg b{font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;color:var(--accent2)}
+  .cmsg.user b{color:var(--muted)}
+  .chatrow{display:flex;gap:var(--s2)}
+  .chatrow input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:var(--s2) var(--s3);font-size:var(--text-sm)}
+  .chatrow input:focus{border-color:var(--line2)}
+
+  footer{border-top:1px solid var(--line);padding:var(--s2) var(--s4);font-family:var(--font-mono);font-size:10px;color:var(--faint);display:flex;gap:var(--s4);flex-wrap:wrap}
+  a.lnk{color:var(--accent2)}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="mark">Q</div>
+    <div><b>QAI2 DATA CENTER</b><small>13TH CHAMBER · COLAB RUNTIME</small></div>
+  </div>
+  <div class="head-status">
+    <span class="chip"><span class="dot" id="rt-dot"></span><span id="rt-state">RUNTIME OFFLINE</span></span>
+    <span class="chip">OLLAMA · JOSEPHDOUGHERTY483/QAI2</span>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="hero">
+    <h1>QAI2 <span>RUNTIME</span> — COLAB DATA CENTER</h1>
+    <p>This page is a data center. It runs Python right in your browser (Pyodide), talks to your Ollama foundation model wherever it runs — Google Colab, a VPS, or your own box — and keeps the model alive with the 24/7 keep-alive loop. Start the runtime with the Colab notebook, paste the tunnel URL below, and the kernel bus goes live.</p>
+  </section>
+
+  <section class="card">
+    <h2>Runtime link</h2>
+    <div class="rt">
+      <input id="rt-url" placeholder="https://your-tunnel.trycloudflare.com" spellcheck="false" />
+      <button class="btn" id="rt-check">CHECK</button>
+      <button class="btn primary" id="rt-save">CONNECT</button>
+    </div>
+    <div class="statrow">
+      <span>MODEL: <b id="st-model">—</b></span>
+      <span>STATUS: <b id="st-status">—</b></span>
+      <span>MODIFIED: <b id="st-mod">—</b></span>
+    </div>
+    <p style="font-size:var(--text-xs);color:var(--faint)">Colab notebook: <a class="lnk" href="https://colab.research.google.com/" target="_blank" rel="noopener">open Google Colab</a> → File → Upload notebook → <b>colab/qai2_runtime.ipynb</b> from the nexus-platform repo → Run all. Copy the trycloudflare.com URL it prints and paste it here.</p>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Python cells — browser kernel</h2>
+      <p style="font-size:var(--text-sm);color:var(--muted)">Real Python (Pyodide) running 24/7 from this page. Cells can hit the Ollama runtime directly.</p>
+      <div class="cell">
+        <div class="cell-head"><span class="idx">[1]</span><span class="lang">python</span><button class="run" data-run="1">▶ RUN</button></div>
+        <textarea id="cell1" spellcheck="false">import urllib.request, json
+# QSAM encode — universal codex
+def qsam(bits, g=1.058):
+    import math
+    out = []
+    for i, b in enumerate(bits):
+        theta = b * math.pi/2 + g * math.pi/8
+        out.append((i, b, round(theta,4), round(math.sin(theta/2)**2,4)))
+    return out
+for row in qsam("10110010"):
+    print(row)</textarea>
+        <div class="out" id="out1"></div>
+      </div>
+      <div class="cell">
+        <div class="cell-head"><span class="idx">[2]</span><span class="lang">python</span><button class="run" data-run="2">▶ RUN</button></div>
+        <textarea id="cell2" spellcheck="false">import urllib.request, json, os
+# Talk to the QAI2 runtime (set the tunnel URL above first)
+base = os.environ.get("QAI2_URL", "")
+if base:
+    tags = json.load(urllib.request.urlopen(base + "/api/tags"))
+    print("LIVE MODELS:", [m["name"] for m in tags["models"]])
+else:
+    print("Connect a runtime URL first — then this cell lists your live models.")</textarea>
+        <div class="out" id="out2"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Kernel bus log</h2>
+      <div class="log" id="log"></div>
+      <h2 style="margin-top:var(--s2)">Keep-alive</h2>
+      <div class="rt">
+        <button class="btn" id="ka-start">START 24/7 KEEP-ALIVE</button>
+        <button class="btn" id="ka-stop">STOP</button>
+      </div>
+      <p style="font-size:var(--text-xs);color:var(--faint)">Pings /api/tags every 30s so the runtime never idles out. Runs from this page as long as it stays open.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Direct line — QAI2 v13</h2>
+    <div class="chatbox">
+      <div class="chatlog" id="chatlog"><div class="cmsg"><b>KERNEL</b><br />Connect the runtime, then talk to the foundation model directly. Greeting: What's up.</div></div>
+      <div class="chatrow">
+        <input id="chat-in" placeholder="Message josephdougherty483/qai2" />
+        <button class="btn primary" id="chat-send">SEND</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <span>QAI2 v13 · ANALOG KERNEL · NOT A LIVE IBM JOB</span>
+  <span>QSAM · SCORE · ESCORT · QELS · CHSH · Q-SINK · ARQQ</span>
+  <span>13TH CHAMBER LLC © 2026</span>
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+let RT_URL='';
+const store={get k(){try{return localStorage.getItem('qai2_url')||''}catch(e){return ''}},set(v){try{localStorage.setItem('qai2_url',v)}catch(e){}}};
+$('rt-url').value=store.k; RT_URL=store.k;
+
+function log(msg,cls=''){
+  const t=new Date().toLocaleTimeString('en-US',{hour12:false});
+  const el=$('log');
+  el.innerHTML+=`<div><span class="t">[${t}]</span> <span class="${cls}">${String(msg).replace(/</g,'<')}</span></div>`;
+  el.scrollTop=el.scrollHeight;
+}
+
+async function checkRuntime(){
+  const url=$('rt-url').value.trim().replace(/\/+$/,'');
+  if(!url){log('no runtime URL set','err');return false;}
+  $('rt-dot').className='dot warn';$('rt-state').textContent='HANDSHAKE…';
+  try{
+    const r=await fetch(url+'/api/tags');
+    const data=await r.json();
+    const m=data.models||[];
+    const qai=m.find(x=>/qai/i.test(x.name));
+    $('st-model').textContent=qai?qai.name:(m[0]?m[0].name:'no models');
+    $('st-mod').textContent=qai?qai.modified_at:(m[0]?m[0].modified_at:'—');
+    $('st-status').textContent='LIVE';
+    $('rt-dot').className='dot on';$('rt-state').textContent='RUNTIME LIVE';
+    log('handshake OK — '+(qai?qai.name:m.length+' model(s)'),'ok');
+    return true;
+  }catch(e){
+    $('st-status').textContent='unreachable';
+    $('rt-dot').className='dot';$('rt-state').textContent='RUNTIME OFFLINE';
+    log('handshake failed — CORS blocked or tunnel down. In Colab the notebook sets OLLAMA_ORIGINS=*; make sure the tunnel is up.','err');
+    return false;
+  }
+}
+$('rt-check').addEventListener('click',checkRuntime);
+$('rt-save').addEventListener('click',async()=>{
+  RT_URL=$('rt-url').value.trim().replace(/\/+$/,'');
+  store.v=RT_URL;
+  if(RT_URL){window.QAI2_URL=RT_URL;await checkRuntime();}
+});
+
+/* keep-alive */
+let kaTimer=null;
+$('ka-start').addEventListener('click',async()=>{
+  if(!RT_URL){log('connect a runtime first','err');return;}
+  if(kaTimer)return log('keep-alive already running','err');
+  await checkRuntime();
+  kaTimer=setInterval(async()=>{
+    try{await fetch(RT_URL+'/api/tags');}catch(e){}
+  },30000);
+  log('keep-alive loop armed — 30s interval','ok');
+});
+$('ka-stop').addEventListener('click',()=>{
+  if(kaTimer){clearInterval(kaTimer);kaTimer=null;log('keep-alive stopped');}
+});
+
+/* pyodide */
+let py=null,pyReady=false;
+async function bootPy(){
+  if(pyReady)return true;
+  log('loading python kernel (pyodide)…');
+  try{
+    py=await loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/'});
+    pyReady=true;
+    py.globals.set('QAI2_URL',RT_URL);
+    log('python kernel live','ok');
+    return true;
+  }catch(e){log('pyodide load failed: '+e.message,'err');return false;}
+}
+async function runCell(n){
+  const code=$('cell'+n).value, out=$('out'+n), btn=document.querySelector(`[data-run="${n}"]`);
+  if(!pyReady){btn.classList.add('busy');await bootPy();btn.classList.remove('busy');}
+  if(!pyReady){out.classList.add('show');out.innerHTML='<span class="err">python kernel unavailable</span>';return;}
+  out.classList.add('show');out.textContent='…running…';
+  try{
+    py.globals.set('QAI2_URL',RT_URL);
+    const res=await py.runPythonAsync(code);
+    let captured='';
+    const oldLog=console.log;
+    console.log=(...a)=>{captured+=a.join(' ')+'\n';};
+    try{await py.runPythonAsync(`import sys; sys.stdout.flush()`);}catch(e){}
+    console.log=oldLog;
+    out.innerHTML='<span class="ok">'+(res===undefined?'':String(res)).replace(/</g,'<')+'</span>'+(captured?'\n'+captured.replace(/</g,'<'):'');
+  }catch(e){
+    out.innerHTML='<span class="err">'+String(e).replace(/</g,'<')+'</span>';
+  }
+}
+document.querySelectorAll('.run').forEach(b=>b.addEventListener('click',()=>runCell(b.dataset.run)));
+bootPy();
+
+/* chat */
+async function sendChat(){
+  const text=$('chat-in').value.trim();if(!text)return;
+  const logEl=$('chatlog');
+  logEl.innerHTML+=`<div class="cmsg user"><b>YOU</b><br />${text.replace(/</g,'<')}</div>`;
+  $('chat-in').value='';
+  if(!RT_URL){logEl.innerHTML+=`<div class="cmsg"><b>KERNEL</b><br />Connect a runtime URL first.</div>`;return;}
+  logEl.innerHTML+=`<div class="cmsg"><b>QAI2</b><br />…kernel bus…</div>`;
+  logEl.scrollTop=logEl.scrollHeight;
+  try{
+    const r=await fetch(RT_URL+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:'josephdougherty483/qai2',messages:[{role:'user',content:text}],stream:false})});
+    const data=await r.json();
+    logEl.lastChild.innerHTML=`<b>QAI2</b><br />${(data.message?.content??JSON.stringify(data)).replace(/</g,'<')}`;
+  }catch(e){
+    logEl.lastChild.innerHTML=`<b>KERNEL</b><br />Runtime unreachable — start the Colab notebook and check the tunnel.`;
+  }
+  logEl.scrollTop=logEl.scrollHeight;
+}
+$('chat-send').addEventListener('click',sendChat);
+$('chat-in').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
+
+if(RT_URL)checkRuntime();
+</script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+</body>
+</html>
