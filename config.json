@@ -2,24 +2,18 @@
  "name": "Nexus",
  "owner": "13th Chamber LLC",
  "ollama": {
-  "url": "http://localhost:11434",
-  "model": "josephdougherty483/nexus",
-  "fallbackModel": "josephdougherty483/qai2"
+  "url": "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run",
+  "model": "josephdougherty483/qai2",
+  "fallbackModel": "josephdougherty483/qai2",
+  "api": "ollama",
+  "timeoutMs": 120000
  },
  "puter": {
   "fallbackModel": "gpt-4o-mini",
   "argonModel": "gemini-2.5-flash",
   "site": "https://nexus-13thchamber.puter.site",
   "relay": "https://nexus-relay.puter.work",
-  "channel": "global",
-  "workers": {
-   "nexus-code": "https://nexus-code.puter.work",
-   "nexus-logs": "https://nexus-logs.puter.work",
-   "nexus-memory": "https://nexus-memory.puter.work",
-   "nexus-relay": "https://nexus-relay.puter.work",
-   "nexus-research": "https://nexus-research.puter.work",
-   "nexus-skills": "https://nexus-skills.puter.work"
-  }
+  "channel": "global"
  },
  "dataNodes": [
   "https://13thchamber.wordpress.com",
@@ -37,7 +31,11 @@
  },
  "links": {
   "argon": "https://argon.puter.site",
-  "ollama": "https://ollama.com/josephdougherty483/qai2"
+  "ollama": "https://ollama.com/josephdougherty483/qai2",
+  "qai2_ollama": "https://ollama.com/josephdougherty483/qai2",
+  "modal": "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run",
+  "android": "https://github.com/Mastercyril/NexusApp",
+  "github_hub": "https://github.com/Mastercyril/nexus-platform"
  },
  "shards": {
   "logs": {
@@ -112,5 +110,50 @@
     "https://13thchamberinc-bcyzh.wordpress.com/"
    ]
   }
+ },
+ "providers": {
+  "qai2": {
+   "label": "QAI2",
+   "kind": "ollama",
+   "baseUrl": "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run",
+   "model": "josephdougherty483/qai2",
+   "paths": [
+    "/api/chat",
+    "/v1/chat/completions"
+   ],
+   "notes": "Foundation endpoint on rented Modal GPUs \u2014 not on-prem datacenter"
+  },
+  "openai": {
+   "label": "OpenAI",
+   "kind": "openai",
+   "baseUrl": "https://api.openai.com/v1",
+   "model": "gpt-4o-mini",
+   "apiKeyStorage": "localStorage.nexus.openaiKey",
+   "notes": "API key never hardcoded; set in Settings or OPENAI_API_KEY for CLI harness"
+  },
+  "gemini": {
+   "label": "Gemini",
+   "kind": "gemini",
+   "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+   "model": "gemini-2.0-flash",
+   "apiKeyStorage": "localStorage.nexus.geminiKey",
+   "optional": true,
+   "notes": "Optional; also reachable via Puter argonModel gemini-2.5-flash"
+  },
+  "puter": {
+   "label": "Puter fallback",
+   "kind": "puter",
+   "model": "gpt-4o-mini"
+  },
+  "relay": {
+   "label": "Relay",
+   "url": "https://nexus-relay.puter.work",
+   "channel": "global"
+  }
+ },
+ "honesty": {
+  "foundation": "QAI2 is the foundation model endpoint hosted on rented Modal GPUs.",
+  "not_on_prem": "This stack does not claim an owned on-prem datacenter; WordPress shards are a knowledge data center metaphor.",
+  "ai_studio": "Android NexusApp still launches via Google AI Studio until a standalone app store path is ready."
  }
 }

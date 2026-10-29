@@ -1,11 +1,17 @@
 // Nexus controller: routing + retrieval over WordPress data nodes + Puter relay.
-const $=id=>document.getElementById(id);const S=window._nexusSettings||(window._nexusSettings={});
-['ollama','model','pmodel','relay','channel'].forEach(k=>{if(S[k])$(k).value=S[k]});
+const $=id=>document.getElementById(id);const S=JSON.parse(localStorage.nexus||'{}');
+['ollama','model','pmodel','relay','channel','omodel','gmodel'].forEach(k=>{if(S[k]&&$(k))$(k).value=S[k]});
+if(S.openaiKey&&$('openaiKey'))$('openaiKey').value=S.openaiKey;
+if(S.geminiKey&&$('geminiKey'))$('geminiKey').value=S.geminiKey;
 let KB=[];const P=window.NEXUS_PROMPTS||{};
 const ARGON={delegate:'Complete the delegated bulk task thoroughly and return only the result.',compress:'Compress the input to its essential facts, preserving numbers and names.',code:'You are a senior engineer. Write correct, complete, runnable code with brief notes.',reason:'Reason step by step, then give a clear final answer.',research:'Research the question: list key findings, sources to check, and open questions.'};
+
+function setEmptyList(ul,msg){ul.classList.add('empty');ul.innerHTML='';const li=document.createElement('li');li.textContent=msg;ul.append(li)}
+function chip(id,state,title){const el=$('chip-'+id);if(!el)return;el.className='chip '+(state||'idle');if(title)el.title=title}
 function add(cls,txt,tag){const d=document.createElement('div');d.className='m '+cls;d.textContent=txt;if(tag){const t=document.createElement('div');t.className='tag';t.textContent=tag;d.prepend(t)}$('log').append(d);$('log').scrollTop=1e9;return d}
 async function loadKB(){try{const j=await (await fetch('knowledge.json')).json();KB=Array.isArray(j)?j:Object.values(j.shards).flatMap(s=>s.pages);try{const c=await (await fetch('corpus.json')).json();KB=KB.concat(c.items.map(i=>({title:i.title,url:i.href,text:i.summary,shard:'vault'})))}catch(e){}}catch(e){KB=[]}
-$('kcount').textContent=KB.length+' nodes';$('nodes').innerHTML='';KB.forEach(n=>{const li=document.createElement('li');const a=document.createElement('a');a.href=n.url;a.target='_blank';a.textContent=n.title;a.style.color='#9db4ff';li.append(n.shard?'['+n.shard+'] ':'',a);$('nodes').append(li)})}
+$('kcount').textContent=(KB.length?KB.length+' nodes':'0 nodes');
+if(!KB.length){setEmptyList($('nodes'),'No knowledge nodes loaded.');}else{$('nodes').classList.remove('empty');$('nodes').innerHTML='';KB.forEach(n=>{const li=document.createElement('li');const a=document.createElement('a');a.href=n.url;a.target='_blank';a.rel='noopener';a.textContent=n.title;a.style.color='#9db4ff';li.append(n.shard?'['+n.shard+'] ':'',a);$('nodes').append(li)})}}
 function retrieve(q,k=3){const w=q.toLowerCase().match(/[a-z0-9]{3,}/g)||[];return KB.map(n=>{const t=(n.title+' '+n.text).toLowerCase();return{n,s:w.reduce((s,x)=>s+(t.split(x).length-1),0)}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,k).map(x=>x.n)}
 // --- 13th Chamber local engines (from Drive Modelfiles + cyril-qai-worker.js); analogs, not live IBM jobs
 function qsam(bits){const n=bits.length;return[...bits].map((b,i)=>{const w=(i+1)/n,g=1/(w*w+0.1),th=+b*Math.PI/2+g*Math.PI/8;return{b,g:+g.toFixed(4),theta:+th.toFixed(4),p1:+(Math.sin(th/2)**2).toFixed(4),decoded:Math.min(1,Math.max(0,Math.round((th-g*Math.PI/8)/(Math.PI/2))))}})}
@@ -18,11 +24,12 @@ function cyril(t){const s=t.toLowerCase();const kB=8.617333262e-5;
  let c={};for(let i=0;i<4096;i++){const k=(Math.random()*8|0).toString(2).padStart(3,'0');c[k]=(c[k]||0)+1}return`3-qubit sim · 4096 shots · counts ${JSON.stringify(c)} (simulated, not IBM)`}
 function classify(t){const s=t.toLowerCase();if(/^\/?encode|qasm|theta|dna|codon|binary to quantum/.test(s))return'scientist';if(/neutron|kras|ligand|qubit job|shots/.test(s))return'cyril';
  if(/\b(code|function|script|debug|bug)\b/.test(s))return'argon:code';if(/research|sources|compare/.test(s))return'argon:research';if(/summari[sz]e|compress|tl;dr/.test(s))return'argon:compress';if(/prove|why|reason|step by step/.test(s))return'argon:reason';return'qai2'}
-async function ollama(sys,msgs){const base=$('ollama').value.replace(/\/$/,'');const payload={model:$('model').value,stream:false,messages:[{role:'system',content:sys},...msgs]};const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),8000);try{const r=await fetch(base+'/api/chat',{method:'POST',body:JSON.stringify(payload),signal:ctl.signal});if(r.ok)return(await r.json()).message.content}catch(e){}clearTimeout(t);const ctl2=new AbortController(),t2=setTimeout(()=>ctl2.abort(),8000);let r2;try{r2=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),signal:ctl2.signal})}catch(e){throw Error('qai2 endpoint unreachable')}finally{clearTimeout(t2)}if(!r2.ok)throw Error('qai2 endpoint '+r2.status);const j=await r2.json();return j.choices?.[0]?.message?.content||j.message?.content||''}
+async function ollama(sys,msgs){const r=await fetch($('ollama').value.replace(/\/$/,'')+'/api/chat',{method:'POST',body:JSON.stringify({model:$('model').value,stream:false,messages:[{role:'system',content:sys},...msgs]})});if(!r.ok)throw Error('ollama '+r.status);return(await r.json()).message.content}
 async function puterChat(sys,msgs,model){const r=await puter.ai.chat([{role:'system',content:sys},...msgs],{model:model||$('pmodel').value});return typeof r==='string'?r:(r?.message?.content?.[0]?.text||r?.message?.content||r?.text||String(r))}
+async function openaiChat(sys,msgs){const key=($('openaiKey')&&$('openaiKey').value||S.openaiKey||'').trim();if(!key)throw Error('OpenAI key missing — paste in Settings');const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+key},body:JSON.stringify({model:($('omodel')&&$('omodel').value)||'gpt-4o-mini',messages:[{role:'system',content:sys},...msgs]})});if(!r.ok)throw Error('openai '+r.status+' '+(await r.text()).slice(0,120));const j=await r.json();return j.choices?.[0]?.message?.content||''}
+async function geminiChat(sys,msgs){const key=($('geminiKey')&&$('geminiKey').value||S.geminiKey||'').trim();if(!key)throw Error('Gemini key missing — paste in Settings');const model=($('gmodel')&&$('gmodel').value)||'gemini-2.0-flash';const url='https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+encodeURIComponent(key);const contents=msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents})});if(!r.ok)throw Error('gemini '+r.status+' '+(await r.text()).slice(0,120));const j=await r.json();return j.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||''}
 function isComplex(q){return q.length>280||/\b(deep|architect|design a|build a|plan|end[- ]to[- ]end|compare .* and|step by step)\b/i.test(q)}
-async function gateway(sys,msgs){const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:[{role:'system',content:sys},...msgs]})});if(!r.ok)throw Error('gateway '+r.status);const j=await r.json();if(!j.content)throw Error('gateway empty');return j.content}
-async function llm(sys,content){const m=[{role:'user',content}];try{return await ollama(sys,m)}catch(e){try{return await gateway(sys,m)}catch(e2){return await puterChat(sys,m)}}}
+async function llm(sys,content){const m=[{role:'user',content}];try{return await ollama(sys,m)}catch(e){return await puterChat(sys,m)}}
 async function deep(q,extra,box){const steps=[['delegate','Break the task into a short numbered plan (max 5 steps).'],['research','Using the plan and context, gather key facts, assumptions and unknowns.'],['reason','Reason through the plan using the research; reach conclusions.']];
  if(/code|script|function|build|implement|api|html|python|js/i.test(q))steps.push(['code','Write the complete code the solution needs.']);steps.push(['compress','Merge everything into the final answer for the user: clear, complete, no filler.']);
  let acc='',trace=[];for(const [k,ins] of steps){box.textContent='Deep · '+k+'…';const o=await llm(`You are Argon (${k} skill) inside Nexus. ${ARGON[k]} ${ins}`,`TASK: ${q}${extra}\n\nPRIOR STEPS:\n${acc}`.slice(0,24000));trace.push([k,o]);acc+=`\n[${k}]\n${o}`}
@@ -36,12 +43,12 @@ async function ask(q){add('u',q);hist.push({role:'user',content:q});let route=cl
  const ctx=retrieve(q);const ctxTxt=ctx.length?'\n\nDATA CENTER CONTEXT (13th Chamber WordPress nodes):\n'+ctx.map(n=>`[${n.title}] ${n.url}\n${n.text.slice(0,1200)}`).join('\n---\n'):'';
  const relayCtx=(window._feed||[]).slice(-5).map(m=>`${m.from}: ${m.data}`).join('\n');const fileTxt=FILES.filter(f=>f.text).map(f=>`\n\nUPLOADED FILE ${f.name}:\n${f.text}`).join('');const imgs=FILES.filter(f=>f.img);const extra=fileTxt+ctxTxt+(relayCtx?'\n\nRELAY CONTEXT:\n'+relayCtx:'');
  const box=add('a','…',route);let out,via;
- const K=window.NexusKernel;try{K.life.load=Math.min(1,K.life.load+.4);K.bus.emit('route',{q:q.slice(0,80),route});
+ try{const K=window.NexusKernel;K.life.load=Math.min(1,K.life.load+.4);K.bus.emit('route',{q:q.slice(0,80),route});
  if(K.isAnalog(q)){out=K.analog(q);via='XO analog kernel (owned)';route='analog'}else if(route==='scientist'){const p=q.replace(/^\/?encode\s*/i,'').trim().split(/\s+/).pop();out=encode(p);via='Nexus QSAM/Codex engine (local)'}
  else if(route==='cyril'){out=cyril(q);via='Cyril-QAI engine (local)'}
  else{const sys=route.startsWith('argon')?`You are Argon (Argon Incorporated offload engine, skill: ${route.split(':')[1]}). ${ARGON[route.split(':')[1]]}`:(P.qai2||'You are QAI2.');const msgs=hist.slice(-10);msgs[msgs.length-1]={role:'user',content:q+extra};
-  if(!imgs.length&&route!=='scientist'&&route!=='cyril'&&($('deep').checked||isComplex(q))){const d=await deep(q,extra,box);out=d.out;via='Deep (Argon chain)';window._trace=d.trace}else if(imgs.length){const r=await puter.ai.chat(q+extra,imgs[0].img,{model:$('pmodel').value});out=r?.message?.content||String(r);via='Puter vision'}else if(route==='qai2'){try{out=await ollama(sys,msgs);via='Ollama '+$('model').value}catch(e){try{out=await gateway(sys,msgs);via='Nexus server (Vercel AI Gateway)'}catch(e2){out=await puterChat(sys,msgs);via='Puter fallback ('+e.message+')'}}}
-  else{try{out=await gateway(sys,msgs);via='Nexus server (Argon via gateway)'}catch(e){out=await puterChat(sys,msgs,'gemini-2.5-flash').catch(()=>puterChat(sys,msgs));via='Argon via Puter.js'}}}}
+  if(!imgs.length&&route!=='scientist'&&route!=='cyril'&&($('deep').checked||isComplex(q))){const d=await deep(q,extra,box);out=d.out;via='Deep (Argon chain)';window._trace=d.trace}else if(imgs.length){const r=await puter.ai.chat(q+extra,imgs[0].img,{model:$('pmodel').value});out=r?.message?.content||String(r);via='Puter vision'}else if(route==='qai2'){try{out=await ollama(sys,msgs);via='QAI2 '+$('model').value;chip('qai2','ok','QAI2 responded')}catch(e){chip('qai2','bad',e.message);out=await puterChat(sys,msgs);via='Puter fallback ('+e.message+')'}}
+  else{out=await puterChat(sys,msgs,'gemini-2.5-flash').catch(()=>puterChat(sys,msgs));via='Argon via Puter.js'}}}
  catch(e){out='Error: '+e.message;via='error'}
  let G=K.score(q,out,ctx);K.bus.emit('score',{route,...G});
  if(G.gate!=='PASS'&&!['scientist','cyril','analog'].includes(route)&&!/Deep/.test(via)){box.textContent='SCORE '+G.gate+' ('+G.score+') — retrying in Deep mode…';try{const d=await deep(q,extra,box);const G2=K.score(q,d.out,ctx);K.bus.emit('score',{route:'deep-retry',...G2});if(G2.score>=G.score){out=d.out;G=G2;via+=' → Deep retry';window._trace=d.trace}}catch(e){}}
@@ -51,14 +58,46 @@ async function ask(q){add('u',q);hist.push({role:'user',content:q});let route=cl
  relaySend({q,route,answer:out.slice(0,500)},'nexus-answer');const sh=ctx[0]?.shard||(route.startsWith('argon:code')?'code':'logs');shardNote(sh,{q,route,answer:out.slice(0,500)})}
 async function shardNote(sh,data){try{const c=await (await fetch('config.json')).json();const u=c.shards?.[sh]?.url;if(u)await fetch(u+'/api/notes',{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({from:'nexus',type:'answer',data})})}catch(e){}}
 async function relaySend(data,type){const R=$('relay').value.replace(/\/$/,'');if(!R)return;try{await fetch(R+'/relay',{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({channel:$('channel').value,from:'nexus',type,data})})}catch(e){}}
-async function relaySync(){const R=$('relay').value.replace(/\/$/,'');if(!R){$('status').textContent='relay not set · '+KB.length+' nodes';return}
- try{const j=await (await fetch(R+'/relay?channel='+encodeURIComponent($('channel').value))).json();window._feed=j.messages||[];$('feed').innerHTML='';window._feed.slice(-12).reverse().forEach(m=>{const li=document.createElement('li');li.textContent=`${m.from} [${m.type}]: ${m.data.slice(0,90)}`;$('feed').append(li)});$('status').textContent='relay ok · '+KB.length+' nodes'}catch(e){$('status').textContent='relay unreachable'}}
+async function relaySync(){const R=$('relay').value.replace(/\/$/,'');if(!R){chip('relay','warn','relay not set');setEmptyList($('feed'),'Relay URL not set.');return}
+ try{const j=await (await fetch(R+'/relay?channel='+encodeURIComponent($('channel').value))).json();window._feed=j.messages||[];chip('relay','ok','relay ok · '+KB.length+' nodes');
+ if(!window._feed.length){setEmptyList($('feed'),'No relay messages yet.');return}
+ $('feed').classList.remove('empty');$('feed').innerHTML='';window._feed.slice(-12).reverse().forEach(m=>{const li=document.createElement('li');li.textContent=m.from+' ['+m.type+']: '+String(m.data).slice(0,90);$('feed').append(li)})}catch(e){chip('relay','bad','relay unreachable');setEmptyList($('feed'),'Relay unreachable.')}}
 $('go').onclick=()=>{const q=$('q').value.trim();if(q){$('q').value='';ask(q)}};$('q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('go').click()}};
-$('save').onclick=()=>{['ollama','model','pmodel','relay','channel'].forEach(k=>S[k]=$(k).value);window._nexusSettings=S;relaySync()};$('sync').onclick=relaySync;
-loadKB().then(relaySync);setInterval(relaySync,15000);
-add('a',"What's up — I'm Nexus. Core: QAI2 (Ollama) with Puter fallback. Try: \"encode ATGCCGTAA\", \"neutron lifetime\", \"write code for…\", or ask about 13th Chamber.",'nexus');
+$('save').onclick=()=>{['ollama','model','pmodel','relay','channel','omodel','gmodel'].forEach(k=>{if($(k))S[k]=$(k).value});if($('openaiKey'))S.openaiKey=$('openaiKey').value;if($('geminiKey'))S.geminiKey=$('geminiKey').value;localStorage.nexus=JSON.stringify(S);probeProviders()};$('sync').onclick=relaySync;if($('probe'))$('probe').onclick=probeProviders;if($('cmp-go'))$('cmp-go').onclick=runCompare;
+loadKB().then(()=>probeProviders());setInterval(relaySync,15000);
+add('a',"What's up — I'm Nexus (13th Chamber). Foundation: QAI2 on Modal GPUs, with Puter fallback. Use Compare providers to test the same prompt against QAI2 / OpenAI / Gemini. Try: \"encode ATGCCGTAA\", \"neutron lifetime\", \"modelife vitals\", or ask about the chamber.",'nexus');
 
 // Kernel wiring: register engines, show vitals, mirror bus to relay
-(()=>{const K=window.NexusKernel;[['analog','owned','XO analog kernel: QSAM, Modelife, SCORE'],['qai2','owned','QAI2/Nexus via Ollama'],['scientist','owned','QSAM/Codex encoder'],['cyril','owned','Cyril-QAI jobs'],['argon','adapter','Argon skills via Puter'],['puter','adapter','Puter AI fallback'],['relay','adapter','nexus-relay worker'],['memory','shard','nexus-memory'],['skills','shard','nexus-skills'],['research','shard','nexus-research'],['code','shard','nexus-code'],['logs','shard','nexus-logs']].forEach(([id,layer,desc])=>K.register(id,{layer,desc}));
+(()=>{const K=window.NexusKernel;[['analog','owned','XO analog kernel: QSAM, Modelife, SCORE'],['qai2','owned','QAI2/Nexus via Modal Ollama'],['scientist','owned','QSAM/Codex encoder'],['cyril','owned','Cyril-QAI jobs'],['argon','adapter','Argon skills via Puter'],['puter','adapter','Puter AI fallback'],['openai','adapter','OpenAI compare'],['gemini','adapter','Gemini compare (optional)'],['relay','adapter','nexus-relay worker'],['memory','shard','nexus-memory'],['skills','shard','nexus-skills'],['research','shard','nexus-research'],['code','shard','nexus-code'],['logs','shard','nexus-logs']].forEach(([id,layer,desc])=>K.register(id,{layer,desc}));
  setInterval(()=>{$('vitals').textContent='XO kernel · Modelife '+K.vitals();$('eng').innerHTML='';Object.values(K.engines).forEach(e=>{const li=document.createElement('li');li.textContent=`${e.id} [${e.layer}] ${e.state} ×${e.uses}`;$('eng').append(li)})},1000);
  K.bus.on('release',m=>relaySend({kernel:m.msg,vitals:K.vitals()},'kernel-release'));})();
+
+async function probeProviders(){
+ chip('qai2','warn','probing…');
+ try{const base=$('ollama').value.replace(/\/$/,'');const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),8000);
+  let r;try{r=await fetch(base+'/api/tags',{signal:ctrl.signal})}catch(_){r=await fetch(base+'/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:$('model').value,stream:false,messages:[{role:'user',content:'ping'}]}),signal:ctrl.signal})}
+  clearTimeout(t);chip('qai2',r&&r.ok?'ok':'warn',r&&r.ok?'QAI2 reachable':'QAI2 HTTP '+((r&&r.status)||'?'))}catch(e){chip('qai2','bad',String(e.message||e).slice(0,80))}
+ const ok=($('openaiKey')&&$('openaiKey').value)||S.openaiKey;chip('openai',ok?'ok':'idle',ok?'key set (localStorage)':'no key — paste in Settings');
+ const gk=($('geminiKey')&&$('geminiKey').value)||S.geminiKey;chip('gemini',gk?'ok':'idle',gk?'key set (localStorage)':'optional — no key');
+ relaySync();
+}
+async function timed(fn){const t0=performance.now();try{const text=await fn();return{ok:true,ms:Math.round(performance.now()-t0),text}}catch(e){return{ok:false,ms:Math.round(performance.now()-t0),text:String(e.message||e)}}}
+async function runCompare(){
+ const q=$('cq').value.trim();if(!q){alert('Enter a compare prompt');return}
+ const want=[];if($('cmp-qai2').checked)want.push('qai2');if($('cmp-openai').checked)want.push('openai');if($('cmp-gemini').checked)want.push('gemini');
+ if(!want.length){alert('Pick at least one provider');return}
+ if($('cmp-empty'))$('cmp-empty').style.display='none';const out=$('cmp-out');out.innerHTML='';out.className='compare-grid cols-'+Math.min(3,want.length);
+ const sys=(window.NEXUS_PROMPTS&&window.NEXUS_PROMPTS.qai2)||'You are a helpful assistant.';const msgs=[{role:'user',content:q}];
+ const cards={};want.forEach(id=>{const d=document.createElement('div');d.className='cmp-card';d.innerHTML='<div class="who">'+id.toUpperCase()+'</div><div class="lat">running…</div><div class="body"></div>';out.append(d);cards[id]=d});
+ $('cmp-go').disabled=true;
+ await Promise.all(want.map(async id=>{
+  let res;if(id==='qai2')res=await timed(()=>ollama(sys,msgs));else if(id==='openai')res=await timed(()=>openaiChat(sys,msgs));else res=await timed(()=>geminiChat(sys,msgs));
+  const d=cards[id];d.classList.toggle('err',!res.ok);d.querySelector('.lat').textContent=(res.ok?'OK ':'ERR ')+res.ms+' ms';d.querySelector('.body').textContent=res.text;
+  if(id==='qai2')chip('qai2',res.ok?'ok':'bad',res.ok?'compare ok':'compare fail');
+  if(id==='openai')chip('openai',res.ok?'ok':(okKey('openai')?'bad':'idle'),res.ok?'compare ok':res.text.slice(0,60));
+  if(id==='gemini')chip('gemini',res.ok?'ok':(okKey('gemini')?'bad':'idle'),res.ok?'compare ok':res.text.slice(0,60));
+ }));
+ $('cmp-go').disabled=false;
+}
+function okKey(which){return which==='openai'?(($('openaiKey')&&$('openaiKey').value)||S.openaiKey):(($('geminiKey')&&$('geminiKey').value)||S.geminiKey)}
+
