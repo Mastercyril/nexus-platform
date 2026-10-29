@@ -5,7 +5,7 @@
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(a,b,t)=>a+(b-a)*t;
 // ---------- Modelife clocks (periods from XO ALPHA kg[]) ----------
 const CLOCKS=[['cardiac','Cardiac analog','Soma',860],['neural','Cortical spike','Neural',48],['respire','Coherence breath','Soma',4200],['cell','Mitosis checkpoint','Cellular',16000],['fold','Protein fold','Molecular',2600],['qpcm','QPCM solvent','Molecular',1100],['immune','SCORE scan','Immune',6400],['circadian','Circadian phase','Chronos',864e5],['thermal','Qubit thermal','Neural',180],['aware','Awareness flicker','Neural',3200],['escort','ESCORT timing','Immune',960],['homeo','Homeostasis','Immune',8000]];
-const PH=['G1','S','G2','M'];const born=window._nexusBorn||(window._nexusBorn=Date.now());
+const PH=['G1','S','G2','M'];const born=+(localStorage.nexusBorn||(localStorage.nexusBorn=Date.now()));
 const life={bornAt:born,bpm:62,coherence:.7,homeostasis:.81,fold:.74,cell:'G1',load:0,passRate:1,functions:CLOCKS.map(([id,name,system,periodMs])=>({id,name,system,periodMs,count:0,lastAt:born,phase:0}))};
 // engines have their own lifecycle: born → warm (recent use) → idle → cold (no heartbeat) ; ttl in ms
 const engines={};function register(id,meta){engines[id]={id,state:'idle',bornAt:Date.now(),lastAt:0,uses:0,ttl:meta.ttl||300000,layer:meta.layer||'adapter',desc:meta.desc||''};bus.emit('kernel',{type:'register',id})}

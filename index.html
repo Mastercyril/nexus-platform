@@ -1,83 +1,152 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nexus Hub — 13th Chamber LLC</title>
-<meta name="description" content="NEXUS — the 13th Chamber Foundation AI. Quantum-native orchestration hub: QAI2 core, Argon skills, QSAM encoder, live relay network.">
-<script src="https://js.puter.com/v2/"></script><script src="prompts.js"></script><script src="kernel.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexus · 13th Chamber</title>
+<script src="https://js.puter.com/v2/"></script>
+<script src="prompts.js"></script>
+<script src="kernel.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{
-  --bg:#05060a;--surface:rgba(16,19,28,.72);--surface-2:rgba(22,26,38,.6);
-  --line:rgba(148,163,190,.14);--line-strong:rgba(148,163,190,.28);
-  --text:#e8ebf4;--muted:#8b93a7;--faint:#5d6678;
-  --teal:#2dd4bf;--teal-dim:rgba(45,212,191,.12);--violet:#a78bfa;--blue:#9db4ff;--green:#7ee2b0;
-  --r-lg:18px;--r-md:12px;--r-sm:8px;
+:root{--bg:#07080c;--panel:#0e1016;--line:#1c2029;--line2:#2b3550;--text:#e6e8f0;--muted:#8b93a7;--accent:#2f6f78;--accent2:#9ec4c8;--ok:#7ee2b0;--warn:#e2cf7e;--bad:#e27e7e;--user:#1c2438;--ai:#0f1a14}
+*{box-sizing:border-box}
+body{margin:0;font-family:"IBM Plex Sans",system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;flex-direction:column;gap:2px;min-width:0}
+h1{margin:0;font-family:Syne,sans-serif;font-size:22px;letter-spacing:2px;line-height:1.1}
+h1 span{color:var(--accent2)}
+.sub{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{font-family:"IBM Plex Mono",monospace;font-size:10px;padding:4px 8px;border-radius:999px;border:1px solid var(--line2);background:#0b0d14;color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+.chip .dot{width:6px;height:6px;border-radius:50%;background:#555;flex-shrink:0}
+.chip.ok{color:var(--ok);border-color:#1e4a38}.chip.ok .dot{background:var(--ok)}
+.chip.bad{color:var(--bad);border-color:#4a1e1e}.chip.bad .dot{background:var(--bad)}
+.chip.warn{color:var(--warn);border-color:#4a401e}.chip.warn .dot{background:var(--warn)}
+.chip.idle .dot{background:#555}
+#vitals{padding:6px 20px;font-size:11px;color:var(--muted);border-bottom:1px solid var(--line);font-family:"IBM Plex Mono",monospace;overflow-x:auto;white-space:nowrap}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:16px;max-width:1380px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2,.card b.section{font-family:Syne,sans-serif;font-size:13px;letter-spacing:1px;display:block;margin:0 0 8px}
+#log{height:min(58vh,560px);overflow:auto;scroll-behavior:smooth}
+#log:empty::before{content:"No messages yet. Ask Nexus something — encode DNA, run Modelife vitals, or compare providers.";display:block;color:var(--muted);font-size:13px;padding:28px 12px;text-align:center;line-height:1.5}
+.m{margin:8px 0;padding:10px 12px;border-radius:10px;white-space:pre-wrap;word-break:break-word;line-height:1.45}
+.u{background:var(--user)}.a{background:var(--ai);border-left:3px solid #4ade80}
+.tag{font-size:11px;color:var(--muted);font-family:"IBM Plex Mono",monospace;margin-bottom:6px}
+.gate{display:inline-block;padding:1px 6px;border-radius:4px;margin-left:6px;font-size:10px}
+.PASS{background:#123b2a;color:var(--ok)}.HOLD{background:#3b3212;color:var(--warn)}.FAIL{background:#3b1212;color:var(--bad)}
+textarea,input,select{width:100%;background:#0b0d14;color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:9px 10px;font:inherit}
+textarea{resize:vertical;min-height:72px}
+button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font:inherit;font-weight:500}
+button:hover{filter:brightness(1.08)}button:disabled{opacity:.5;cursor:not-allowed}
+button.ghost{background:transparent;border:1px solid var(--line2);color:var(--text)}
+.row{display:flex;gap:8px;margin-top:8px;align-items:stretch}
+.row.wrap{flex-wrap:wrap}
+small,label.hint{display:block;color:var(--muted);font-size:11px;font-family:"IBM Plex Mono",monospace;margin:8px 0 4px}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+ul{padding-left:16px;margin:4px 0;font-size:13px;max-height:160px;overflow:auto}
+ul.empty{list-style:none;padding-left:0;color:var(--muted);font-size:12px}
+details{margin-top:6px;font-size:12px;color:#aab}summary{cursor:pointer}
+.compare-grid{display:grid;grid-template-columns:1fr;gap:8px}
+@media(min-width:700px){.compare-grid.cols-2{grid-template-columns:1fr 1fr}.compare-grid.cols-3{grid-template-columns:1fr 1fr 1fr}}
+.cmp-card{background:#0b0d14;border:1px solid var(--line);border-radius:8px;padding:10px;min-height:100px}
+.cmp-card .who{font-family:Syne,sans-serif;font-size:12px;letter-spacing:1px;margin-bottom:4px}
+.cmp-card .lat{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--muted);margin-bottom:6px}
+.cmp-card .body{font-size:13px;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
+.cmp-card.err{border-color:#4a1e1e}
+.toggle{display:flex;gap:4px;align-items:center;white-space:nowrap;font-size:12px;color:var(--muted)}
+.toggle input{width:auto}
+.composer{margin-top:4px}
+.stack-note{font-size:11px;color:var(--muted);line-height:1.4;margin-top:8px}
+@media(max-width:900px){
+  .wrap{grid-template-columns:1fr;padding:12px}
+  #log{height:46vh}
+  header{padding:12px}
+  h1{font-size:18px}
 }
-*,*::before,*::after{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;font-family:"IBM Plex Sans",system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
-/* aurora background */
-.aurora{position:fixed;inset:0;z-index:-2;overflow:hidden;pointer-events:none}
-.aurora::before,.aurora::after{content:"";position:absolute;width:56vw;height:56vw;border-radius:50%;filter:blur(90px);opacity:.32;animation:drift 26s ease-in-out infinite alternate}
-.aurora::before{background:radial-gradient(circle,#0d9488 0%,transparent 65%);top:-22vw;left:-14vw}
-.aurora::after{background:radial-gradient(circle,#7c3aed 0%,transparent 65%);bottom:-26vw;right:-16vw;animation-delay:-13s}
-@keyframes drift{0%{transform:translate(0,0) scale(1)}100%{transform:translate(6vw,4vw) scale(1.18)}}
-.grid-overlay{position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(148,163,190,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,190,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 78%)}
-/* nav */
-.nav{display:flex;gap:8px;align-items:center;padding:14px 22px;background:rgba(10,12,18,.7);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line);font-family:"IBM Plex Mono",monospace;font-size:12px;position:sticky;top:0;z-index:10}
-.nav a{color:var(--muted);text-decoration:none;padding:7px 14px;border-radius:999px;border:1px solid transparent;transition:all .22s ease;white-space:nowrap}
-.nav a:hover{color:var(--text);border-color:var(--line-strong);background:var(--surface-2)}
-.nav a.on{color:var(--teal);border-color:rgba(45,212,191,.35);background:var(--teal-dim);box-shadow:0 0 18px rgba(45,212,191,.12) inset}
-/* header */
-header{padding:26px 24px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;max-width:1300px;margin:auto}
-h1{margin:0;font-family:Syne,sans-serif;font-size:clamp(24px,3.4vw,34px);font-weight:800;letter-spacing:3px;background:linear-gradient(100deg,#e8ebf4 15%,var(--teal) 55%,var(--violet) 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
-h1 small{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:400;letter-spacing:1px;color:var(--muted);-webkit-text-fill-color:var(--muted);margin-left:10px}
-#status{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--teal);padding:6px 12px;border:1px solid rgba(45,212,191,.3);border-radius:999px;background:var(--teal-dim);display:inline-flex;align-items:center;gap:7px}
-#status::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--teal);animation:pulse 2s infinite}
-@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(45,212,191,.5)}50%{opacity:.55;box-shadow:0 0 0 6px rgba(45,212,191,0)}}
-#vitals{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--faint);padding:8px 24px 2px;border-bottom:1px solid var(--line);max-width:1300px;margin:0 auto 4px;width:100%}
-/* layout */
-.wrap{display:grid;grid-template-columns:1fr 330px;gap:16px;padding:16px;max-width:1300px;margin:auto;align-items:start}
-.card{background:var(--surface);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;box-shadow:0 8px 32px rgba(0,0,0,.35);position:relative;overflow:hidden;animation:rise .5s ease both}
-.card::before{content:"";position:absolute;top:0;left:8%;right:8%;height:1px;background:linear-gradient(90deg,transparent,rgba(45,212,191,.5),rgba(167,139,250,.5),transparent)}
-.card h-b{font-family:Syne,sans-serif;font-size:13px;letter-spacing:1px}
-@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-/* chat */
-#log{height:56vh;overflow:auto;padding:4px;scrollbar-width:thin;scrollbar-color:rgba(148,163,190,.25) transparent}
-#log::-webkit-scrollbar{width:6px}#log::-webkit-scrollbar-thumb{background:rgba(148,163,190,.25);border-radius:3px}
-.m{margin:10px 0;padding:12px 14px;border-radius:var(--r-md);white-space:pre-wrap;font-size:14px;line-height:1.55;animation:rise .35s ease both}
-.u{background:linear-gradient(135deg,rgba(59,91,219,.16),rgba(59,91,219,.08));border:1px solid rgba(99,132,255,.22);border-radius:var(--r-md) var(--r-md) var(--r-md) 4px}
-.a{background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--teal);border-radius:var(--r-md) var(--r-md) 4px var(--r-md)}
-.tag{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--faint);letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}
-.gate{display:inline-block;padding:2px 8px;border-radius:999px;margin-left:8px;font-size:10px;font-family:"IBM Plex Mono",monospace;letter-spacing:1px}
-.PASS{background:rgba(126,226,176,.12);color:var(--green);border:1px solid rgba(126,226,176,.3)}
-.HOLD{background:rgba(226,207,126,.1);color:#e2cf7e;border:1px solid rgba(226,207,126,.3)}
-.FAIL{background:rgba(226,126,126,.1);color:#e27e7e;border:1px solid rgba(226,126,126,.3)}
-/* inputs */
-textarea,input,select{width:100%;box-sizing:border-box;background:rgba(10,13,20,.8);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:10px 12px;font-size:13px;transition:border-color .22s ease,box-shadow .22s ease;outline:none}
-textarea:focus,input:focus,select:focus{border-color:rgba(45,212,191,.55);box-shadow:0 0 0 3px rgba(45,212,191,.12)}
-textarea{resize:vertical;font-family:inherit}
-button{background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;border:0;border-radius:var(--r-sm);padding:10px 18px;cursor:pointer;font-weight:600;font-size:13px;transition:all .22s ease;box-shadow:0 4px 16px rgba(13,148,136,.25)}
-button:hover{transform:translateY(-1px);box-shadow:0 6px 22px rgba(13,148,136,.4);filter:brightness(1.1)}
-button:active{transform:translateY(0)}
-#mic{background:var(--surface-2);color:var(--green);font-size:16px;border:1px solid var(--line-strong);box-shadow:none}
-#go{background:linear-gradient(135deg,#2dd4bf,#7c3aed);box-shadow:0 4px 18px rgba(45,212,191,.3)}
-.row{display:flex;gap:8px;margin-top:10px;align-items:center}
-small{color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:11px}
-ul{padding-left:18px;margin:6px 0;font-size:12.5px;line-height:1.9}
-li a{color:var(--blue);text-decoration:none}li a:hover{text-decoration:underline}
-details{margin-top:8px;font-size:12px;color:var(--muted)}summary{cursor:pointer;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--faint)}
-.card b{font-family:Syne,sans-serif;font-size:13px;letter-spacing:.5px}
-@media(max-width:850px){.wrap{grid-template-columns:1fr}#log{height:48vh}header{padding:18px 16px 12px}.nav{padding:10px 12px;overflow-x:auto}}
-@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}}
-</style></head><body>
-<div class="aurora"></div><div class="grid-overlay"></div>
-<div class="nav"><a class="on" href="./index.html">◆ Nexus hub</a><a href="./qai2-runner.html">◇ QAI2 runner</a><a href="./argon-console.html">◈ Argon console</a><a href="https://13thchamber.wordpress.com/nexus/" target="_blank">↗ WordPress</a></div>
-<header><h1>NEXUS<small>orchestration hub · 13th Chamber LLC</small></h1><span id="status">starting…</span></header><div id="vitals"></div>
-<div class="wrap"><div class="card"><div id="log"></div>
-<div class="row"><textarea id="q" rows="3" placeholder="Ask Nexus… (Enter to send)"></textarea><button id="go">Send</button></div>
-<div class="row"><input type="file" id="file" multiple accept=".txt,.md,.json,.csv,.js,.py,.html,.qasm,image/*" style="flex:1;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)"><button id="mic" title="Voice input">🎤</button><label style="display:flex;gap:5px;align-items:center;white-space:nowrap" title="Chain Argon skills: plan → research → reason → code → compress"><input type="checkbox" id="deep" style="width:auto">Deep</label><label style="display:flex;gap:5px;align-items:center;white-space:nowrap"><input type="checkbox" id="speak" style="width:auto">Voice replies</label></div></div>
-<div><div class="card"><b>Settings</b><div style="height:8px"></div><small style="display:block">QAI2 endpoint (Ollama URL)</small><input id="ollama" value="https://mastercyril--qai-service-ollamamultiserver-serve.modal.run"><small>Model</small><input id="model" value="josephdougherty483/qai2">
-<small>Puter fallback model</small><input id="pmodel" value="gpt-4o-mini"><small>Nexus relay worker URL</small><input id="relay" value="https://nexus-relay.puter.work" placeholder="https://nexus-relay.puter.work">
-<small>Relay channel</small><input id="channel" value="global"><div class="row"><button id="save">Save</button><button id="sync">Sync relay</button></div></div>
-<div class="card" style="margin-top:14px"><b>Data center</b> <small id="kcount"></small><ul id="nodes"></ul></div>
-<div class="card" style="margin-top:14px"><b>Kernel bus</b> <small>engines · Modelife</small><ul id="eng"></ul></div><div class="card" style="margin-top:14px"><b>Relay feed</b><ul id="feed"></ul></div></div></div>
-<script src="app.js"></script></body></html>
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>NEX<span>US</span></h1>
+    <div class="sub">13th Chamber · orchestration hub</div>
+  </div>
+  <div class="chips" id="chips" aria-label="Provider status">
+    <span class="chip idle" id="chip-qai2" title="QAI2 on Modal"><span class="dot"></span>QAI2</span>
+    <span class="chip idle" id="chip-openai" title="OpenAI (key in Settings)"><span class="dot"></span>OpenAI</span>
+    <span class="chip idle" id="chip-gemini" title="Gemini (optional)"><span class="dot"></span>Gemini</span>
+    <span class="chip idle" id="chip-relay" title="Nexus relay worker"><span class="dot"></span>Relay</span>
+  </div>
+</header>
+<div id="vitals"></div>
+<div class="wrap">
+  <div>
+    <div class="card">
+      <div id="log"></div>
+      <div class="composer">
+        <div class="row">
+          <textarea id="q" rows="3" placeholder="Ask Nexus… (Enter to send, Shift+Enter for newline)"></textarea>
+          <button id="go">Send</button>
+        </div>
+        <div class="row wrap">
+          <input type="file" id="file" multiple accept=".txt,.md,.json,.csv,.js,.py,.html,.qasm,image/*" style="flex:1;min-width:140px">
+          <button id="mic" class="ghost" title="Voice input">🎤</button>
+          <label class="toggle" title="Chain Argon skills: plan → research → reason → code → compress"><input type="checkbox" id="deep">Deep</label>
+          <label class="toggle"><input type="checkbox" id="speak">Voice replies</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <b class="section">Compare providers</b>
+      <small>Same prompt → QAI2 (Modal) vs OpenAI vs optional Gemini. Keys stay in localStorage — never hardcoded.</small>
+      <textarea id="cq" rows="2" placeholder="Prompt to compare…"></textarea>
+      <div class="row wrap" style="margin-top:8px">
+        <label class="toggle"><input type="checkbox" id="cmp-qai2" checked>QAI2</label>
+        <label class="toggle"><input type="checkbox" id="cmp-openai" checked>OpenAI</label>
+        <label class="toggle"><input type="checkbox" id="cmp-gemini">Gemini</label>
+        <button id="cmp-go" style="margin-left:auto">Run compare</button>
+      </div>
+      <div id="cmp-out" class="compare-grid" style="margin-top:10px"></div>
+      <div id="cmp-empty" class="stack-note">Empty — pick providers, paste a prompt, hit Run compare.</div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <b class="section">Settings</b>
+      <small>QAI2 base URL (Modal / Ollama-compatible)</small>
+      <input id="ollama" value="https://mastercyril--qai-service-ollamamultiserver-serve.modal.run">
+      <small>Model</small>
+      <input id="model" value="josephdougherty483/qai2">
+      <small>Puter fallback model</small>
+      <input id="pmodel" value="gpt-4o-mini">
+      <small>OpenAI API key (localStorage only)</small>
+      <input id="openaiKey" type="password" placeholder="sk-… (optional, for Compare)" autocomplete="off">
+      <small>OpenAI model</small>
+      <input id="omodel" value="gpt-4o-mini">
+      <small>Gemini API key (optional)</small>
+      <input id="geminiKey" type="password" placeholder="AIza… (optional)" autocomplete="off">
+      <small>Gemini model</small>
+      <input id="gmodel" value="gemini-2.0-flash">
+      <small>Nexus relay worker URL</small>
+      <input id="relay" value="https://nexus-relay.puter.work">
+      <small>Relay channel</small>
+      <input id="channel" value="global">
+      <div class="row">
+        <button id="save">Save</button>
+        <button id="sync" class="ghost">Sync relay</button>
+        <button id="probe" class="ghost" title="Re-check provider status">Probe</button>
+      </div>
+      <p class="stack-note">QAI2 runs on rented Modal GPUs. This hub owns routing — it is not an on-prem datacenter claim.</p>
+    </div>
+    <div class="card"><b class="section">Data center</b> <small id="kcount"></small><ul id="nodes" class="empty"></ul></div>
+    <div class="card"><b class="section">Kernel bus</b> <small>engines · Modelife</small><ul id="eng" class="empty"></ul></div>
+    <div class="card"><b class="section">Relay feed</b><ul id="feed" class="empty"></ul></div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

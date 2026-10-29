@@ -1,70 +1,93 @@
-# NEXUS Platform — 13th Chamber Foundation AI
+# Nexus · 13th Chamber
 
-Standalone foundation AI for 13th Chamber LLC. Three WordPress pages on
-13thchamber.wordpress.com, each operating as a data center, wired together
-through puter.js (free AI, no keys) and a Colab-hosted Ollama runtime.
+This repository (`nexus-platform`) is the web hub and platform. The repository root is the polished static orchestration hub deployed to Vercel: QAI2 (foundation model on **rented Modal GPUs**), Puter fallback, SCORE/Modelife kernel, WordPress knowledge shards, and a **Compare providers** panel (QAI2 vs OpenAI vs optional Gemini).
 
+> Honest: QAI2 is hosted on **Modal**, not an owned on-prem datacenter. The “data center” UI lists knowledge shards. Android still launches via Google AI Studio ([NexusApp](https://github.com/Mastercyril/NexusApp)).
+
+## Live
+
+| | |
+|---|---|
+| Production | https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/ |
+| Twin | https://nexus-hub-three-ruby.vercel.app/ |
+| Android | https://github.com/Mastercyril/NexusApp |
+| QAI2 on Modal | https://mastercyril--qai-service-ollamamultiserver-serve.modal.run |
+| Model | `josephdougherty483/qai2` ([Ollama](https://ollama.com/josephdougherty483/qai2)) |
+
+## Quick start
+
+The hub is static files at the repo root (`index.html` title **Nexus · 13th Chamber**). No build step.
+
+```bash
+npx --yes serve . -l 8080
+# http://localhost:8080
 ```
-NEXUS (landing, public)   →  https://13thchamber.wordpress.com/nexus/
-QAI2 Data Center (private) →  /qai2-datacenter/
-Argon Data Center (private) →  /argon-datacenter/
-Library Data Center (private) → /library-datacenter/
-Astra Data Center (private) → /astra-datacenter/
+
+Open Settings — defaults are already wired:
+
+| Setting | Default |
+|---------|---------|
+| QAI2 base | `https://mastercyril--qai-service-ollamamultiserver-serve.modal.run` |
+| Model | `josephdougherty483/qai2` |
+| Puter fallback | `gpt-4o-mini` |
+| Relay | `https://nexus-relay.puter.work` · channel `global` |
+
+Paste OpenAI / Gemini keys in Settings for the compare panel (stored in `localStorage` only). Keys are never committed.
+
+## Compare vs OpenAI
+
+**In the hub:** Compare providers → same prompt → latency + side-by-side answers.
+
+**CLI harness** (`scripts/compare.mjs`):
+
+```bash
+node scripts/compare.mjs "Explain SCORE gate briefly"
+OPENAI_API_KEY=sk-... node scripts/compare.mjs "Hello from Nexus"
 ```
 
-The landing page contains ONLY the foundation model embed — no other content.
+Writes JSON + Markdown under `reports/` (gitignored). Probes both `/api/chat` and `/v1/chat/completions` on the Modal URL.
 
-## Architecture
+| Env | Default |
+|-----|---------|
+| `QAI2_BASE` | Modal URL above |
+| `QAI2_MODEL` | `josephdougherty483/qai2` |
+| `OPENAI_API_KEY` | optional; omit to skip OpenAI |
+| `OPENAI_MODEL` | `gpt-4o-mini` |
 
-| Piece | What it is | Where it runs |
-|---|---|---|
-| `nexus/index.html` | Landing hub — puter.js chat, 6 streams (NEXUS/ORACLE/CODEX/Q GENESIS/XO ALPHA/OPUS), Deep mode (multi-model + synthesis), voice, vision | Hosted on Vercel, embedded in the public Nexus page |
-| `qai2/index.html` | Colab-style data center — in-browser Python (Pyodide), Ollama runtime link + keep-alive, direct chat to josephdougherty483/qai2 | Hosted on Vercel, embedded in the private QAI2 page |
-| `argon/index.html` | Offload data center — live Argon console (Gemini 4 Argon MCP) | Hosted on Vercel, embedded in the private Argon page |
-| `library/index.html` | Notion relay — pulls the workspace, Library AI Q&A, relays docs into NEXUS | Hosted on Vercel, embedded in the private Library page |
-| `astra/` | ASTRA Q-Route — QASM routing, episodes, Puter bridge, learning loop (bundled from Mastercyril/astra-qroute) | Hosted on Vercel, embedded in the private Astra page |
-| `colab/qai2_runtime.ipynb` | Google Colab notebook — installs Ollama, builds/pulls josephdougherty483/qai2, serves it, exposes via Cloudflare quick tunnel, keep-alive loop | Google Colab (T4 GPU) |
-| `modelfiles/` | QAI2 Modelfiles (v13 + XO standalone) — source of the model's identity | Mirror of Google Drive originals |
+## Deploy (Vercel)
 
-## Runtime flow
+The site root is this repository. `vercel.json` sets clean URLs and security headers. The hub itself is static. `api/chat.js` remains a separate serverless proxy (Vercel AI Gateway key stays in the project env, never in the repo).
 
-1. Open `colab/qai2_runtime.ipynb` in Google Colab → Run all.
-2. Cell 3 pulls `josephdougherty483/qai2` from the Ollama registry, or builds
-   QAI2 v13 from `modelfiles/Modelfile.qai2-v13` (FROM llama3.2) if the
-   registry copy is not public yet.
-3. Cell 4 prints a `trycloudflare.com` tunnel URL.
-4. Paste that URL into the QAI2 Data Center page → CONNECT. The page lists
-   live models, runs Python cells against the runtime, and chats directly
-   with the model.
+```bash
+npx vercel --prod
+```
 
-## The three data centers
+## Layout
 
-- **NEXUS** — the brain. puter.js gives every visitor free access to
-  frontier models (gpt-5-nano, claude-sonnet-4, gemini-2.5-flash, llama-3.3)
-  with no API keys and no login. The QAI2 identity is the system prompt.
-- **QAI2** — the hands. Python + the owner's own Ollama model.
-- **Argon** — the heavy lifter. Gemini 4 Argon offload engine via MCP.
+| Path | What |
+|------|------|
+| `index.html`, `app.js`, `kernel.js`, `prompts.js`, `config.json` | Polished hub UI |
+| `knowledge.json`, `corpus.json` | WordPress knowledge shards |
+| `nexus-embed.js` | Drop-in relay embed for other pages |
+| `vercel.json` | Clean URLs + security headers |
+| `docs/ARCHITECTURE.md` | Stack diagram + honesty bounds |
+| `scripts/compare.mjs` | QAI2 ↔ OpenAI harness |
+| `api/` | Serverless `/api/chat` proxy (kept; gateway key is env-only) |
+| `argon/`, `astra/`, `colab/`, `library/`, `modelfiles/`, `nexus/`, `qai2/` | Platform pages and model sources (kept) |
+| `qai2-runner.html`, `argon-console.html` | Companion consoles (kept) |
 
-## Deployment
+## What the hub does
 
-The `nexus/`, `qai2/`, `argon/`, `library/`, `astra/` folders deploy to
-Vercel as one project (routes: `/nexus/`, `/qai2/`, `/argon/`, `/library/`,
-`/astra/`). WordPress embeds each route in an
-HTML block on the matching page. Re-deploy with `vercel --prod` from the
-repo root.
+- Routes chat: QAI2 → Puter fallback; local QSAM/Codex + Cyril analogs; Argon Deep chain
+- SCORE gate + Modelife vitals (`kernel.js`)
+- Knowledge retrieval over WordPress shards
+- Relay sync + status chips (QAI2 / OpenAI / Gemini / Relay)
+- File upload, voice in/out
+- Compare providers (QAI2 on Modal vs OpenAI vs optional Gemini)
 
-## Related repos
+## Related
 
-- `Mastercyril/QAI2-v10-engine` — XO ALPHA backend (Puter token proxy,
-  IBM quantum hook)
-- `Mastercyril/astra-qroute` — Puter Astra bridge
-- Google Drive: `Modelfile.qai2-v13`, `Modelfile.qai2-xo-standalone`,
-  `XO-ALPHA-QAI2-Standalone-v20-*` archives
-
-## Notes
-
-- Colab free sessions idle out; the notebook includes a keep-alive loop,
-  and the WordPress page runs its own 30s keep-alive ping while open.
-  For guaranteed 24/7, run cells 1–4 on an always-on VPS.
-- The analog kernel is not a live IBM Quantum job. Non-claims from the
-  Modelfile apply to everything here.
+- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Android: https://github.com/Mastercyril/NexusApp
+- QAI2 on Ollama: https://ollama.com/josephdougherty483/qai2
+- Modal endpoint: `config.json` → `providers.qai2`
