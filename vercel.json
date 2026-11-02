@@ -6,9 +6,37 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
       ]
+    }
+  ],
+  "functions": {
+    "api/runner.js": {
+      "maxDuration": 300,
+      "includeFiles": "api/_lib/seed.json"
+    },
+    "api/memory.js": {
+      "maxDuration": 30,
+      "includeFiles": "api/_lib/seed.json"
+    },
+    "api/qai2.js": {
+      "maxDuration": 300
+    },
+    "api/chat.js": {
+      "maxDuration": 60
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/runner?op=cycle",
+      "schedule": "0 9 * * *"
     }
   ]
 }

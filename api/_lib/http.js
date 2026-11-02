@@ -1,0 +1,38 @@
+import crypto from 'node:crypto';
+export function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const ha = crypto.createHash('sha256').update(a).digest(), hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+// Returns true if the request was fully handled (preflight / rejected).
+export function isAdmin(req) {
+  const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const key = req.headers['x-nexus-key'] || '';
+  return !!((process.env.NEXUS_ADMIN_KEY && safeEqual(key, process.env.NEXUS_ADMIN_KEY)) || (process.env.CRON_SECRET && safeEqual(bearer, process.env.CRON_SECRET)));
+}
+export function guard(req, res, { methods = 'GET, POST, OPTIONS', admin = false } = {}) {
+  const allowed = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const origin = req.headers.origin;
+  if (origin && (allowed.includes('*') || allowed.includes(origin))) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
+  res.setHeader('Access-Control-Allow-Methods', methods);
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-nexus-key, Authorization');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') { res.status(204).end(); return true; }
+  const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const key = req.headers['x-nexus-key'] || '';
+  if (admin) {
+    if (!isAdmin(req)) { res.status(401).json({ ok: false, error: 'admin key required' }); return true; }
+    return false;
+  }
+  if (process.env.NEXUS_API_KEY && !safeEqual(key, process.env.NEXUS_API_KEY) && !(process.env.NEXUS_ADMIN_KEY && safeEqual(key, process.env.NEXUS_ADMIN_KEY))) {
+    res.status(401).json({ ok: false, error: 'unauthorized' }); return true;
+  }
+  return false;
+}
+export const validUser = (u) => typeof u === 'string' && /^[a-z0-9-]{3,64}$/.test(u);
+export function body(req) { return typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); }
+export function fail(res, e) {
+  if (e instanceof SyntaxError) return res.status(400).json({ ok: false, error: 'invalid JSON body' });
+  const status = e.status || (e.wpStatus === 503 ? 503 : e.wpStatus === 404 ? 404 : 500);
+  return res.status(status).json({ ok: false, error: e.message });
+}

@@ -1,0 +1,7 @@
+{
+  "name": "quantumnexus",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "@vercel/blob": "^2.8.2" }
+}
