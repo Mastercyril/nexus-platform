@@ -60,7 +60,7 @@ test('llm: penalties + token caps passed to QAI2 and backup; regenerate once on 
   // only ONE regeneration even if the second is still similar
   calls.length = 0; script = [prev, prev];
   const r2 = await llm.complete([{ role: 'user', content: 'again' }], { avoid: [prev] });
-  assert.equal(calls.length, 2); assert.equal(r2.still_similar, true);
+  assert.equal(calls.length, 2); assert.equal(r2.loop_broken, true); assert.equal(r2.text, llm.LOOP_BREAK); assert.ok(anti.similarity(r2.text, prev) < 0.6);
 });
 
 test('llm: circuit breaker opens on Modal failures and skips QAI2', async () => {
@@ -149,4 +149,11 @@ test('bench scorer matches the notebook rules', () => {
   const s = bench.basicScore("Shor's algorithm factors integers; Grover gives a quadratic (sqrt) speedup. ".repeat(4), 'quantum_algorithms');
   assert.ok(s > 7 && s <= 10);
   assert.equal(bench.BENCHMARK_PROMPTS.length, 5);
+});
+
+test('memory: paraphrased / extended facts merge into one record', async () => {
+  const mem = await import('../api/_lib/memory.js');
+  assert.ok(mem.isSameMemory('Joseph builds quantum AI.', 'Joseph builds quantum AI and explores integration of quantum principles into AI.'));
+  assert.ok(mem.isSameMemory('Joseph builds quantum AI and focuses on integrating quantum principles into AI.', 'Joseph builds quantum AI and explores integration of quantum principles into AI.'));
+  assert.ok(!mem.isSameMemory("User's name is Joseph.", 'Joseph builds quantum AI.'));
 });

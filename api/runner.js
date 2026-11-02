@@ -335,7 +335,7 @@ export default async function handler(req, res) {
       const avoid = [...new Set([...ctx.avoid, ...msgs.filter((m) => m.role === 'assistant').map((m) => m.content)])].slice(-4);
       const r = await complete([{ role: 'system', content: ctx.system }, ...msgs], { timeoutMs: 25000, avoid, backupOnly: b.backupOnly === true });
       const out = await ingest(b.user, ctx.mind, { user: last, assistant: r.text }, { via: r.via, ms: r.ms, regenerated: r.regenerated, cut: r.cut });
-      return res.status(200).json({ ok: true, reply: r.text, mind: ctx.mind, via: r.via, ms: r.ms, notes: r.notes, regenerated: r.regenerated || false, dup: r.dup, cut: r.cut || false,
+      return res.status(200).json({ ok: true, reply: r.text, mind: ctx.mind, via: r.via, ms: r.ms, notes: r.notes, regenerated: r.regenerated || false, loop_broken: r.loop_broken || false, dup: r.dup, cut: r.cut || false,
         recalled: ctx.recalled_summaries, learned: ctx.learned, weights: ctx.weights, memories: out.written.map((m) => ({ id: m.id, summary: m.summary })), deduped: out.deduped.map((m) => m.id), extract_via: out.extract_via, extract_error: out.extract_error, evolved: out.evolved });
     }
     if (op === 'onboard') {
