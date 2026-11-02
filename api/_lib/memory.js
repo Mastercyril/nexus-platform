@@ -20,7 +20,11 @@ export function normalizeMemory(m = {}) {
 }
 const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || []);
 function wordJaccard(a, b) { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let i = 0; for (const x of A) if (B.has(x)) i++; return i / (A.size + B.size - i); }
-export const isSameMemory = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase() || wordJaccard(a, b) >= 0.7 || similarity(a, b) >= 0.6;
+const STOP = new Set(['the', 'and', 'user', 'users', 'that', 'with', 'for', 'has', 'his', 'her', 'their', 'into', 'about', 'also', 'interest', 'interested', 'mentioned']);
+const core = (s) => new Set([...words(s)].filter((w) => !STOP.has(w)));
+// share of the shorter summary's key words found in the longer one ("Joseph builds quantum AI" vs "Joseph builds quantum AI and explores ...")
+function containment(a, b) { const A = core(a), B = core(b); const [s, l] = A.size <= B.size ? [A, B] : [B, A]; if (s.size < 2) return 0; let i = 0; for (const x of s) if (l.has(x)) i++; return i / s.size; }
+export const isSameMemory = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase() || wordJaccard(a, b) >= 0.6 || similarity(a, b) >= 0.55 || containment(a, b) >= 0.8;
 
 // Effective strength now: strength x 2^(-age/halfLife), age measured from the last reinforcement.
 export function effectiveStrength(m, nowMs = Date.now()) {
@@ -40,7 +44,7 @@ export async function writeMemory(user, m) {
     const hit = arr.slice(-200).reverse().find((x) => !x.deprecated && isSameMemory(x.summary, mem.summary));
     if (!hit) return undefined;
     dupOf = hit; hit.strength = +Math.min(1, effectiveStrength(hit) + 0.15).toFixed(4); hit.last_reinforced = new Date().toISOString();
-    hit.dup_count = (hit.dup_count || 0) + 1; if (IMPORTANCE.indexOf(mem.importance) > IMPORTANCE.indexOf(hit.importance)) hit.importance = mem.importance;
+    hit.dup_count = (hit.dup_count || 0) + 1; if (mem.summary.length > hit.summary.length && mem.summary.length <= 300) hit.summary = mem.summary; /* keep the richer wording */ if (IMPORTANCE.indexOf(mem.importance) > IMPORTANCE.indexOf(hit.importance)) hit.importance = mem.importance;
     return arr;
   });
   if (dupOf) return { ...dupOf, deduped: true };

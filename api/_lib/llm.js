@@ -95,6 +95,7 @@ async function once(messages, o) {
 }
 
 // complete(messages, {json, avoid:[previous assistant replies]}) -> { text, data?, via, ms, regenerated?, dup? }
+export const LOOP_BREAK = 'I just gave you that same answer, so repeating it again would only put us in a loop. Want me to expand on it, explain it another way, or move on to something new?';
 export async function complete(messages, { json = false, timeoutMs = 45000, temperature, maxTokens, avoid = [], backupOnly = false } = {}) {
   const base = { json, timeoutMs, backupOnly, temperature: temperature ?? (json ? 0.2 : 0.7), maxTokens: Math.min(maxTokens || CAPS.max_tokens, CAPS.chat_max_tokens) };
   const first = await once(messages, base);
@@ -106,7 +107,10 @@ export async function complete(messages, { json = false, timeoutMs = 45000, temp
   try {
     const second = await once(msgs, { ...base, temperature: Math.min(1.2, base.temperature + 0.35) });
     const d2 = nearDuplicate(second.text, avoid);
-    return { ...second, ms: first.ms + second.ms, regenerated: true, dup: { first: d.score, second: d2.score }, ...(d2.dup ? { still_similar: true } : {}) };
+    const out = { ...second, ms: first.ms + second.ms, regenerated: true, dup: { first: d.score, second: d2.score } };
+    // still a near-copy after the single regeneration: break the loop instead of sending the same text again
+    if (d2.dup) Object.assign(out, { text: LOOP_BREAK, loop_broken: true });
+    return out;
   } catch { return { ...first, dup: { first: d.score }, regen_failed: true }; }
 }
 

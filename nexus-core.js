@@ -74,7 +74,7 @@ window.NexusSend=async function(q,files,deepOn,ui,signal){const K=window.NexusKe
    res=await chat(msgs,{signal,ui,images,onChunk});
    const prev=[...hist.filter(h=>h.role==='assistant').map(h=>h.content),...((mem&&mem.avoid)||[])];const d=nearDup(res.text,prev);
    if(d>=0.6&&!(signal&&signal.aborted)){ui.setMeta('Loop guard: reply repeated an earlier answer — regenerating…');
-    try{const r2=await chat([...msgs.slice(0,-1),{role:'system',content:NO_REPEAT},msgs[msgs.length-1]],{signal,ui,images,onChunk,temperature:1.05});r2.via+=' · loop guard regenerated ('+d.toFixed(2)+'→'+nearDup(r2.text,prev).toFixed(2)+')';r2.regenerated=true;res=r2}catch(_){}}}
+    try{const r2=await chat([...msgs.slice(0,-1),{role:'system',content:NO_REPEAT},msgs[msgs.length-1]],{signal,ui,images,onChunk,temperature:1.05});const d2=nearDup(r2.text,prev);r2.via+=' · loop guard regenerated ('+d.toFixed(2)+'→'+d2.toFixed(2)+')';r2.regenerated=true;if(d2>=0.6){r2.text='I just gave you that same answer, so repeating it again would only put us in a loop. Want me to expand on it, explain it another way, or move on to something new?';r2.via+=' · loop broken';ui.setMeta&&ui.setMeta('Loop guard: still repeating — loop broken')}res=r2}catch(_){}}}
  }finally{clearTimeout(slow)}
  {const c=cutLoop(res.text);if(c.cut){res.text=c.text;res.cut=true}}
  ui.setTyping(false);ui.setMarkdown(res.text);
