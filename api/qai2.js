@@ -2,23 +2,44 @@
 // NDJSON reply back. Same-origin for the browser (no CORS), no secrets in client JS.
 export const config = { maxDuration: 300 };
 import { CAPS, detectDegenerate, cutDegenerate } from './_lib/antiloop.js';
+import { generate as geminiGenerate, status as geminiStatus, sroute, systemPrompt, triggeredSkills, hasKey } from './_lib/gemini.js';
+import { listSkills } from './_lib/skills.js';
+// QAI2 engine = the NexusApp v18 brain on Gemini (default). The Modal Ollama server is used only if Gemini fails or
+// the caller asks for it with ?engine=modal. Gemini replies are sent in the same NDJSON shape Ollama uses.
 const BASE = (process.env.QAI2_BASE || 'https://mastercyril--qai-service-ollamamultiserver-serve.modal.run').replace(/\/$/, '');
 const DEFAULT_MODEL = process.env.QAI2_MODEL || 'josephdougherty483/qai2';
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
-    // health probe: /api/qai2?probe=1
-    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 8000); const t0 = Date.now();
-    try { const r = await fetch(BASE + '/api/tags', { signal: ac.signal, redirect: 'manual' });
-      const body = r.status === 200 ? await r.json().catch(() => null) : null;
-      return res.status(200).json({ ok: r.status === 200, status: r.status, ms: Date.now() - t0, models: body?.models?.map(m => m.name) || null });
-    } catch (e) { return res.status(200).json({ ok: false, status: 0, ms: Date.now() - t0, error: e.name === 'AbortError' ? 'QAI2 did not answer within 8s (Modal cold start or server down)' : String(e.message || e) }); }
-    finally { clearTimeout(t); }
+    // health probe: /api/qai2?probe=1 -> Gemini (QAI2 engine) status + Modal probe
+    const t0 = Date.now();
+    const modalProbe = async () => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 6000);
+      try { const r = await fetch(BASE + '/api/tags', { signal: ac.signal, redirect: 'manual' });
+        const body = r.status === 200 ? await r.json().catch(() => null) : null;
+        return { ok: r.status === 200, status: r.status, ms: Date.now() - t0, models: body?.models?.map(m => m.name) || null };
+      } catch (e) { return { ok: false, status: 0, ms: Date.now() - t0, error: e.name === 'AbortError' ? 'Modal QAI2 did not answer within 6s (cold start or server down)' : String(e.message || e) }; }
+      finally { clearTimeout(t); } };
+    const [gemini, modal] = await Promise.all([geminiStatus(), modalProbe()]);
+    const engine = gemini.configured && gemini.ok ? 'gemini' : modal.ok ? 'modal' : 'none';
+    return res.status(200).json({ ok: engine !== 'none', engine, gemini, modal, ms: Date.now() - t0 });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
   const { messages, model, stream = true, temperature, max_tokens } = req.body || {};
   if (!Array.isArray(messages) || !messages.length) return res.status(400).json({ error: 'messages required' });
   const msgs = messages.slice(-24).map(m => ({ role: m.role, content: String(m.content || '').slice(0, 60000), ...(m.images ? { images: m.images } : {}) }));
+  if (hasKey() && req.query?.engine !== 'modal') {
+    const t0 = Date.now();
+    try {
+      const last = [...msgs].reverse().find(m => m.role === 'user')?.content || '';
+      const route = sroute(last); const skills = await listSkills().catch(() => []);
+      const v18 = systemPrompt(route, skills, triggeredSkills(last, skills).map(x => x.id));
+      const g = await geminiGenerate([{ role: 'system', content: v18 }, ...msgs], { maxTokens: Math.min(CAPS.chat_max_tokens, +max_tokens || CAPS.chat_max_tokens), timeoutMs: 25000 });
+      const c = cutDegenerate(g.text); const ms = Date.now() - t0;
+      const done = { model: 'qai2-v18/' + g.model, engine: 'gemini', done: true, done_reason: 'stop', total_duration: ms * 1e6, eval_count: Math.ceil(c.text.length / 4), eval_duration: ms * 1e6, sroute: { winner: route.winner, qas: +route.qas.toFixed(3), r18: +route.r18.toFixed(3), gate: route.gate }, ...(c.cut ? { cut: true } : {}) };
+      if (stream) { res.setHeader('content-type', 'application/x-ndjson'); res.write(JSON.stringify({ model: done.model, message: { role: 'assistant', content: c.text }, done: false }) + '\n'); res.write(JSON.stringify(done) + '\n'); return res.end(); }
+      return res.status(200).json({ ...done, message: { role: 'assistant', content: c.text } });
+    } catch (e) { res.setHeader('x-qai2-gemini-error', String(e.message || e).replace(/[^\x20-\x7e]/g, ' ').slice(0, 200)); /* fall through to Modal */ }
+  }
   const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 285000);
   req.on('close', () => { if (!res.writableEnded) ac.abort(); });
   let r;

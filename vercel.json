@@ -27,16 +27,40 @@
       "includeFiles": "api/_lib/seed.json"
     },
     "api/qai2.js": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "api/_lib/seed.json"
     },
     "api/chat.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "api/_lib/seed.json"
+    },
+    "api/sync.js": {
+      "maxDuration": 60,
+      "includeFiles": "api/_lib/seed.json"
+    },
+    "api/mcp.js": {
+      "maxDuration": 300,
+      "includeFiles": "api/_lib/seed.json"
     }
   },
   "crons": [
     {
       "path": "/api/runner?op=cycle",
       "schedule": "0 9 * * *"
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/mcp/sse",
+      "destination": "/api/mcp?transport=sse"
+    },
+    {
+      "source": "/api/mcp/messages",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/v1/sse",
+      "destination": "/api/mcp?transport=sse"
     }
   ]
 }

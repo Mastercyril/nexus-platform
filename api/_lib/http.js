@@ -24,7 +24,9 @@ export function guard(req, res, { methods = 'GET, POST, OPTIONS', admin = false 
     if (!isAdmin(req)) { res.status(401).json({ ok: false, error: 'admin key required' }); return true; }
     return false;
   }
-  if (process.env.NEXUS_API_KEY && !safeEqual(key, process.env.NEXUS_API_KEY) && !(process.env.NEXUS_ADMIN_KEY && safeEqual(key, process.env.NEXUS_ADMIN_KEY))) {
+  // optional site-wide lock (unset by default so the public web app keeps working). NEXUS_API_KEY is scoped to
+  // /api/sync, /api/mcp and android chat (see apiKeyOk) and does NOT lock the web endpoints.
+  if (process.env.NEXUS_LOCK_KEY && !safeEqual(key, process.env.NEXUS_LOCK_KEY) && !(process.env.NEXUS_ADMIN_KEY && safeEqual(key, process.env.NEXUS_ADMIN_KEY))) {
     res.status(401).json({ ok: false, error: 'unauthorized' }); return true;
   }
   return false;
@@ -35,4 +37,13 @@ export function fail(res, e) {
   if (e instanceof SyntaxError) return res.status(400).json({ ok: false, error: 'invalid JSON body' });
   const status = e.status || (e.wpStatus === 503 ? 503 : e.wpStatus === 404 ? 404 : 500);
   return res.status(status).json({ ok: false, error: e.message });
+}
+// scoped client key (Android app / MCP clients): x-nexus-key header, Authorization: Bearer, or ?key= (URL-only clients)
+export function presentedKey(req) {
+  const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  return String(req.headers['x-nexus-key'] || bearer || req.query?.key || '');
+}
+export function apiKeyOk(req) {
+  const k = presentedKey(req);
+  return !!((process.env.NEXUS_API_KEY && safeEqual(k, process.env.NEXUS_API_KEY)) || (process.env.NEXUS_ADMIN_KEY && safeEqual(k, process.env.NEXUS_ADMIN_KEY)));
 }

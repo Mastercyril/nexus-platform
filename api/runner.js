@@ -21,6 +21,8 @@ import { implicitReward, applyWeight, blendFitness } from './_lib/learn.js';
 import { BENCHMARK_PROMPTS, basicScore } from './_lib/bench.js';
 import { REGIONS, FEEDS } from './_lib/feeds.js';
 import { guard, validUser, body, fail } from './_lib/http.js';
+import { sroute, systemPrompt as v18Prompt, triggeredSkills } from './_lib/gemini.js';
+import { listSkills } from './_lib/skills.js';
 
 const st = async (region) => (await getPage(REGIONS[region].page)).state;
 const upd = (region, fn) => updatePage(REGIONS[region].page, fn);
@@ -73,9 +75,10 @@ async function applyLearning(user, mind, reward, recalled, signals) {
 // ---------- context: load_memory -> rank_context -> reinforce recalled -> route ----------
 async function buildContext(user, text) {
   const learned = await learnFromFollowup(user, text).catch((e) => ({ error: e.message }));
-  const [codex, minds, evo, memories, profiles, sess] = await Promise.all([
-    st('codex'), st('minds'), st('evolution'), listRecords('memory', { user, limit: 60 }), listRecords('profile', { user, limit: 1 }), getSession(user),
+  const [codex, minds, evo, memories, profiles, sess, skills] = await Promise.all([
+    st('codex'), st('minds'), st('evolution'), listRecords('memory', { user, limit: 60 }), listRecords('profile', { user, limit: 1 }), getSession(user), listSkills().catch(() => []),
   ]);
+  const route = sroute(text); const trig = triggeredSkills(text, skills);
   const profile = profiles[0] || null;
   const weights = minds.learning?.weights || {};
   const mind = routeMind(minds, text, profile?.preferred_mind, weights);
@@ -91,12 +94,14 @@ async function buildContext(user, text) {
     `EVOLUTION: generation ${e.generation ?? 1}, fitness ${e.fitness_score ?? 100}. ${keep(e.recent, 1)[0]?.description || ''}`,
     profile ? `USER PROFILE: ${profile.summary}` : 'This user has no profile yet. If it fits, offer the short onboarding (name, goals, interests, preferred mind).',
     recalled.length ? 'RECALLED MEMORIES ABOUT THIS USER (use them naturally when relevant):\n' + recalled.map((r) => `- [${r.importance}] ${r.topic}: ${r.summary}`).join('\n') : '',
+    'QAI2 v18 BRAIN (NexusApp):\n' + v18Prompt(route, skills, trig.map((x) => x.id)),
     'Never repeat a previous answer word for word; if asked again, acknowledge it and add something new. Keep answers focused.',
   ].filter(Boolean).join('\n\n');
   const ids = recalled.filter((r) => r.kind !== 'profile').map((r) => r.id);
   if (ids.length) reinforce(user, ids, 0.05).catch(() => {}); // recall reinforces (use it or lose it)
   await kvUpdate(sessKey(user), (x) => ({ ...x, last_mind: mind, last_recalled: ids, judged: true }), {});
-  return { system, mind, recalled: recalled.map((r) => r.id), recalled_summaries: recalled.map((r) => r.summary), profile: !!profile, avoid: keep(sess.replies, 4), learned, weights };
+  return { system, mind, recalled: recalled.map((r) => r.id), recalled_summaries: recalled.map((r) => r.summary), profile: !!profile, avoid: keep(sess.replies, 4), learned, weights,
+    sroute: { winner: route.winner, qas: +route.qas.toFixed(3), r18: +route.r18.toFixed(3), gate: route.gate }, skills_triggered: trig.map((x) => x.id) };
 }
 
 // ---------- ingest: writeback_memory (dedupe) + vitals log + session + guarded 13-memory milestone ----------
@@ -111,7 +116,7 @@ async function ingest(user, mind, turn, meta = {}) {
       meta.extract_via = r.via;
       for (const m of (r.data?.memories || []).slice(0, 3)) {
         if (SECRET_RE.test(JSON.stringify(m))) continue;
-        const n = normalizeMemory({ ...m, source: 'nexus-chat:' + mind });
+        const n = normalizeMemory({ ...m, source: (meta.source || 'nexus') + '-chat:' + mind, tags: [...(m.tags || []), ...(meta.source && meta.source !== 'nexus' ? ['src:' + meta.source] : [])] });
         if (!n) continue;
         const rec = await writeMemory(user, n);
         (rec.deduped ? deduped : written).push(rec);
@@ -283,6 +288,19 @@ export async function cycle(only, { force = false } = {}) {
   } finally { await releaseLock('cycle', runId); }
 }
 
+// one full chat turn (context -> QAI2 -> loop guard -> memories/learning). Used by ?op=chat, /api/chat (android) and /api/mcp.
+export async function chatTurn(user, messages, { backupOnly = false, source = 'nexus' } = {}) {
+  const msgs = messages.slice(-16).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 8000) }));
+  const last = [...msgs].reverse().find((m) => m.role === 'user')?.content || '';
+  const ctx = await buildContext(user, last);
+  const avoid = [...new Set([...ctx.avoid, ...msgs.filter((m) => m.role === 'assistant').map((m) => m.content)])].slice(-4);
+  const r = await complete([{ role: 'system', content: ctx.system }, ...msgs], { timeoutMs: 25000, avoid, backupOnly });
+  const out = await ingest(user, ctx.mind, { user: last, assistant: r.text }, { via: r.via, ms: r.ms, regenerated: r.regenerated, cut: r.cut, source });
+  return { ok: true, reply: r.text, mind: ctx.mind, via: r.via, engine: r.engine, model: r.model, ms: r.ms, notes: r.notes, regenerated: r.regenerated || false, loop_broken: r.loop_broken || false, dup: r.dup, cut: r.cut || false, source,
+    sroute: ctx.sroute, skills_triggered: ctx.skills_triggered,
+    recalled: ctx.recalled_summaries, learned: ctx.learned, weights: ctx.weights, memories: out.written.map((m) => ({ id: m.id, summary: m.summary })), deduped: out.deduped.map((m) => m.id), extract_via: out.extract_via, extract_error: out.extract_error, evolved: out.evolved };
+}
+
 export default async function handler(req, res) {
   const op = req.query?.export ? 'export' : req.query?.op;
   const adminOps = ['cycle', 'command', 'approve', 'state', 'export', 'bench', 'storediag'];
@@ -329,14 +347,7 @@ export default async function handler(req, res) {
     }
     if (op === 'chat') {
       if (!validUser(b.user) || !Array.isArray(b.messages) || !b.messages.length) return res.status(400).json({ ok: false, error: 'user and messages required' });
-      const msgs = b.messages.slice(-16).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 8000) }));
-      const last = [...msgs].reverse().find((m) => m.role === 'user')?.content || '';
-      const ctx = await buildContext(b.user, last);
-      const avoid = [...new Set([...ctx.avoid, ...msgs.filter((m) => m.role === 'assistant').map((m) => m.content)])].slice(-4);
-      const r = await complete([{ role: 'system', content: ctx.system }, ...msgs], { timeoutMs: 25000, avoid, backupOnly: b.backupOnly === true });
-      const out = await ingest(b.user, ctx.mind, { user: last, assistant: r.text }, { via: r.via, ms: r.ms, regenerated: r.regenerated, cut: r.cut });
-      return res.status(200).json({ ok: true, reply: r.text, mind: ctx.mind, via: r.via, ms: r.ms, notes: r.notes, regenerated: r.regenerated || false, loop_broken: r.loop_broken || false, dup: r.dup, cut: r.cut || false,
-        recalled: ctx.recalled_summaries, learned: ctx.learned, weights: ctx.weights, memories: out.written.map((m) => ({ id: m.id, summary: m.summary })), deduped: out.deduped.map((m) => m.id), extract_via: out.extract_via, extract_error: out.extract_error, evolved: out.evolved });
+      return res.status(200).json(await chatTurn(b.user, b.messages, { backupOnly: b.backupOnly === true, source: 'nexus' }));
     }
     if (op === 'onboard') {
       if (!validUser(b.user)) return res.status(400).json({ ok: false, error: 'bad user' });
