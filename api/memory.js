@@ -2,7 +2,7 @@
 //   GET  /api/memory?action=list&user=<id>[&kind=][&q=][&limit=20]
 //   GET  /api/memory?action=read&id=<memId>&user=<id>
 //   POST /api/memory?action=write  {user, kind, topic, summary, details, importance, tags[], next_actions[], source}
-// No delete over the API. User ids are random per-browser ids (unguessable); NEXUS_API_KEY can additionally lock it.
+// No delete over the API. User ids are random per-browser ids (unguessable); NEXUS_LOCK_KEY can additionally lock it.
 export const config = { maxDuration: 30 };
 import { listRecords, getRecord } from './_lib/store.js';
 import { writeMemory, effectiveStrength } from './_lib/memory.js';

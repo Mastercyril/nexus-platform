@@ -1,7 +1,7 @@
 // Offline tests: in-memory store + mocked models. Run: node --test test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-delete process.env.BLOB_READ_WRITE_TOKEN; process.env.NEXUS_STORE = 'memory';
+delete process.env.BLOB_READ_WRITE_TOKEN; delete process.env.GEMINI_API_KEY; delete process.env.NEXUS_API_KEY; process.env.NEXUS_STORE = 'memory';
 process.env.NEXUS_ADMIN_KEY = 'test-admin'; process.env.LOG_EVERY_TURN = 'true';
 
 const store = await import('../api/_lib/store.js');

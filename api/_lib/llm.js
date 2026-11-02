@@ -1,8 +1,10 @@
-// QAI2 first (Ollama API on Modal), Vercel AI Gateway backup (same key api/chat.js uses).
+// Model order: QAI2 = the NexusApp v18 brain on Gemini (_lib/gemini.js), then the legacy QAI2 Ollama server on Modal
+// (circuit breaker), then the Vercel AI Gateway backup (gpt-4o-mini). via: 'qai2' (Gemini) | 'modal' | 'backup'.
 // Guards: circuit breaker on Modal, repetition/frequency penalties, max-token caps, degenerate-repetition cut,
 // near-duplicate reply detection with one regeneration at higher temperature + a do-not-repeat instruction.
 import { kvGet, kvUpdate } from './store.js';
 import { CAPS, cutDegenerate, nearDuplicate, NO_REPEAT } from './antiloop.js';
+import { generate as geminiGenerate, hasKey as geminiHasKey } from './gemini.js';
 
 const QAI2_BASE = () => (process.env.QAI2_BASE || 'https://mastercyril--qai-service-ollamamultiserver-serve.modal.run').replace(/\/$/, '');
 const QAI2_MODEL = () => process.env.QAI2_MODEL || 'josephdougherty483/qai2';
@@ -69,26 +71,35 @@ async function backup(messages, { json, timeoutMs, temperature, maxTokens }) {
     catch (e) { if (i >= 2 || e.status !== 429) throw e; await new Promise((res) => setTimeout(res, Math.min(25, Math.max(2, e.retryAfter || 10)) * 1000 + 300)); }
   }
 }
-export const _models = { qai2, backup };
+async function gemini(messages, { json, timeoutMs, maxTokens }) {
+  const r = await geminiGenerate(messages, { json, maxTokens, timeoutMs }); // no temperature: Gemini defaults
+  return { text: r.text, model: r.model };
+}
+export const _models = { gemini, qai2, backup };
+export const geminiEnabled = () => geminiHasKey() || _models.gemini !== gemini;
 
 async function once(messages, o) {
   const t0 = Date.now(); const errors = [];
+  const useG = !o.backupOnly && geminiEnabled();
   const useQ = !o.backupOnly && await breakerAllows();
-  if (!useQ && !o.backupOnly) errors.push('qai2: circuit open (Modal recently failing), skipped');
-  for (const [via, fn] of [['qai2', _models.qai2], ['backup', _models.backup]]) {
-    if (via === 'qai2' && !useQ) continue;
+  if (!useQ && !o.backupOnly) errors.push('modal: circuit open (Modal recently failing), skipped');
+  const order = [['qai2', 'gemini', useG], ['modal', 'qai2', useQ], ['backup', 'backup', true]];
+  for (const [via, fnName, on] of order) {
+    if (!on) continue;
     try {
-      let text = await fn(messages, { ...o, timeoutMs: via === 'qai2' ? o.timeoutMs : 30000 });
-      if (via === 'qai2') await breakerRecord(true);
+      const tm = via === 'backup' ? 30000 : via === 'qai2' ? Math.min(o.timeoutMs, 25000) : o.timeoutMs;
+      let raw = await _models[fnName](messages, { ...o, timeoutMs: tm });
+      const model = typeof raw === 'object' && raw ? raw.model : undefined; let text = typeof raw === 'object' && raw ? raw.text : raw;
+      if (via === 'modal') await breakerRecord(true);
       const c = cutDegenerate(text); text = c.text;
-      const out = { text, via, ms: Date.now() - t0, cut: c.cut || undefined };
+      const out = { text, via, engine: fnName === 'gemini' ? 'gemini' : fnName === 'qai2' ? 'modal-ollama' : 'gateway', model: model || (via === 'modal' ? QAI2_MODEL() : via === 'backup' ? BACKUP_MODEL() : undefined), ms: Date.now() - t0, cut: c.cut || undefined };
       if (o.json) { out.data = parseJsonLoose(text); if (!out.data) { errors.push(via + ': reply was not JSON'); continue; } }
       if (errors.length) out.notes = errors.slice();
       return out;
     } catch (e) {
       const msg = e.name === 'AbortError' ? 'timeout' : e.message;
-      errors.push(via + ': ' + msg);
-      if (via === 'qai2') await breakerRecord(false, msg);
+      errors.push(via + ': ' + String(msg).slice(0, 300));
+      if (via === 'modal') await breakerRecord(false, msg);
     }
   }
   const err = new Error('all models failed: ' + errors.join(' | ')); err.status = 502; throw err;
