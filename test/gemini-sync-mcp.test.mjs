@@ -1,4 +1,4 @@
-// Offline tests for the Gemini QAI2 engine order, the v18 S-Route kernel, /api/sync and /api/mcp (both transports).
+// Offline tests for Modal QAI2 then Gemini, the v18 S-Route kernel, /api/sync and /api/mcp (both transports).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 delete process.env.BLOB_READ_WRITE_TOKEN; delete process.env.GEMINI_API_KEY; process.env.NEXUS_STORE = 'memory';
@@ -24,8 +24,8 @@ function mock({ geminiFails = false, modalFails = false } = {}) {
     const recalled = /Pixel 9 phone/.test(sys) ? ' I remember your Pixel 9 phone.' : '';
     return `Reply from ${via} #${calls.length}.${recalled}`;
   };
-  llm._models.gemini = async (m, o) => { if (geminiFails) { calls.push({ via: 'gemini', fail: true }); throw new Error('gemini failed: 503'); } return { text: await reply('gemini')(m, o), model: 'gemini-3.8-flash' }; };
-  llm._models.qai2 = async (m, o) => { if (modalFails) { calls.push({ via: 'modal', fail: true }); throw new Error('QAI2 HTTP 503'); } return reply('modal')(m, o); };
+  llm._models.gemini = async (m, o) => { if (geminiFails) { calls.push({ via: 'gemini', fail: true, o }); throw new Error('gemini failed: 503'); } return { text: await reply('gemini')(m, o), model: 'gemini-3.8-flash' }; };
+  llm._models.qai2 = async (m, o) => { if (modalFails) { calls.push({ via: 'modal', fail: true, o }); throw new Error('QAI2 HTTP 503'); } return reply('modal')(m, o); };
   llm._models.backup = reply('backup');
 }
 const reset = (o) => { store._memoryBackend._reset(); llm._resetBreaker(); mock(o); };
@@ -52,16 +52,34 @@ test('gemini: v18 S-Route kernel matches NexusApp (softmax T=2.4, R18, gates) an
   assert.match(p, /\[TRIGGERED\]/); assert.match(p, /S-Route/); assert.doesNotMatch(p, /temperature/i);
 });
 
-test('llm: order is Gemini (QAI2) -> Modal -> gpt-4o-mini; breaker only counts Modal', async () => {
+test('llm: order is Modal QAI2 -> Gemini -> gpt-4o-mini; breaker only counts Modal', async () => {
   reset(); process.env.GEMINI_API_KEY = 'x';
   let r = await llm.complete([{ role: 'user', content: 'hi' }]);
-  assert.equal(r.via, 'qai2'); assert.equal(r.engine, 'gemini'); assert.equal(r.model, 'gemini-3.8-flash'); assert.deepEqual(calls.map((c) => c.via), ['gemini']);
-  reset({ geminiFails: true });
+  assert.equal(r.via, 'qai2'); assert.equal(r.engine, 'modal-ollama'); assert.equal(r.model, 'josephdougherty483/qai2');
+  assert.deepEqual(calls.map((c) => c.via), ['modal']); assert.equal(calls[0].o.timeoutMs, 45000);
+  assert.equal((await llm.breakerState()).fails || 0, 0);
+  reset({ modalFails: true });
   r = await llm.complete([{ role: 'user', content: 'hi' }]);
-  assert.equal(r.via, 'modal'); assert.deepEqual(calls.map((c) => c.via), ['gemini', 'modal']);
+  assert.equal(r.via, 'gemini'); assert.equal(r.engine, 'gemini'); assert.equal(r.model, 'gemini-3.8-flash');
+  assert.deepEqual(calls.map((c) => c.via), ['modal', 'gemini']);
+  assert.equal(calls[0].o.timeoutMs, 45000); assert.equal(calls[1].o.timeoutMs, 25000);
+  assert.equal((await llm.breakerState()).fails, 1);
   reset({ geminiFails: true, modalFails: true });
   r = await llm.complete([{ role: 'user', content: 'hi' }]);
-  assert.equal(r.via, 'backup'); assert.deepEqual(calls.map((c) => c.via), ['gemini', 'modal', 'backup']);
+  assert.equal(r.via, 'backup'); assert.equal(r.engine, 'gateway'); assert.deepEqual(calls.map((c) => c.via), ['modal', 'gemini', 'backup']);
+  assert.equal(calls[2].o.timeoutMs, 30000);
+  // a Gemini failure never reaches the breaker when Modal answers
+  reset({ geminiFails: true });
+  r = await llm.complete([{ role: 'user', content: 'hi' }]);
+  assert.equal(r.via, 'qai2'); assert.deepEqual(calls.map((c) => c.via), ['modal']);
+  assert.equal((await llm.breakerState()).fails || 0, 0);
+  // two Modal failures open the breaker; the next call skips Modal and uses Gemini
+  reset({ modalFails: true });
+  await llm.complete([{ role: 'user', content: 'a' }]); await llm.complete([{ role: 'user', content: 'b' }]);
+  calls.length = 0;
+  r = await llm.complete([{ role: 'user', content: 'c' }]);
+  assert.equal(r.via, 'gemini'); assert.equal(r.engine, 'gemini'); assert.deepEqual(calls.map((c) => c.via), ['gemini']);
+  assert.ok((await llm.breakerState()).open_until > Date.now());
   delete process.env.GEMINI_API_KEY;
 });
 
@@ -69,11 +87,11 @@ test('runner chat: v18 brain in the system prompt, sroute returned, loop guard s
   reset(); process.env.GEMINI_API_KEY = 'x';
   const u = 'u-gem-loop';
   const r1 = await invoke(runner, { query: { op: 'chat' }, body: { user: u, messages: [{ role: 'user', content: 'Explain BB84' }] } });
-  assert.equal(r1.ok, true); assert.equal(r1.engine, 'gemini'); assert.ok(r1.sroute?.gate); assert.ok(r1.skills_triggered.includes('bb84'));
+  assert.equal(r1.ok, true); assert.equal(r1.via, 'qai2'); assert.equal(r1.engine, 'modal-ollama'); assert.ok(r1.sroute?.gate); assert.ok(r1.skills_triggered.includes('bb84'));
   assert.match(calls[0].msgs[0].content, /QAI2 v18 BRAIN/);
   // force the model to repeat itself: loop guard must break it
   const same = 'BB84 is a quantum key distribution protocol where Alice sends polarized photons in random bases to Bob.';
-  llm._models.gemini = async () => ({ text: same, model: 'gemini-3.8-flash' });
+  llm._models.qai2 = async () => same;
   const r2 = await invoke(runner, { query: { op: 'chat' }, body: { user: u, messages: [{ role: 'user', content: 'Explain BB84' }, { role: 'assistant', content: same }, { role: 'user', content: 'Explain BB84' }] } });
   assert.equal(r2.loop_broken, true); assert.equal(r2.reply, llm.LOOP_BREAK);
   delete process.env.GEMINI_API_KEY;
@@ -106,7 +124,7 @@ test('chat source:"android" runs the full pipeline and recalls synced memories',
   assert.equal((await invoke(chat, { body: { source: 'android', user: u, messages: [{ role: 'user', content: 'hi' }] } })).code, 401);
   await invoke(sync, { headers: K, body: { user: u, source: 'android', memories: [{ summary: 'User owns a Pixel 9 phone', importance: 'high' }] } });
   const r = await invoke(chat, { headers: K, body: { source: 'android', user: u, messages: [{ role: 'user', content: 'What phone do I own?' }] } });
-  assert.equal(r.code, 200); assert.equal(r.source, 'android'); assert.equal(r.engine, 'gemini'); assert.match(r.content, /Pixel 9/);
+  assert.equal(r.code, 200); assert.equal(r.source, 'android'); assert.equal(r.via, 'qai2'); assert.equal(r.engine, 'modal-ollama'); assert.match(r.content, /Pixel 9/);
   assert.ok(r.recalled.some((s) => /Pixel 9/.test(s)));
   delete process.env.GEMINI_API_KEY;
 });
@@ -130,7 +148,7 @@ test('mcp streamable HTTP: auth, initialize, tools/list, tools/call (all 6 tools
     const u = 'u-mcp-test';
     assert.equal((await call('memory_save', { user: u, summary: 'User likes Rydberg atom arrays', importance: 'high' })).isError, undefined);
     assert.match((await call('memory_search', { user: u, query: 'Rydberg' })).content[0].text, /Rydberg atom arrays/);
-    const c = await call('nexus_chat', { user: u, prompt: 'hello' }); assert.match(c.content[0].text, /Reply from gemini/); assert.equal(JSON.parse(c.content[1].text).engine, 'gemini');
+    const c = await call('nexus_chat', { user: u, prompt: 'hello' }); assert.match(c.content[0].text, /Reply from modal/); assert.equal(JSON.parse(c.content[1].text).via, 'qai2'); assert.equal(JSON.parse(c.content[1].text).engine, 'modal-ollama');
     assert.equal(JSON.parse((await call('sync_push', { user: u, source: 'android', memories: [{ summary: 'Phone sync works fine' }] })).content[0].text).pushed.memories.length, 1);
     assert.equal(JSON.parse((await call('sync_pull', { user: u })).content[0].text).memories.length >= 2, true);
     assert.ok(JSON.parse((await call('feed_digest', {})).content[0].text).feeds.length > 5);
@@ -267,6 +285,6 @@ test('user ids: Android underscores normalize; mcp user is optional and defaults
     assert.equal(truncated.memories.some((m) => m.summary === 'too long for an id'), false);
     await assert.rejects(() => mcpMod.callTool('memory_save', { user: 'no', summary: 'x' }), /3-64/);
     const greeted = await mcpMod.callTool('nexus_chat', { prompt: 'hello there' });
-    assert.match(greeted.content[0].text, /Reply from gemini/);
+    assert.match(greeted.content[0].text, /Reply from modal/);
   } finally { delete process.env.GEMINI_API_KEY; }
 });

@@ -4,7 +4,7 @@
 // the Nexus hub all call this one endpoint. (Nexus v2 uses it as the backup model when QAI2 is offline.)
 import { CAPS, cutDegenerate } from './_lib/antiloop.js';
 import { apiKeyOk, validUser, normalizeUser } from './_lib/http.js';
-// source:"android" (NexusApp): the full Nexus pipeline (QAI2 v18 on Gemini, memory recall + writeback, loop guard,
+// source:"android" (NexusApp): the full Nexus pipeline (Modal QAI2, then Gemini, memory recall + writeback, loop guard,
 // learning) instead of the plain gateway proxy. Needs NEXUS_API_KEY (x-nexus-key / Bearer). Body: {source, user, messages}.
 const GATEWAY = 'https://ai-gateway.vercel.sh/v1/chat/completions';
 const ALLOWED_ORIGINS = [

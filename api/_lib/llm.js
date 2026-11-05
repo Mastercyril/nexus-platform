@@ -1,5 +1,5 @@
-// Model order: QAI2 = the NexusApp v18 brain on Gemini (_lib/gemini.js), then the legacy QAI2 Ollama server on Modal
-// (circuit breaker), then the Vercel AI Gateway backup (gpt-4o-mini). via: 'qai2' (Gemini) | 'modal' | 'backup'.
+// Model order: Modal QAI2 (josephdougherty483/qai2, circuit breaker), then Gemini (_lib/gemini.js),
+// then the Vercel AI Gateway backup (gpt-4o-mini). via: 'qai2' (Modal QAI2 only) | 'gemini' | 'backup'.
 // Guards: circuit breaker on Modal, repetition/frequency penalties, max-token caps, degenerate-repetition cut,
 // near-duplicate reply detection with one regeneration at higher temperature + a do-not-repeat instruction.
 import { kvGet, kvUpdate } from './store.js';
@@ -83,23 +83,24 @@ async function once(messages, o) {
   const useG = !o.backupOnly && geminiEnabled();
   const useQ = !o.backupOnly && await breakerAllows();
   if (!useQ && !o.backupOnly) errors.push('modal: circuit open (Modal recently failing), skipped');
-  const order = [['qai2', 'gemini', useG], ['modal', 'qai2', useQ], ['backup', 'backup', true]];
+  const order = [['qai2', 'qai2', useQ], ['gemini', 'gemini', useG], ['backup', 'backup', true]];
   for (const [via, fnName, on] of order) {
     if (!on) continue;
     try {
-      const tm = via === 'backup' ? 30000 : via === 'qai2' ? Math.min(o.timeoutMs, 25000) : o.timeoutMs;
+      // Timeouts stay with the engine: Modal keeps timeoutMs, Gemini stays capped at 25s, backup at 30s.
+      const tm = fnName === 'backup' ? 30000 : fnName === 'gemini' ? Math.min(o.timeoutMs, 25000) : o.timeoutMs;
       let raw = await _models[fnName](messages, { ...o, timeoutMs: tm });
       const model = typeof raw === 'object' && raw ? raw.model : undefined; let text = typeof raw === 'object' && raw ? raw.text : raw;
-      if (via === 'modal') await breakerRecord(true);
+      if (fnName === 'qai2') await breakerRecord(true);
       const c = cutDegenerate(text); text = c.text;
-      const out = { text, via, engine: fnName === 'gemini' ? 'gemini' : fnName === 'qai2' ? 'modal-ollama' : 'gateway', model: model || (via === 'modal' ? QAI2_MODEL() : via === 'backup' ? BACKUP_MODEL() : undefined), ms: Date.now() - t0, cut: c.cut || undefined };
+      const out = { text, via, engine: fnName === 'gemini' ? 'gemini' : fnName === 'qai2' ? 'modal-ollama' : 'gateway', model: model || (fnName === 'qai2' ? QAI2_MODEL() : fnName === 'backup' ? BACKUP_MODEL() : undefined), ms: Date.now() - t0, cut: c.cut || undefined };
       if (o.json) { out.data = parseJsonLoose(text); if (!out.data) { errors.push(via + ': reply was not JSON'); continue; } }
       if (errors.length) out.notes = errors.slice();
       return out;
     } catch (e) {
       const msg = e.name === 'AbortError' ? 'timeout' : e.message;
       errors.push(via + ': ' + String(msg).slice(0, 300));
-      if (via === 'modal') await breakerRecord(false, msg);
+      if (fnName === 'qai2') await breakerRecord(false, msg);
     }
   }
   const err = new Error('all models failed: ' + errors.join(' | ')); err.status = 502; throw err;

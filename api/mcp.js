@@ -24,7 +24,7 @@ const local = new Map(); // sessionId -> (msg) => void  (open SSE streams on thi
 
 const userArg = { type: 'string', description: 'Optional Nexus user id. Defaults to user-lead-joseph. "_" and other characters outside [a-z0-9-] are normalized to "-". A value with spaces or longer than 64 characters is ignored and the default is used.' };
 export const TOOLS = [
-  { name: 'nexus_chat', description: 'Ask Nexus (QAI2 v18 brain on Gemini, with memory recall, loop guard and learning). Returns the reply.',
+  { name: 'nexus_chat', description: 'Ask Nexus (Modal QAI2, then Gemini fallback, with memory recall, loop guard and learning). Returns the reply.',
     inputSchema: { type: 'object', properties: { prompt: { type: 'string' }, user: userArg, history: { type: 'array', description: 'optional earlier turns [{role, content}]', items: { type: 'object' } }, source: { type: 'string', description: 'client tag, e.g. android' } }, required: ['prompt'] } },
   { name: 'memory_save', description: 'Save a memory for a user (deduped and merged with near-identical memories).',
     inputSchema: { type: 'object', properties: { user: userArg, summary: { type: 'string' }, topic: { type: 'string' }, kind: { type: 'string', enum: ['memory', 'fact', 'preference', 'project', 'episode'] }, importance: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] }, tags: { type: 'array', items: { type: 'string' } }, source: { type: 'string' } }, required: ['summary'] } },
