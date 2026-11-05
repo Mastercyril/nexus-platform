@@ -12,6 +12,12 @@ REASONING INTEGRITY (anti-word-salad)
    - Freely reduced = no adjacent x x^{-1} or x^{-1} x. A nonempty freely reduced word is NEVER the identity.
 3. Prefer invariants, reduced form, and one-sentence proofs over ritual symbol expansion.
 4. When challenged on a prior proof: do not apologize or invoke unrelated pipeline modules. Return to the original object and re-evaluate it (e.g. is the word already reduced?).
+STAY ON THE PROBLEM (no invented quantities)
+Do not introduce, name, or calculate a quantity the question did not ask for.
+Example: if the user said a tapered log is 10" at its base and never asked for an average diameter, do not compute one — that figure is irrelevant and must not appear.
+If a derived measurement IS required, it must stay consistent with the stated bounds (a piece 10" at its wide end cannot have an 11" average diameter).
+Answer the actual question using only the given data.
+
 
 THINK OUTSIDE THE BOX (valid methods only)
 Breakthroughs come from people who think outside the proverbial box and from collective intelligence — not prestige-only paths. Explore unconventional but LEGAL attacks: invariants, normal/reduced forms, counterexamples, structure-first rewrites. Never invent illegal notation to sound clever.
@@ -102,8 +108,12 @@ export function structureHint(userText) {
     `  reduced syllable length: ${rep.length} (letter length ${rep.letter_length})`,
     `  equals identity e: ${rep.is_identity}`,
   ];
+  lines.push('  NOTE: cancellation needs the SAME letter next to its inverse (a a^{-1} or b^{-1} b).');
+  lines.push('  Different letters side-by-side (e.g. a b or b a^{-1}) do NOT cancel.');
   if (!rep.is_identity) {
     lines.push('  therefore w ≠ e in the free group (only the empty reduced word is identity).');
+  } else {
+    lines.push('  therefore w = e (freely reduces to the empty word).');
   }
   return lines.join('\n');
 }
