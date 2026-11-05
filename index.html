@@ -76,6 +76,19 @@
     }
     .icon-btn:hover { color: var(--text); background: rgba(255,255,255,0.06); }
     .icon-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .head-links { display: flex; align-items: center; gap: 4px; }
+    .head-links a.tool {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: 999px;
+    }
+    .head-links a.tool:hover { color: var(--accent); background: rgba(255,255,255,0.06); }
+    .tool-link { margin-top: 14px; margin-bottom: 0; }
+    .tool-link a { color: var(--accent); text-decoration: none; }
+    .tool-link a:hover { text-decoration: underline; }
 
     /* Log / Messages */
     #log-wrap {
@@ -511,12 +524,15 @@
 
   <header>
     <div class="brand">NEX<span>US</span></div>
-    <button class="icon-btn" id="gear" aria-label="Settings">
+    <div class="head-links">
+      <a class="tool" href="./quantum/">Quantum</a>
+      <button class="icon-btn" id="gear" aria-label="Settings">
       <svg viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="3"></circle>
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
       </svg>
     </button>
+    </div>
   </header>
 
   <main id="log-wrap">
@@ -529,6 +545,7 @@
           <button class="s-chip" type="button">What is 13th Chamber?</button>
           <button class="s-chip" type="button">Write a Python function to reverse a string</button>
         </div>
+        <p class="tool-link"><a href="./quantum/">Quantum Calculator</a> — local state-vector simulator, not an IBM backend</p>
       </div>
     </div>
   </main>

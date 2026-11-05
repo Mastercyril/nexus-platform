@@ -2,6 +2,24 @@
   "name": "quantumnexus",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test test/*.test.mjs" },
-  "dependencies": { "@vercel/blob": "^2.8.2" }
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test:quantum": "node --experimental-strip-types --test test/quantum-engine.test.mjs",
+    "build:quantum": "vite build --config quantum-calculator/vite.config.ts",
+    "dev:quantum": "vite --config quantum-calculator/vite.config.ts",
+    "typecheck:quantum": "tsc -p quantum-calculator/tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.8.2",
+    "lucide-react": "^1.69.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.6"
+  }
 }
