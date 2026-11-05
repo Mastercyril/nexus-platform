@@ -8,7 +8,7 @@
 //  * Streamable HTTP (2025-03-26+): POST /api/mcp without sessionId -> JSON response (or SSE if the client only accepts it).
 export const config = { maxDuration: 300 };
 import crypto from 'node:crypto';
-import { apiKeyOk, presentedKey, validUser } from './_lib/http.js';
+import { apiKeyOk, presentedKey, validUser, normalizeUser } from './_lib/http.js';
 import { backend, getPage, listRecords, kvGet } from './_lib/store.js';
 import { rankMemories, effectiveStrength } from './_lib/memory.js';
 import { pull, push, validSource } from './_lib/sync.js';
@@ -18,52 +18,60 @@ import { breakerState } from './_lib/llm.js';
 const SERVER = { name: 'nexus-qai2', version: '18.0.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const STREAM_MS = 290000;
-const DEFAULT_USER = 'u-mcp-default';
+const DEFAULT_USER = 'user-lead-joseph';
 const qPath = (sid) => `nexus/mcp/${sid}.json`;
 const local = new Map(); // sessionId -> (msg) => void  (open SSE streams on this instance)
 
-const userArg = { type: 'string', description: 'Nexus user id (3-64 chars a-z0-9-). Use the same id the app uses for sync.', pattern: '^[a-z0-9-]{3,64}$' };
+const userArg = { type: 'string', description: 'Optional Nexus user id. Defaults to user-lead-joseph. "_" and other characters outside [a-z0-9-] are normalized to "-". A value with spaces or longer than 64 characters is ignored and the default is used.' };
 export const TOOLS = [
   { name: 'nexus_chat', description: 'Ask Nexus (QAI2 v18 brain on Gemini, with memory recall, loop guard and learning). Returns the reply.',
     inputSchema: { type: 'object', properties: { prompt: { type: 'string' }, user: userArg, history: { type: 'array', description: 'optional earlier turns [{role, content}]', items: { type: 'object' } }, source: { type: 'string', description: 'client tag, e.g. android' } }, required: ['prompt'] } },
   { name: 'memory_save', description: 'Save a memory for a user (deduped and merged with near-identical memories).',
-    inputSchema: { type: 'object', properties: { user: userArg, summary: { type: 'string' }, topic: { type: 'string' }, kind: { type: 'string', enum: ['memory', 'fact', 'preference', 'project', 'episode'] }, importance: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] }, tags: { type: 'array', items: { type: 'string' } }, source: { type: 'string' } }, required: ['user', 'summary'] } },
+    inputSchema: { type: 'object', properties: { user: userArg, summary: { type: 'string' }, topic: { type: 'string' }, kind: { type: 'string', enum: ['memory', 'fact', 'preference', 'project', 'episode'] }, importance: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] }, tags: { type: 'array', items: { type: 'string' } }, source: { type: 'string' } }, required: ['summary'] } },
   { name: 'memory_search', description: 'Search a user\'s memories (ranked by relevance, importance, strength and recency).',
-    inputSchema: { type: 'object', properties: { user: userArg, query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['user', 'query'] } },
+    inputSchema: { type: 'object', properties: { user: userArg, query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['query'] } },
   { name: 'sync_pull', description: 'Pull memories and skills changed after `since` (ISO time). Omit since for everything.',
-    inputSchema: { type: 'object', properties: { user: userArg, since: { type: 'string' } }, required: ['user'] } },
+    inputSchema: { type: 'object', properties: { user: userArg, since: { type: 'string' } } } },
   { name: 'sync_push', description: 'Push memories and skills from a client (tagged with source).',
-    inputSchema: { type: 'object', properties: { user: userArg, source: { type: 'string' }, memories: { type: 'array', items: { type: 'object' } }, skills: { type: 'array', items: { type: 'object' } } }, required: ['user'] } },
+    inputSchema: { type: 'object', properties: { user: userArg, source: { type: 'string' }, memories: { type: 'array', items: { type: 'object' } }, skills: { type: 'array', items: { type: 'object' } } } } },
   { name: 'feed_digest', description: 'Digest of the Nexus data feed runner: evolution, latest dreams, research, vitals, model health and the feed graph.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } } },
 ];
 
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
-const needUser = (u) => { if (!validUser(u)) throw Object.assign(new Error('user must be 3-64 chars [a-z0-9-]'), { tool: true }); return u; };
+// user is optional. Spaces or a raw length over 64 means this is not an id (a name or a blob of text) — use the default
+// instead of rejecting or truncating. Other values are normalized (user_lead_joseph -> user-lead-joseph).
+function resolveUser(u) {
+  if (u == null || u === '') return DEFAULT_USER;
+  if (typeof u !== 'string' || /\s/.test(u) || u.length > 64) return DEFAULT_USER;
+  const id = normalizeUser(u);
+  if (!validUser(id)) throw Object.assign(new Error('user must be 3-64 chars [a-z0-9-]'), { tool: true });
+  return id;
+}
 
 export async function callTool(name, a = {}) {
   if (name === 'nexus_chat') {
     const prompt = String(a.prompt || '').slice(0, 8000); if (!prompt.trim()) throw Object.assign(new Error('prompt required'), { tool: true });
-    const user = a.user ? needUser(a.user) : DEFAULT_USER; const src = validSource(a.source) ? a.source : 'mcp';
+    const user = resolveUser(a.user); const src = validSource(a.source) ? a.source : 'mcp';
     const hist = Array.isArray(a.history) ? a.history.slice(-14) : [];
     const { chatTurn } = await import('./runner.js');
     const r = await chatTurn(user, [...hist, { role: 'user', content: prompt }], { source: src });
     return { content: [{ type: 'text', text: r.reply }, { type: 'text', text: JSON.stringify({ model: r.model, engine: r.engine, via: r.via, ms: r.ms, mind: r.mind, sroute: r.sroute, recalled: r.recalled, loop_broken: r.loop_broken, regenerated: r.regenerated }) }] };
   }
   if (name === 'memory_save') {
-    const user = needUser(a.user); const src = validSource(a.source) ? a.source : 'mcp';
+    const user = resolveUser(a.user); const src = validSource(a.source) ? a.source : 'mcp';
     const out = await push(user, src, { memories: [{ summary: a.summary, topic: a.topic, kind: a.kind, importance: a.importance, tags: a.tags }] });
     if (!out.memories.length) throw Object.assign(new Error('not saved: ' + (out.rejected[0]?.reason || 'invalid')), { tool: true });
     return text({ saved: out.memories[0] });
   }
   if (name === 'memory_search') {
-    const user = needUser(a.user); const k = Math.min(20, Math.max(1, parseInt(a.limit, 10) || 6));
+    const user = resolveUser(a.user); const k = Math.min(20, Math.max(1, parseInt(a.limit, 10) || 6));
     const items = rankMemories(await listRecords('memory', { user, limit: 200 }), String(a.query || ''), k);
     return text({ items: items.map((m) => ({ id: m.id, topic: m.topic, summary: m.summary, importance: m.importance, source: m.source, strength: +effectiveStrength(m).toFixed(3), ts: m.ts })) });
   }
-  if (name === 'sync_pull') { const user = needUser(a.user); if (a.since && isNaN(Date.parse(a.since))) throw Object.assign(new Error('since must be ISO'), { tool: true }); const data = await pull(user, a.since); return text({ now: new Date().toISOString(), ...data }); }
+  if (name === 'sync_pull') { const user = resolveUser(a.user); if (a.since && isNaN(Date.parse(a.since))) throw Object.assign(new Error('since must be ISO'), { tool: true }); const data = await pull(user, a.since); return text({ now: new Date().toISOString(), ...data }); }
   if (name === 'sync_push') {
-    const user = needUser(a.user); const src = String(a.source || 'mcp').toLowerCase(); if (!validSource(src)) throw Object.assign(new Error('bad source'), { tool: true });
+    const user = resolveUser(a.user); const src = String(a.source || 'mcp').toLowerCase(); if (!validSource(src)) throw Object.assign(new Error('bad source'), { tool: true });
     const pushed = await push(user, src, { memories: Array.isArray(a.memories) ? a.memories : [], skills: Array.isArray(a.skills) ? a.skills : [] }); return text({ now: new Date().toISOString(), pushed });
   }
   if (name === 'feed_digest') {
