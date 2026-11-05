@@ -716,8 +716,9 @@ function addCount(target, bitstring, amount) {
 }
 
 /**
- * Qiskit count strings put qubit 0 on the right. Integer keys and BitArray bit 0
- * already address qubit 0, which this calculator prints on the left.
+ * Qiskit count strings put qubit 0 on the right. Integer keys, BitArray bit 0,
+ * and Sampler hex samples (`0x…`) already address qubit 0, which this calculator
+ * prints on the left. The low bit of a sample is qubit 0.
  */
 export function mapToQubit0Left(map, nQubits) {
   if (!map || typeof map !== "object" || Array.isArray(map)) return null;
@@ -774,31 +775,78 @@ function decodeBitArray(node, nQubits) {
   return Object.keys(counts).length ? { counts, countsFrom: "bitarray" } : null;
 }
 
-function firstRegister(data) {
-  if (!data || typeof data !== "object") return null;
-  if (data.c) return data.c;
-  if (data.meas) return data.meas;
-  const values = Object.values(data);
-  return values.length === 1 ? values[0] : null;
+const HEX_SAMPLE = /^0x[0-9a-f]+$/i;
+
+function hexSampleList(value) {
+  if (Array.isArray(value)) return value;
+  if (!value || typeof value !== "object") return null;
+  if (Array.isArray(value.samples)) return value.samples;
+  const inner = value.__value__;
+  if (inner && typeof inner === "object" && Array.isArray(inner.samples)) return inner.samples;
+  return null;
+}
+
+/**
+ * Sampler V2 REST results store one shot per hex string. Each string is an
+ * integer whose low bit is qubit 0. Anything that is not a non-empty list of
+ * `0x…` strings is left unread so counts are never invented.
+ */
+function countsFromHexSamples(samples, nQubits) {
+  const list = hexSampleList(samples);
+  if (!list || list.length === 0) return null;
+  if (!Number.isInteger(nQubits) || nQubits < 1) return null;
+  const counts = {};
+  for (const sample of list) {
+    if (typeof sample !== "string" || !HEX_SAMPLE.test(sample.trim())) return null;
+    addCount(counts, bitsFromInt(BigInt(sample.trim()), nQubits), 1);
+  }
+  return Object.keys(counts).length ? { counts, countsFrom: "samples" } : null;
+}
+
+function registerNodes(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return [];
+  const named = [];
+  if (data.c) named.push(data.c);
+  if (data.meas) named.push(data.meas);
+  if (named.length) return named;
+  return Object.values(data);
+}
+
+function decodeRegister(candidate, nQubits, shots) {
+  const fromSamples = countsFromHexSamples(candidate, nQubits);
+  if (fromSamples) return fromSamples;
+  const bitArray = decodeBitArray(candidate, nQubits);
+  if (bitArray) return bitArray;
+  return countsFromMapped(mapToQubit0Left(candidate, nQubits), shots);
 }
 
 export function extractIbmCounts(payload, nQubits, shots) {
   if (!payload || typeof payload !== "object") return null;
-  const quasi = Array.isArray(payload.quasi_dists) ? payload.quasi_dists[0] : payload.quasi_dists;
-  const fromQuasi = countsFromMapped(mapToQubit0Left(quasi, nQubits), shots);
-  if (fromQuasi) return fromQuasi;
-  const fromCounts = countsFromMapped(mapToQubit0Left(payload.counts, nQubits), shots);
-  if (fromCounts) return fromCounts;
-  const results = Array.isArray(payload.results) ? payload.results : Array.isArray(payload.data) ? payload.data : null;
-  const data = results?.[0]?.data && typeof results[0].data === "object" ? results[0].data : null;
-  if (!data) return null;
-  const register = firstRegister(data) || null;
-  const candidates = register ? [register] : Object.values(data);
+  if (!Array.isArray(payload)) {
+    const quasi = Array.isArray(payload.quasi_dists) ? payload.quasi_dists[0] : payload.quasi_dists;
+    const fromQuasi = countsFromMapped(mapToQubit0Left(quasi, nQubits), shots);
+    if (fromQuasi) return fromQuasi;
+    const fromCounts = countsFromMapped(mapToQubit0Left(payload.counts, nQubits), shots);
+    if (fromCounts) return fromCounts;
+  }
+  const direct = countsFromHexSamples(payload, nQubits);
+  if (direct) return direct;
+  const results = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload.results)
+      ? payload.results
+      : Array.isArray(payload.data)
+        ? payload.data
+        : null;
+  if (!results) return null;
+  const bare = countsFromHexSamples(results, nQubits);
+  if (bare) return bare;
+  const entry = results[0];
+  const data = entry?.data && typeof entry.data === "object" && !Array.isArray(entry.data) ? entry.data : null;
+  const candidates = data ? registerNodes(data) : [entry];
   for (const candidate of candidates) {
-    const bitArray = decodeBitArray(candidate, nQubits);
-    if (bitArray) return bitArray;
-    const mapped = countsFromMapped(mapToQubit0Left(candidate, nQubits), shots);
-    if (mapped) return mapped;
+    const decoded = decodeRegister(candidate, nQubits, shots);
+    if (decoded) return decoded;
   }
   return null;
 }
