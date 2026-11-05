@@ -416,6 +416,92 @@ test('readIbmEnv prefers a long full token and otherwise joins the two halves', 
   assert.equal(absent.instanceConfigured, false);
 });
 
+test('readIbmEnv prefers a long instance CRN and otherwise joins instance halves', () => {
+  const full = 'crn:v1:bluemix:public:quantum-computing:us-east:a/account:instance::';
+  const later = 'crn:v1:bluemix:public:quantum-computing:eu-de:a/account:other-instance::';
+  const third = 'crn:v1:bluemix:public:quantum-computing:us-east:a/account:third-instance::';
+  const partA = '  crn:v1:bluemix:public:quantum-computing:';
+  const partB = 'us-east:a/account:from-halves::  ';
+  const joined = 'crn:v1:bluemix:public:quantum-computing:us-east:a/account:from-halves::';
+  const crnA = ' crn:v1:bluemix:public:quantum-computing:eu-de:';
+  const crnB = 'a/account:from-crn-halves:: ';
+  const crnJoined = 'crn:v1:bluemix:public:quantum-computing:eu-de:a/account:from-crn-halves::';
+  const tokenA = 'ibm-test-half-a-';
+  const tokenB = 'ibm-test-half-b';
+
+  const preferred = readIbmEnv({
+    QISKIT_IBM_INSTANCE: `  ${full}  `,
+    IBM_QUANTUM_CRN: later,
+    IBM_QUANTUM_INSTANCE: third,
+    QISKIT_IBM_INSTANCE_A: partA,
+    QISKIT_IBM_INSTANCE_B: partB,
+    IBM_QUANTUM_CRN_A: crnA,
+    IBM_QUANTUM_CRN_B: crnB,
+    IBM_QUANTUM_REGION: ' us-east ',
+    IBM_QUANTUM_API_VERSION: ' 2026-04-15 ',
+    IBM_QUANTUM_TOKEN_A: tokenA,
+    IBM_QUANTUM_TOKEN_B: tokenB,
+  });
+  assert.equal(preferred.instance, full);
+  assert.equal(preferred.instanceConfigured, true);
+  assert.equal(preferred.token, tokenA + tokenB);
+  assert.equal(preferred.region, 'us-east');
+  assert.equal(preferred.apiVersion, '2026-04-15');
+
+  const fromCrn = readIbmEnv({
+    QISKIT_IBM_INSTANCE: 'USE_INSTANCE_HALVES',
+    IBM_QUANTUM_CRN: ` ${later} `,
+    QISKIT_IBM_INSTANCE_A: partA,
+    QISKIT_IBM_INSTANCE_B: partB,
+  });
+  assert.equal(fromCrn.instance, later);
+
+  const fromInstanceName = readIbmEnv({
+    QISKIT_IBM_INSTANCE: 'x'.repeat(39),
+    IBM_QUANTUM_CRN: '   ',
+    IBM_QUANTUM_INSTANCE: third,
+  });
+  assert.equal(fromInstanceName.instance, third);
+
+  const exact = readIbmEnv({ IBM_QUANTUM_INSTANCE: 'c'.repeat(40) });
+  assert.equal(exact.instance, 'c'.repeat(40));
+  const tooShort = readIbmEnv({ IBM_QUANTUM_INSTANCE: 'c'.repeat(39) });
+  assert.equal(tooShort.instance, '');
+  assert.equal(tooShort.instanceConfigured, false);
+
+  const fromQiskitHalves = readIbmEnv({
+    QISKIT_IBM_INSTANCE: 'USE_INSTANCE_HALVES',
+    IBM_QUANTUM_CRN: 'x'.repeat(39),
+    IBM_QUANTUM_INSTANCE: 1234567890123456789012345678901234567890,
+    QISKIT_IBM_INSTANCE_A: partA,
+    QISKIT_IBM_INSTANCE_B: partB,
+    IBM_QUANTUM_CRN_A: crnA,
+    IBM_QUANTUM_CRN_B: crnB,
+    IBM_QUANTUM_REGION: 'eu-de',
+  });
+  assert.equal(fromQiskitHalves.instance, joined);
+  assert.equal(fromQiskitHalves.instanceConfigured, true);
+  assert.equal(fromQiskitHalves.region, 'eu-de');
+  assert.equal(fromQiskitHalves.apiVersion, '2026-04-15');
+  assert.equal(fromQiskitHalves.token, '');
+
+  const fromCrnHalves = readIbmEnv({
+    QISKIT_IBM_INSTANCE_A: partA,
+    QISKIT_IBM_INSTANCE_B: '   ',
+    IBM_QUANTUM_CRN_A: crnA,
+    IBM_QUANTUM_CRN_B: crnB,
+  });
+  assert.equal(fromCrnHalves.instance, crnJoined);
+
+  const missingHalf = readIbmEnv({
+    QISKIT_IBM_INSTANCE_A: partA,
+    IBM_QUANTUM_CRN_A: crnA,
+    IBM_QUANTUM_CRN_B: '',
+  });
+  assert.equal(missingHalf.instance, '');
+  assert.equal(missingHalf.instanceConfigured, false);
+});
+
 function histogramStoryText(model) {
   return storyFromSource(model);
 }
