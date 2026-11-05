@@ -75,3 +75,21 @@ See `kernel.js`: answers are scored before release (PASS ≥ 0.72, HOLD retry De
 
 - Production: https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/
 - Twin: https://nexus-hub-three-ruby.vercel.app/
+
+## Long-term memory: recall on need (QGenesis LAM-Router)
+
+Memories are stored for the long term, but they are only put into the prompt when the turn needs them (Joseph's QGenesis design: "inject X recall when the user references Y").
+
+- `load_memory`: up to 120 candidates per user (`loadMemories`, Blob first, WordPress fallback).
+- `needs_recall` gate (`needsRecall` / `recallMemories` in `api/_lib/memory.js`): a non-profile memory is pulled only when
+  1. the message shows recall intent (remember, recall, last time, what did I…, about me, my project/name/goals…), or
+  2. a QGenesis topic trigger fires (training / notebook / experiment → Google Colab memories; qsam → QGenesis; tavus / avatar → Tavus; ollama / modal / qai2 → QAI2 runtime; ibm / qiskit → IBM Quantum; …), or
+  3. there is real keyword overlap with the memory's topic, summary or tags.
+- The user profile is always in context. Unrelated high-importance memories are no longer injected on every turn.
+- Rules live in the `nexus-memories` page state (`recall_rules`, `topic_priorities`) and merge with the defaults in code.
+- `/api/runner?op=chat` returns `recall: {pulled, reasons, triggers, candidates}` so you can see why memory was or was not pulled. MCP `memory_search` stays an ungated search.
+
+## Backup
+
+- Engines (in `api/_lib/llm.js`): 1 Modal QAI2 (circuit breaker) → 2 Gemini → 3 Vercel AI Gateway `gpt-4o-mini` → 4 tablet (reserved slot, no endpoint yet). When the Modal breaker is open the system prompt tells QAI2 it is on a backup engine so it can say so. Recovery steps: private WordPress page `nexus-qai2-watchdog`.
+- Memory: Vercel Blob `nexus/rec/memory/<user>.json` is primary. Every new memory is also written as a private WordPress post (category `nexus-memory`, tag `u-<user>`) on 13thchamberinc.wordpress.com when `WPCOM_TOKEN` (or `WPCOM_USER` + `WPCOM_APP_PASSWORD`) is set. If the Blob read fails, recall reads WordPress; if a user's Blob file is empty it is restored from WordPress (at most every 6 h). The cycle step `backup` (command `memory.backup`) pushes up to 20 memories per run that never reached WordPress.
