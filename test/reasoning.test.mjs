@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  freeReduce, tokenizeWord, reducedWordReport, withReasoningProtocol, structureHint,
+  freeReduce, tokenizeWord, reducedWordReport, withReasoningProtocol, structureHint, pathSearchPlan, REASONING_PROTOCOL,
 } from '../api/_lib/reasoning.js';
 
 const W = 'a b a^{-1} b^{-1} a b^2 a^{-1} b^{-2}';
@@ -28,5 +28,23 @@ assert.equal(again.filter((m) => m.role === 'system' && /REASONING INTEGRITY/.te
 
 const hint = structureHint(`In your previous proof you wrote division. Re-evaluate whether w = ${W} is already reduced.`);
 assert.match(hint, /already reduced: true/);
+
+
+assert.match(REASONING_PROTOCOL, /HUMAN LOGIC/);
+assert.match(REASONING_PROTOCOL, /2, 3, 4, 5, 6, 6, 5, 4, 3, 2/);
+
+const plan = pathSearchPlan(7);
+assert.equal(plan.days, 10);
+assert.deepEqual(plan.sequence, [2, 3, 4, 5, 6, 6, 5, 4, 3, 2]);
+
+const keyPrompt = 'A key is hidden in one of 7 boxes in a row. Each night it must move to an adjacent box. Each day you may open one box. How many days guarantee a catch?';
+const ph = structureHint(keyPrompt);
+assert.match(ph, /path-search helper/);
+assert.match(ph, /2, 3, 4, 5, 6, 6, 5, 4, 3, 2/);
+assert.match(ph, /guaranteed days: 10/);
+
+const keyMsgs = withReasoningProtocol([{ role: 'user', content: keyPrompt }]);
+assert.match(keyMsgs[0].content, /HUMAN LOGIC/);
+assert.match(keyMsgs[0].content, /guaranteed days: 10/);
 
 console.log('reasoning.test.mjs PASS');
