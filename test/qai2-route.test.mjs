@@ -1,0 +1,167 @@
+// /api/qai2 engine order: Modal QAI2 first, Gemini only as fallback. No network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+delete process.env.BLOB_READ_WRITE_TOKEN;
+process.env.NEXUS_STORE = 'memory';
+process.env.GEMINI_API_KEY = 'k-test-0123456789abcdefghij';
+delete process.env.QAI2_BASE; delete process.env.QAI2_MODEL;
+
+const qai2 = (await import('../api/qai2.js')).default;
+const gem = await import('../api/_lib/gemini.js');
+
+const MODAL = 'https://mastercyril--qai-service-ollamamultiserver-serve.modal.run';
+const hits = [];
+
+function jsonRes(status, body) {
+  return { ok: status >= 200 && status < 300, status, statusText: '', json: async () => body, text: async () => JSON.stringify(body) };
+}
+
+function install({ tags = 200, chat = 200, gemini = 200, chatText = 'Ready', geminiText = 'from-gemini' } = {}) {
+  hits.length = 0;
+  gem._cooldown.clear();
+  globalThis.fetch = async (url, o) => {
+    const u = String(url);
+    hits.push({ url: u, body: o?.body ? JSON.parse(o.body) : undefined });
+    if (u === MODAL + '/api/tags') {
+      if (tags !== 200) return jsonRes(tags, { error: 'down' });
+      return jsonRes(200, { models: [{ name: 'josephdougherty483/qai2:latest' }] });
+    }
+    if (u === MODAL + '/api/chat') {
+      if (chat === 'throw') throw Object.assign(new Error('connect ECONNREFUSED'), { name: 'Error' });
+      if (chat !== 200) return jsonRes(chat, { error: 'modal down' });
+      return jsonRes(200, { model: 'josephdougherty483/qai2:latest', message: { role: 'assistant', content: chatText }, done: true });
+    }
+    if (u.startsWith('https://generativelanguage.googleapis.com/')) {
+      if (u.includes(':generateContent')) {
+        if (gemini !== 200) return jsonRes(gemini, { error: { message: 'overloaded' } });
+        return jsonRes(200, { candidates: [{ content: { parts: [{ text: geminiText }] } }] });
+      }
+      if (gemini === 'status-down') return jsonRes(503, { error: { message: 'unavailable' } });
+      return jsonRes(200, { models: [{ name: 'models/gemini-3.5-flash-lite' }, { name: 'models/gemini-3.8-flash' }] });
+    }
+    throw new Error('unexpected fetch ' + u);
+  };
+}
+
+function invoke({ method = 'POST', query = {}, body } = {}) {
+  return new Promise((resolve) => {
+    const req = { method, query, headers: {}, body, on() {} };
+    const res = {
+      code: 200, h: {}, raw: '',
+      setHeader(k, v) { this.h[k.toLowerCase()] = v; },
+      status(c) { this.code = c; return this; },
+      json(j) { resolve({ code: this.code, h: { ...this.h }, json: j }); return this; },
+      write(s) { this.raw += s; },
+      end(s) {
+        if (s) this.raw += s;
+        let json; try { json = JSON.parse(this.raw); } catch { /* ndjson */ }
+        resolve({ code: this.statusCode || this.code, h: { ...this.h }, json, raw: this.raw });
+      },
+    };
+    Promise.resolve(qai2(req, res)).catch((e) => resolve({ thrown: e }));
+  });
+}
+
+const userMsg = { messages: [{ role: 'user', content: 'hi' }], stream: false };
+const modalHits = () => hits.filter((h) => h.url === MODAL + '/api/chat');
+const geminiHits = () => hits.filter((h) => h.url.includes(':generateContent'));
+
+test('probe reports modal when Modal is healthy, even if Gemini is also ok', async () => {
+  install();
+  const r = await invoke({ method: 'GET', query: { probe: '1' } });
+  assert.equal(r.code, 200);
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.engine, 'modal');
+  assert.equal(r.json.modal.ok, true);
+  assert.deepEqual(r.json.modal.models, ['josephdougherty483/qai2:latest']);
+  assert.equal(r.json.gemini.configured, true);
+  assert.equal(r.json.gemini.ok, true);
+  assert.equal(modalHits().length, 0);
+});
+
+test('probe reports gemini only when Modal is down and Gemini is ok', async () => {
+  install({ tags: 503 });
+  const r = await invoke({ method: 'GET', query: { probe: '1' } });
+  assert.equal(r.json.engine, 'gemini');
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.modal.ok, false);
+  assert.equal(r.json.gemini.ok, true);
+});
+
+test('probe reports none when Modal is down and Gemini is not configured', async () => {
+  const prev = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  install({ tags: 503 });
+  try {
+    const r = await invoke({ method: 'GET', query: { probe: '1' } });
+    assert.equal(r.json.engine, 'none');
+    assert.equal(r.json.ok, false);
+    assert.equal(r.json.gemini.configured, false);
+    assert.equal(r.json.modal.ok, false);
+  } finally { process.env.GEMINI_API_KEY = prev; }
+});
+
+test('POST defaults to Modal and does not call Gemini', async () => {
+  install();
+  const r = await invoke({ body: userMsg });
+  assert.equal(r.code, 200);
+  assert.equal(r.json.message.content, 'Ready');
+  assert.equal(r.json.model, 'josephdougherty483/qai2:latest');
+  assert.equal(modalHits().length, 1);
+  assert.equal(modalHits()[0].body.model, 'josephdougherty483/qai2');
+  assert.equal(modalHits()[0].body.stream, false);
+  assert.equal(geminiHits().length, 0);
+  assert.equal(r.h['x-qai2-gemini-error'], undefined);
+});
+
+test('POST falls through to Gemini when Modal fails, and records the Modal error', async () => {
+  install({ chat: 503, geminiText: 'gemini-fallback' });
+  const r = await invoke({ body: userMsg });
+  assert.equal(r.code, 200);
+  assert.equal(r.json.engine, 'gemini');
+  assert.equal(r.json.message.content, 'gemini-fallback');
+  assert.match(r.json.model, /^qai2-v18\//);
+  assert.equal(modalHits().length, 1);
+  assert.equal(geminiHits().length, 1);
+  assert.match(r.h['x-qai2-modal-error'], /HTTP 503/);
+  assert.equal(r.h['x-qai2-gemini-error'], undefined);
+});
+
+test('POST ?engine=modal stays on Modal when it fails', async () => {
+  install({ chat: 502 });
+  const r = await invoke({ query: { engine: 'modal' }, body: userMsg });
+  assert.equal(r.code, 502);
+  assert.match(r.json.error, /HTTP 502/);
+  assert.equal(modalHits().length, 1);
+  assert.equal(geminiHits().length, 0);
+});
+
+test('POST ?engine=gemini tries Gemini first and skips Modal when Gemini answers', async () => {
+  install({ geminiText: 'gemini-only' });
+  const r = await invoke({ query: { engine: 'gemini' }, body: userMsg });
+  assert.equal(r.code, 200);
+  assert.equal(r.json.engine, 'gemini');
+  assert.equal(r.json.message.content, 'gemini-only');
+  assert.equal(geminiHits().length, 1);
+  assert.equal(modalHits().length, 0);
+});
+
+test('POST ?engine=gemini falls through to Modal when Gemini fails', async () => {
+  install({ gemini: 503, chatText: 'modal-after-gemini' });
+  const r = await invoke({ query: { engine: 'gemini' }, body: userMsg });
+  assert.equal(r.code, 200);
+  assert.equal(r.json.message.content, 'modal-after-gemini');
+  assert.equal(geminiHits().length >= 1, true);
+  assert.equal(modalHits().length, 1);
+  assert.match(r.h['x-qai2-gemini-error'], /gemini failed/);
+});
+
+test('POST reports both failures when Modal and Gemini fail', async () => {
+  install({ chat: 'throw', gemini: 503 });
+  const r = await invoke({ body: userMsg });
+  assert.equal(r.code, 502);
+  assert.match(r.json.error, /unreachable/);
+  assert.match(r.json.error, /gemini fallback failed/);
+  assert.match(r.h['x-qai2-modal-error'], /unreachable/);
+  assert.match(r.h['x-qai2-gemini-error'], /gemini failed/);
+});
