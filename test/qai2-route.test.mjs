@@ -16,7 +16,12 @@ function jsonRes(status, body) {
   return { ok: status >= 200 && status < 300, status, statusText: '', json: async () => body, text: async () => JSON.stringify(body) };
 }
 
-function install({ tags = 200, chat = 200, gemini = 200, chatText = 'Ready', geminiText = 'from-gemini' } = {}) {
+function ndjsonStream(chunks) {
+  const lines = chunks.map((c) => JSON.stringify({ message: { content: c } }) + '\n');
+  let i = 0;
+  return { getReader() { return { async read() { if (i >= lines.length) return { done: true }; return { done: false, value: new TextEncoder().encode(lines[i++]) }; } }; } };
+}
+function install({ tags = 200, chat = 200, gemini = 200, chatText = 'Ready', geminiText = 'from-gemini', chatStream = null } = {}) {
   hits.length = 0;
   gem._cooldown.clear();
   globalThis.fetch = async (url, o) => {
@@ -29,6 +34,7 @@ function install({ tags = 200, chat = 200, gemini = 200, chatText = 'Ready', gem
     if (u === MODAL + '/api/chat') {
       if (chat === 'throw') throw Object.assign(new Error('connect ECONNREFUSED'), { name: 'Error' });
       if (chat !== 200) return jsonRes(chat, { error: 'modal down' });
+      if (chatStream) return { ok: true, status: 200, body: ndjsonStream(chatStream), json: async () => ({}), text: async () => '' };
       return jsonRes(200, { model: 'josephdougherty483/qai2:latest', message: { role: 'assistant', content: chatText }, done: true });
     }
     if (u.startsWith('https://generativelanguage.googleapis.com/')) {
@@ -154,6 +160,40 @@ test('POST ?engine=gemini falls through to Modal when Gemini fails', async () =>
   assert.equal(geminiHits().length >= 1, true);
   assert.equal(modalHits().length, 1);
   assert.match(r.h['x-qai2-gemini-error'], /gemini failed/);
+});
+
+const KEY = 'A key is hidden in one of 7 boxes in a row. Each night it must move to an adjacent box. Each day you may open one box. How many days guarantee a catch?';
+
+test('POST path-search replaces an invented schedule with the helper sequence', async () => {
+  install({ chatText: 'Start at box 5, then 6, then 7, then 3, then 2. Guaranteed in 10 days.' });
+  const r = await invoke({ body: { stream: false, messages: [{ role: 'user', content: KEY }] } });
+  assert.equal(r.code, 200);
+  assert.equal(r.json.schedule_enforced, true);
+  assert.match(r.json.message.content, /Search schedule: 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 \(10 days\)/);
+  assert.doesNotMatch(r.json.message.content, /box 5/);
+  assert.equal(modalHits().length, 1);
+  assert.equal(geminiHits().length, 0);
+});
+
+test('POST path-search keeps an answer that already quotes the helper schedule', async () => {
+  const quoted = 'Search schedule: 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 (10 days).\nThe first sweep catches even starters.';
+  install({ chatText: quoted });
+  const r = await invoke({ body: { stream: false, messages: [{ role: 'user', content: KEY }] } });
+  assert.equal(r.code, 200);
+  assert.equal(r.json.message.content, quoted);
+  assert.equal(r.json.schedule_enforced, undefined);
+  assert.equal(modalHits().length, 1);
+});
+
+test('POST stream path-search emits the helper schedule instead of an invented one', async () => {
+  install({ chatStream: ['Start at box 5. ', 'Then box 6 and box 7.'] });
+  const r = await invoke({ body: { stream: true, messages: [{ role: 'user', content: KEY }] } });
+  assert.equal(r.code, 200);
+  assert.match(r.raw, /Search schedule: 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 \(10 days\)/);
+  assert.match(r.raw, /schedule_enforced/);
+  assert.doesNotMatch(r.raw, /box 5/);
+  assert.equal(modalHits().length, 1);
+  assert.equal(geminiHits().length, 0);
 });
 
 test('POST reports both failures when Modal and Gemini fail', async () => {

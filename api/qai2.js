@@ -4,7 +4,7 @@ export const config = { maxDuration: 300 };
 import { CAPS, detectDegenerate, cutDegenerate } from './_lib/antiloop.js';
 import { generate as geminiGenerate, status as geminiStatus, sroute, systemPrompt, triggeredSkills, hasKey } from './_lib/gemini.js';
 import { listSkills } from './_lib/skills.js';
-import { withReasoningProtocol } from './_lib/reasoning.js';
+import { withReasoningProtocol, detectPathSearch, enforcePathSearchAnswer } from './_lib/reasoning.js';
 // Foundation model is Modal QAI2 (josephdougherty483/qai2). Gemini is the fallback when Modal fails.
 // ?engine=modal is Modal only. ?engine=gemini tries Gemini first, then Modal if Gemini fails.
 // Gemini replies are sent in the same NDJSON shape Ollama uses.
@@ -18,6 +18,12 @@ function requestedEngine(req) {
 }
 function headerSafe(e) { return String(e?.message || e).replace(/[^\x20-\x7e]/g, ' ').slice(0, 200); }
 function httpFail(status, message) { const err = new Error(message); err.status = status; return err; }
+function userText(msgs) { return (msgs || []).filter((m) => m.role === 'user').map((m) => String(m.content || '')).join('\n'); }
+function finishAnswer(msgs, text) {
+  const c = cutDegenerate(text);
+  const e = enforcePathSearchAnswer(userText(msgs), c.text);
+  return { text: e.text, cut: !!(c.cut && !e.enforced), enforced: !!e.enforced };
+}
 
 async function replyGemini(res, msgs, { stream, max_tokens }) {
   const t0 = Date.now();
@@ -25,10 +31,10 @@ async function replyGemini(res, msgs, { stream, max_tokens }) {
   const route = sroute(last); const skills = await listSkills().catch(() => []);
   const v18 = systemPrompt(route, skills, triggeredSkills(last, skills).map(x => x.id));
   const g = await geminiGenerate([{ role: 'system', content: v18 }, ...msgs], { maxTokens: Math.min(CAPS.chat_max_tokens, +max_tokens || CAPS.chat_max_tokens), timeoutMs: 25000 });
-  const c = cutDegenerate(g.text); const ms = Date.now() - t0;
-  const done = { model: 'qai2-v18/' + g.model, engine: 'gemini', done: true, done_reason: 'stop', total_duration: ms * 1e6, eval_count: Math.ceil(c.text.length / 4), eval_duration: ms * 1e6, sroute: { winner: route.winner, qas: +route.qas.toFixed(3), r18: +route.r18.toFixed(3), gate: route.gate }, ...(c.cut ? { cut: true } : {}) };
-  if (stream) { res.setHeader('content-type', 'application/x-ndjson'); res.write(JSON.stringify({ model: done.model, message: { role: 'assistant', content: c.text }, done: false }) + '\n'); res.write(JSON.stringify(done) + '\n'); return res.end(); }
-  return res.status(200).json({ ...done, message: { role: 'assistant', content: c.text } });
+  const f = finishAnswer(msgs, g.text); const ms = Date.now() - t0;
+  const done = { model: 'qai2-v18/' + g.model, engine: 'gemini', done: true, done_reason: 'stop', total_duration: ms * 1e6, eval_count: Math.ceil(f.text.length / 4), eval_duration: ms * 1e6, sroute: { winner: route.winner, qas: +route.qas.toFixed(3), r18: +route.r18.toFixed(3), gate: route.gate }, ...(f.cut ? { cut: true } : {}), ...(f.enforced ? { schedule_enforced: true } : {}) };
+  if (stream) { res.setHeader('content-type', 'application/x-ndjson'); res.write(JSON.stringify({ model: done.model, message: { role: 'assistant', content: f.text }, done: false }) + '\n'); res.write(JSON.stringify(done) + '\n'); return res.end(); }
+  return res.status(200).json({ ...done, message: { role: 'assistant', content: f.text } });
 }
 
 // Returns after the Modal response is written. Throws before any body bytes on connect / HTTP failure
@@ -51,10 +57,30 @@ async function replyModal(req, res, msgs, { model, stream, temperature, max_toke
   res.statusCode = 200;
   res.setHeader('content-type', stream ? 'application/x-ndjson; charset=utf-8' : 'application/json');
   res.setHeader('cache-control', 'no-store'); res.setHeader('x-accel-buffering', 'no');
-  if (!stream) { // non-streaming: cut degenerate tails before returning
+  if (!stream) { // non-streaming: cut degenerate tails, then keep a path-search reply on the helper schedule
     clearTimeout(timer); const j = await r.json().catch(() => ({}));
-    if (j.message?.content) { const c = cutDegenerate(j.message.content); j.message.content = c.text; if (c.cut) j.cut = true; }
+    if (j.message?.content) { const f = finishAnswer(msgs, j.message.content); j.message.content = f.text; if (f.cut) j.cut = true; if (f.enforced) j.schedule_enforced = true; }
     return res.end(JSON.stringify(j));
+  }
+  if (detectPathSearch(userText(msgs))) {
+    // Buffer the moving-key reply, then publish the helper schedule if the model invented another one.
+    let acc = '', buf = ''; const dec = new TextDecoder();
+    try {
+      const rd = r.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        buf += dec.decode(value, { stream: true }); let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue;
+          try { const o = JSON.parse(line); acc += o.message?.content || ''; } catch (_) {}
+        }
+      }
+    } catch (_) { /* partial text still goes through the schedule check */ }
+    clearTimeout(timer);
+    const f = finishAnswer(msgs, acc);
+    res.write(JSON.stringify({ model: model || DEFAULT_MODEL, message: { role: 'assistant', content: f.text }, done: false }) + '\n');
+    res.write(JSON.stringify({ done: true, ...(f.cut ? { cut: true } : {}), ...(f.enforced ? { schedule_enforced: true } : {}) }) + '\n');
+    return res.end();
   }
   // streaming: forward NDJSON line by line, watching the accumulated text for token-level loops; cut mid-stream
   let acc = '', buf = '', lines = 0; const dec = new TextDecoder();

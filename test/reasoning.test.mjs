@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  freeReduce, tokenizeWord, reducedWordReport, withReasoningProtocol, structureHint, pathSearchPlan, REASONING_PROTOCOL,
+  freeReduce, tokenizeWord, reducedWordReport, withReasoningProtocol, structureHint, pathSearchPlan, enforcePathSearchAnswer, REASONING_PROTOCOL,
 } from '../api/_lib/reasoning.js';
 
 const W = 'a b a^{-1} b^{-1} a b^2 a^{-1} b^{-2}';
@@ -70,5 +70,30 @@ assert.match(keyMsgs[0].content, /HUMAN LOGIC/);
 assert.match(keyMsgs[0].content, /guaranteed days: 10/);
 assert.match(keyMsgs[0].content, /MUST quote this exact sequence and this exact day count/);
 assert.match(keyMsgs[0].content, /STAY ON THE PROBLEM/);
+
+const invented = 'Start at box 5, then 6, then 7, then 3, then 2.\nSearch schedule: 5, 6, 7, 3, 2\n\\boxed{10}';
+const fixed = enforcePathSearchAnswer(keyPrompt, invented);
+assert.equal(fixed.enforced, true);
+assert.match(fixed.text, /Search schedule: 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 \(10 days\)/);
+assert.doesNotMatch(fixed.text, /box 5/);
+assert.doesNotMatch(fixed.text, /5, 6, 7/);
+
+const boxedOnly = 'The guarantee is 10 days. Open box 5 first, then box 6 and box 7.';
+const fixedDays = enforcePathSearchAnswer(keyPrompt, boxedOnly);
+assert.equal(fixedDays.enforced, true);
+assert.match(fixedDays.text, /2, 3, 4, 5, 6, 6, 5, 4, 3, 2 \(10 days\)/);
+assert.doesNotMatch(fixedDays.text, /Open box 5/);
+
+const quoted = 'Search schedule: 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 (10 days).\nThe first sweep catches even starters.';
+const kept = enforcePathSearchAnswer(keyPrompt, quoted);
+assert.equal(kept.enforced, false);
+assert.match(kept.text, /even starters/);
+const againFixed = enforcePathSearchAnswer(keyPrompt, fixed.text);
+assert.equal(againFixed.enforced, false);
+assert.match(againFixed.text, /Search schedule: 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 \(10 days\)/);
+
+const unrelated = enforcePathSearchAnswer('What is 2+2?', '4');
+assert.equal(unrelated.enforced, false);
+assert.equal(unrelated.text, '4');
 
 console.log('reasoning.test.mjs PASS');

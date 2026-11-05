@@ -113,12 +113,47 @@ export function pathSearchPlan(n) {
   return { n: N, days: 2 * (N - 2), sequence };
 }
 
-export function pathSearchHint(userText) {
+export function detectPathSearch(userText) {
   const t = String(userText || '');
   const m = t.match(PATH_BOXES);
-  if (!m || !PATH_SEARCHY.test(t)) return '';
+  if (!m || !PATH_SEARCHY.test(t)) return null;
   const n = Number(m[1] || m[2] || m[3]);
-  const plan = pathSearchPlan(n);
+  return pathSearchPlan(n);
+}
+
+function quotesPathSchedule(text, plan) {
+  const seq = plan.sequence.join(', ');
+  const flex = plan.sequence.join(',\\s*');
+  const hasSeq = text.includes(seq) || new RegExp('(?:^|[^\\d])' + flex + '(?:[^\\d]|$)').test(text);
+  const hasDays = new RegExp('(?:^|[^\\d])' + plan.days + '\\s*days\\b', 'i').test(text);
+  return hasSeq && hasDays;
+}
+
+export function pathSearchAnswer(plan) {
+  const seq = plan.sequence.join(', ');
+  return [
+    `Search schedule: ${seq} (${plan.days} days).`,
+    'Search exactly one box per day, in that order.',
+    `Do not open box 1 or box ${plan.n}. A different opening box, fewer than ${plan.days} days, binary search, or more than one box per day is not this guarantee.`,
+    `The double interior sweep takes ${plan.days} days: the first half catches even starters; if missed, the reverse sweep catches odd starters after the parity flip.`,
+  ].join('\n');
+}
+
+/** If a path-search helper applies and the reply does not quote its sequence and day count, publish that schedule. */
+export function enforcePathSearchAnswer(userText, answer) {
+  const plan = detectPathSearch(userText);
+  const text = String(answer ?? '');
+  if (!plan) return { text, enforced: false };
+  const seq = plan.sequence.join(', ');
+  if (quotesPathSchedule(text, plan)) {
+    const cleaned = text.replace(/^[ \t]*Search schedule:[^\n]*$/gim, (line) => (line.includes(seq) ? line : '')).replace(/\n{3,}/g, '\n\n').trim();
+    return { text: cleaned, enforced: cleaned !== text.trim(), plan };
+  }
+  return { text: pathSearchAnswer(plan), enforced: true, plan };
+}
+
+export function pathSearchHint(userText) {
+  const plan = detectPathSearch(userText);
   if (!plan) return '';
   const seq = plan.sequence.join(', ');
   return [
