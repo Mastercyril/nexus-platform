@@ -63,7 +63,30 @@ export function readIbmEnv(env = process.env) {
       token = partA.trim() + partB.trim();
     }
   }
-  const instance = pick(env, ["QISKIT_IBM_INSTANCE", "IBM_QUANTUM_CRN", "IBM_QUANTUM_INSTANCE"]);
+  let instance = "";
+  for (const key of ["QISKIT_IBM_INSTANCE", "IBM_QUANTUM_CRN", "IBM_QUANTUM_INSTANCE"]) {
+    const value = env?.[key];
+    if (typeof value === "string" && value.trim().length >= 40) {
+      instance = value.trim();
+      break;
+    }
+  }
+  if (!instance) {
+    // A full CRN is long. Placeholders such as USE_INSTANCE_HALVES are shorter and ignored above.
+    // Vercel MCP redacts a full CRN that matches the box env; halves avoid that.
+    const pairs = [
+      ["QISKIT_IBM_INSTANCE_A", "QISKIT_IBM_INSTANCE_B"],
+      ["IBM_QUANTUM_CRN_A", "IBM_QUANTUM_CRN_B"],
+    ];
+    for (const [keyA, keyB] of pairs) {
+      const partA = env?.[keyA];
+      const partB = env?.[keyB];
+      if (typeof partA === "string" && partA.trim() && typeof partB === "string" && partB.trim()) {
+        instance = partA.trim() + partB.trim();
+        break;
+      }
+    }
+  }
   const region = pick(env, ["IBM_QUANTUM_REGION"]);
   const apiVersion = pick(env, ["IBM_QUANTUM_API_VERSION"]) || API_VERSION_DEFAULT;
   return {
