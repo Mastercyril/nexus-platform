@@ -5,6 +5,7 @@
 import { kvGet, kvUpdate } from './store.js';
 import { CAPS, cutDegenerate, nearDuplicate, NO_REPEAT } from './antiloop.js';
 import { generate as geminiGenerate, hasKey as geminiHasKey } from './gemini.js';
+import { withReasoningProtocol } from './reasoning.js';
 
 const QAI2_BASE = () => (process.env.QAI2_BASE || 'https://mastercyril--qai-service-ollamamultiserver-serve.modal.run').replace(/\/$/, '');
 const QAI2_MODEL = () => process.env.QAI2_MODEL || 'josephdougherty483/qai2';
@@ -39,9 +40,10 @@ export function _resetBreaker() { localBreaker = null; }
 
 async function qai2(messages, { json, timeoutMs, temperature, maxTokens }) {
   return withTimeout(timeoutMs, async (signal) => {
+    const msgs = withReasoningProtocol(messages);
     const r = await fetch(QAI2_BASE() + '/api/chat', {
       method: 'POST', signal, headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: QAI2_MODEL(), stream: false, messages, ...(json ? { format: 'json' } : {}),
+      body: JSON.stringify({ model: QAI2_MODEL(), stream: false, messages: msgs, ...(json ? { format: 'json' } : {}),
         options: { temperature, num_predict: maxTokens, repeat_penalty: CAPS.repeat_penalty, repeat_last_n: CAPS.repeat_last_n, frequency_penalty: CAPS.frequency_penalty, presence_penalty: CAPS.presence_penalty } }),
     });
     if (!r.ok) throw new Error('QAI2 HTTP ' + r.status);
