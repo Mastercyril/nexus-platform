@@ -4,6 +4,7 @@ export const config = { maxDuration: 300 };
 import { CAPS, detectDegenerate, cutDegenerate } from './_lib/antiloop.js';
 import { generate as geminiGenerate, status as geminiStatus, sroute, systemPrompt, triggeredSkills, hasKey } from './_lib/gemini.js';
 import { listSkills } from './_lib/skills.js';
+import { withReasoningProtocol } from './_lib/reasoning.js';
 // Foundation model is Modal QAI2 (josephdougherty483/qai2). Gemini is the fallback when Modal fails.
 // ?engine=modal is Modal only. ?engine=gemini tries Gemini first, then Modal if Gemini fails.
 // Gemini replies are sent in the same NDJSON shape Ollama uses.
@@ -96,7 +97,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
   const { messages, model, stream = true, temperature, max_tokens } = req.body || {};
   if (!Array.isArray(messages) || !messages.length) return res.status(400).json({ error: 'messages required' });
-  const msgs = messages.slice(-24).map(m => ({ role: m.role, content: String(m.content || '').slice(0, 60000), ...(m.images ? { images: m.images } : {}) }));
+  const msgs = withReasoningProtocol(messages.slice(-24).map(m => ({ role: m.role, content: String(m.content || '').slice(0, 60000), ...(m.images ? { images: m.images } : {}) })));
   const opts = { model, stream, temperature, max_tokens };
   const want = requestedEngine(req);
 
