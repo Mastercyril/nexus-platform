@@ -150,14 +150,18 @@ function qubitIndex(value, nQubits, label) {
   return value;
 }
 
-/** OpenQASM 3 accepted by the Sampler primitive. Chamber gates expand to stdgates. */
-export function circuitToOpenQasm(nQubits, gates) {
+function assertIbmCircuit(nQubits, gates) {
   if (!Number.isInteger(nQubits) || nQubits < 1 || nQubits > IBM_MAX_QUBITS) {
     throw new IbmError(`IBM submissions on this route are limited to ${IBM_MAX_QUBITS} qubits. Wider circuits stay on the local simulator. No job was submitted.`, 400, "too_wide");
   }
   if (!Array.isArray(gates) || gates.length > IBM_MAX_GATES) {
     throw new IbmError(`IBM submissions on this route accept at most ${IBM_MAX_GATES} gates. No job was submitted.`, 400, "too_deep");
   }
+}
+
+/** OpenQASM 3 accepted by the Sampler primitive. Chamber gates expand to stdgates. */
+export function circuitToOpenQasm(nQubits, gates) {
+  assertIbmCircuit(nQubits, gates);
   const lines = [
     "OPENQASM 3.0;",
     'include "stdgates.inc";',
@@ -191,6 +195,333 @@ export function circuitToOpenQasm(nQubits, gates) {
   }
   lines.push("c = measure q;");
   return lines.join("\n");
+}
+
+// Sampler V2 does not transpile. options.transpilation is a retired V1 knob, and
+// quantum.cloud.ibm.com API v1 has no transpile operation. Heron (ibm_fez) and Eagle
+// both run rz, sx, and x. Heron entangles with cz; Eagle entangles with ecr.
+const EAGLE_BACKENDS = new Set([
+  "ibm_sherbrooke", "ibm_brisbane", "ibm_kyiv", "ibm_quebec", "ibm_kawasaki",
+  "ibm_osaka", "ibm_kyoto", "ibm_cusco", "ibm_ithaca", "ibm_cleveland",
+  "ibm_rensselaer", "ibm_washington", "ibm_brooklyn", "ibm_hanoi", "ibm_cairo",
+  "ibm_algiers", "ibm_auckland", "ibm_lagos", "ibm_nairobi", "ibm_perth",
+  "ibm_geneva", "ibm_peekskill", "ibm_kolkata", "ibm_mumbai",
+]);
+
+const CHAMBER_GATES = ["H", "X", "Y", "Z", "S", "T", "Ry", "Rz", "CACP", "CPAR", "AQBB"];
+
+export function hardwareBackend(backend, cfg) {
+  const source = cfg?.basis_gates || cfg?.basisGates ? cfg : cfg?.configuration || cfg;
+  if (source?.simulator === true || source?.is_simulator === true || cfg?.simulator === true || cfg?.is_simulator === true) return false;
+  const name = String(backend || "").toLowerCase();
+  if (!name || name.includes("simulator") || name.includes("fake") || name.includes("aer")) return false;
+  return true;
+}
+
+export function pickIbmEntangler(basisGates, backend) {
+  const basis = new Set((Array.isArray(basisGates) ? basisGates : []).map((gate) => String(gate).toLowerCase()));
+  if (basis.has("cz")) return "cz";
+  if (basis.has("ecr")) return "ecr";
+  if (basis.has("cx")) return "cx";
+  if (EAGLE_BACKENDS.has(String(backend || "").toLowerCase())) return "ecr";
+  return "cz";
+}
+
+function pushRz(out, q, angle) {
+  if (typeof angle !== "number" || !Number.isFinite(angle)) {
+    throw new IbmError(`Angle ${angle} is not a finite number.`, 400, "bad_angle");
+  }
+  if (Math.abs(angle) < 1e-10) return;
+  out.push({ op: "rz", qubits: [q], angle });
+}
+
+function pushX(out, q) {
+  out.push({ op: "x", qubits: [q] });
+}
+
+function pushSx(out, q) {
+  out.push({ op: "sx", qubits: [q] });
+}
+
+/** H = RZ(π/2) SX RZ(π/2), up to a global phase. */
+function pushH(out, q) {
+  pushRz(out, q, Math.PI / 2);
+  pushSx(out, q);
+  pushRz(out, q, Math.PI / 2);
+}
+
+/** OpenQASM order sx, rz(θ+π), sx, rz(π). Equals Ry(θ) up to a global phase. */
+function pushRy(out, q, theta) {
+  pushSx(out, q);
+  pushRz(out, q, theta + Math.PI);
+  pushSx(out, q);
+  pushRz(out, q, Math.PI);
+}
+
+function expandLogical(nQubits, gates) {
+  const out = [];
+  for (const gate of gates) {
+    const name = gate?.name;
+    const qubits = gate?.qubits || [];
+    if (name === "CX") {
+      if (qubits.length !== 2) throw new IbmError("CX expects [control, target].", 400, "bad_gate");
+      const control = qubitIndex(qubits[0], nQubits, "CX control");
+      const target = qubitIndex(qubits[1], nQubits, "CX target");
+      if (control === target) throw new IbmError("CX control and target must differ.", 400, "bad_gate");
+      out.push({ op: "cx", qubits: [control, target] });
+      continue;
+    }
+    if (!CHAMBER_GATES.includes(name) || qubits.length !== 1) {
+      throw new IbmError(`Cannot submit gate ${name} to IBM. No job was submitted.`, 400, "bad_gate");
+    }
+    const q = qubitIndex(qubits[0], nQubits, name);
+    if (name === "X") pushX(out, q);
+    else if (name === "Y") {
+      pushX(out, q);
+      pushRz(out, q, Math.PI);
+    } else if (name === "Z" || name === "S" || name === "T" || name === "Rz" || name === "CACP") {
+      const angle = name === "Z" ? Math.PI
+        : name === "S" ? Math.PI / 2
+        : name === "T" ? Math.PI / 4
+        : name === "CACP" ? Math.PI / 3
+        : (gate.phi ?? gate.theta ?? 0);
+      pushRz(out, q, angle);
+    } else if (name === "H") pushH(out, q);
+    else if (name === "Ry") pushRy(out, q, gate.theta ?? 0);
+    else if (name === "CPAR") pushRy(out, q, Math.PI / 5);
+    else if (name === "AQBB") {
+      pushRy(out, q, Math.PI / 5);
+      pushRz(out, q, Math.PI / 3);
+    }
+  }
+  return out;
+}
+
+function buildCoupling(couplingMap) {
+  if (!Array.isArray(couplingMap) || !couplingMap.length) return null;
+  const directed = new Set();
+  const adj = new Map();
+  const link = (a, b) => {
+    if (!adj.has(a)) adj.set(a, new Set());
+    adj.get(a).add(b);
+  };
+  for (const edge of couplingMap) {
+    const pair = Array.isArray(edge) ? edge : null;
+    const a = pair ? pair[0] : edge?.control ?? edge?.source ?? edge?.[0];
+    const b = pair ? pair[1] : edge?.target ?? edge?.[1];
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a === b) continue;
+    directed.add(`${a},${b}`);
+    link(a, b);
+    link(b, a);
+  }
+  return directed.size ? { directed, adj } : null;
+}
+
+function findPath(n, adj) {
+  const nodes = [...adj.keys()].sort((a, b) => (adj.get(a).size - adj.get(b).size) || (a - b));
+  if (!nodes.length) return null;
+  if (n === 1) return [nodes.includes(0) ? 0 : nodes[0]];
+  const limit = 1_000_000;
+  let steps = 0;
+  function dfs(node, path, seen) {
+    if (path.length === n) return true;
+    if (++steps > limit) return false;
+    const nexts = [...adj.get(node)].sort((a, b) => a - b);
+    for (const next of nexts) {
+      if (seen.has(next)) continue;
+      seen.add(next);
+      path.push(next);
+      if (dfs(next, path, seen)) return true;
+      path.pop();
+      seen.delete(next);
+    }
+    return false;
+  }
+  for (const start of nodes) {
+    const path = [start];
+    if (dfs(start, path, new Set([start]))) return path;
+    if (steps > limit) break;
+  }
+  return null;
+}
+
+function bfs(start, goal, adj) {
+  if (start === goal) return [start];
+  const prev = new Map([[start, null]]);
+  const queue = [start];
+  while (queue.length) {
+    const node = queue.shift();
+    const nexts = [...(adj.get(node) || [])].sort((a, b) => a - b);
+    for (const next of nexts) {
+      if (prev.has(next)) continue;
+      prev.set(next, node);
+      if (next === goal) {
+        const path = [];
+        for (let cur = goal; cur != null; cur = prev.get(cur)) path.push(cur);
+        path.reverse();
+        return path;
+      }
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+function placeCircuit(nQubits, ops, coupling) {
+  if (!coupling) {
+    return { ops, layout: Array.from({ length: nQubits }, (_, i) => i) };
+  }
+  const path = findPath(nQubits, coupling.adj);
+  if (!path) {
+    throw new IbmError(
+      `This backend coupling map has no path of ${nQubits} qubits, so the circuit cannot be placed. No job was submitted.`,
+      400,
+      "no_layout",
+    );
+  }
+  const layout = path.slice();
+  const physToLog = new Map(layout.map((phys, logical) => [phys, logical]));
+  const adjacent = (a, b) => coupling.adj.get(a)?.has(b);
+  const exchange = (a, b) => {
+    const la = physToLog.has(a) ? physToLog.get(a) : null;
+    const lb = physToLog.has(b) ? physToLog.get(b) : null;
+    if (la != null) layout[la] = b;
+    if (lb != null) layout[lb] = a;
+    if (la == null) physToLog.delete(b);
+    else physToLog.set(b, la);
+    if (lb == null) physToLog.delete(a);
+    else physToLog.set(a, lb);
+  };
+  const placed = [];
+  for (const op of ops) {
+    if (op.op !== "cx") {
+      placed.push({ ...op, qubits: [layout[op.qubits[0]]] });
+      continue;
+    }
+    const cLog = op.qubits[0];
+    const tLog = op.qubits[1];
+    let guard = 0;
+    while (!adjacent(layout[cLog], layout[tLog])) {
+      if (++guard > nQubits * nQubits) {
+        throw new IbmError("Could not route CX onto this coupling map. No job was submitted.", 400, "no_route");
+      }
+      const route = bfs(layout[cLog], layout[tLog], coupling.adj);
+      if (!route || route.length < 3) {
+        throw new IbmError("CX qubits are not connected on this backend. No job was submitted.", 400, "no_route");
+      }
+      const dest = route[route.length - 1];
+      const step = route[route.length - 2];
+      placed.push({ op: "swap", qubits: [dest, step] });
+      exchange(dest, step);
+    }
+    placed.push({ op: "cx", qubits: [layout[cLog], layout[tLog]] });
+  }
+  return { ops: placed, layout };
+}
+
+function emitCxViaEcr(out, c, t) {
+  pushRz(out, c, -Math.PI / 2);
+  pushSx(out, t);
+  pushX(out, t);
+  out.push({ op: "ecr", qubits: [c, t] });
+  pushX(out, c);
+}
+
+function emitCxViaReversedEcr(out, c, t) {
+  pushRz(out, c, -Math.PI / 2);
+  pushSx(out, t);
+  pushX(out, t);
+  pushRz(out, c, Math.PI / 2);
+  pushRz(out, t, -Math.PI / 2);
+  pushSx(out, c);
+  pushSx(out, t);
+  pushRz(out, c, -Math.PI / 2);
+  pushRz(out, t, Math.PI / 2);
+  out.push({ op: "ecr", qubits: [t, c] });
+  pushH(out, c);
+  pushH(out, t);
+  pushX(out, c);
+}
+
+function emitCx(out, c, t, entangler, directed) {
+  if (entangler === "cx") {
+    out.push({ op: "cx", qubits: [c, t] });
+    return;
+  }
+  if (entangler === "cz") {
+    pushH(out, t);
+    out.push({ op: "cz", qubits: [c, t] });
+    pushH(out, t);
+    return;
+  }
+  if (directed && !directed.has(`${c},${t}`) && directed.has(`${t},${c}`)) {
+    emitCxViaReversedEcr(out, c, t);
+    return;
+  }
+  emitCxViaEcr(out, c, t);
+}
+
+function lowerEntangling(ops, entangler, directed) {
+  const out = [];
+  for (const op of ops) {
+    if (op.op === "swap") {
+      const [a, b] = op.qubits;
+      emitCx(out, a, b, entangler, directed);
+      emitCx(out, b, a, entangler, directed);
+      emitCx(out, a, b, entangler, directed);
+    } else if (op.op === "cx") emitCx(out, op.qubits[0], op.qubits[1], entangler, directed);
+    else out.push(op);
+  }
+  return out;
+}
+
+function emitIsaQasm(nQubits, layout, ops) {
+  const highest = layout.reduce((max, q) => Math.max(max, q), nQubits - 1);
+  const lines = [
+    "OPENQASM 3.0;",
+    'include "stdgates.inc";',
+    `qubit[${highest + 1}] q;`,
+    `bit[${nQubits}] c;`,
+  ];
+  for (const op of ops) {
+    const [a, b] = op.qubits;
+    if (op.op === "rz") lines.push(`rz(${angleLiteral(op.angle)}) q[${a}];`);
+    else if (op.op === "sx" || op.op === "x") lines.push(`${op.op} q[${a}];`);
+    else lines.push(`${op.op} q[${a}], q[${b}];`);
+  }
+  const identity = layout.length === nQubits && layout.every((phys, logical) => phys === logical);
+  if (identity) lines.push("c = measure q;");
+  else for (let logical = 0; logical < nQubits; logical++) lines.push(`c[${logical}] = measure q[${layout[logical]}];`);
+  return lines.join("\n");
+}
+
+function targetFromConfig(cfg) {
+  const source = cfg?.basis_gates || cfg?.basisGates || cfg?.coupling_map || cfg?.couplingMap ? cfg : cfg?.configuration || cfg || {};
+  return {
+    basisGates: source.basis_gates || source.basisGates,
+    couplingMap: source.coupling_map || source.couplingMap,
+  };
+}
+
+/**
+ * OpenQASM 3 in the Heron/Eagle basis. Ry, H, S, T, and the chamber gates become
+ * rz/sx/x. CX becomes cz, ecr, or cx, matching the backend basis, and a line of
+ * CX gates is placed on a path in the coupling map when one is supplied.
+ */
+export function ibmIsaQasm(nQubits, gates, options = {}) {
+  assertIbmCircuit(nQubits, gates);
+  const logical = expandLogical(nQubits, gates);
+  const coupling = buildCoupling(options.couplingMap);
+  const entangler = pickIbmEntangler(options.basisGates, options.backend);
+  const placed = placeCircuit(nQubits, logical, coupling);
+  const lowered = lowerEntangling(placed.ops, entangler, coupling?.directed || null);
+  return emitIsaQasm(nQubits, placed.layout, lowered);
+}
+
+export function qasmForIbmBackend(backend, nQubits, gates, cfg) {
+  if (!hardwareBackend(backend, cfg)) return circuitToOpenQasm(nQubits, gates);
+  const target = targetFromConfig(cfg);
+  return ibmIsaQasm(nQubits, gates, { ...target, backend });
 }
 
 async function readJson(res) {
@@ -482,8 +813,23 @@ export function assertIbmShots(shots) {
 export async function submitAndFollow(config, fetchImpl, { backend, nQubits, gates, shots, waitMs = 8000 }) {
   assertBackend(backend);
   assertIbmShots(shots);
-  const qasm = circuitToOpenQasm(nQubits, gates);
+  const hardware = hardwareBackend(backend);
+  // Validate before any IBM call. Sampler V2 will not rewrite ry/h/cx for Heron or Eagle.
+  if (hardware) {
+    assertIbmCircuit(nQubits, gates);
+    expandLogical(nQubits, gates);
+  }
   const account = await resolveAccount(config, fetchImpl);
+  let cfg = null;
+  if (hardware) {
+    try {
+      cfg = await quantumFetch(account, fetchImpl, `/backends/${encodeURIComponent(backend)}/configuration`);
+    } catch (error) {
+      if (!(error instanceof IbmError) || error.status === 401 || error.status === 403) throw error;
+      cfg = null;
+    }
+  }
+  const qasm = hardware ? qasmForIbmBackend(backend, nQubits, gates, cfg) : circuitToOpenQasm(nQubits, gates);
   const created = await submitSampler(account, fetchImpl, backend, qasm, shots);
   const jobId = created.id || created.job_id;
   if (!jobId) throw new IbmError("IBM did not return a job id. No counts were invented.", 502, "no_job_id");
