@@ -5,7 +5,7 @@
 import { kvGet, kvUpdate } from './store.js';
 import { CAPS, cutDegenerate, nearDuplicate, NO_REPEAT } from './antiloop.js';
 import { generate as geminiGenerate, hasKey as geminiHasKey } from './gemini.js';
-import { withReasoningProtocol } from './reasoning.js';
+import { withReasoningProtocol, enforcePathSearchAnswer } from './reasoning.js';
 
 const QAI2_BASE = () => (process.env.QAI2_BASE || 'https://mastercyril--qai-service-ollamamultiserver-serve.modal.run').replace(/\/$/, '');
 const QAI2_MODEL = () => process.env.QAI2_MODEL || 'josephdougherty483/qai2';
@@ -95,7 +95,13 @@ async function once(messages, o) {
       const model = typeof raw === 'object' && raw ? raw.model : undefined; let text = typeof raw === 'object' && raw ? raw.text : raw;
       if (fnName === 'qai2') await breakerRecord(true);
       const c = cutDegenerate(text); text = c.text;
-      const out = { text, via, engine: fnName === 'gemini' ? 'gemini' : fnName === 'qai2' ? 'modal-ollama' : 'gateway', model: model || (fnName === 'qai2' ? QAI2_MODEL() : fnName === 'backup' ? BACKUP_MODEL() : undefined), ms: Date.now() - t0, cut: c.cut || undefined };
+      let scheduleEnforced = false;
+      if (!o.json) {
+        const blob = (messages || []).filter((m) => m.role === 'user').map((m) => String(m.content || '')).join('\n');
+        const e = enforcePathSearchAnswer(blob, text);
+        text = e.text; scheduleEnforced = e.enforced;
+      }
+      const out = { text, via, engine: fnName === 'gemini' ? 'gemini' : fnName === 'qai2' ? 'modal-ollama' : 'gateway', model: model || (fnName === 'qai2' ? QAI2_MODEL() : fnName === 'backup' ? BACKUP_MODEL() : undefined), ms: Date.now() - t0, cut: (c.cut && !scheduleEnforced) || undefined, ...(scheduleEnforced ? { schedule_enforced: true } : {}) };
       if (o.json) { out.data = parseJsonLoose(text); if (!out.data) { errors.push(via + ': reply was not JSON'); continue; } }
       if (errors.length) out.notes = errors.slice();
       return out;

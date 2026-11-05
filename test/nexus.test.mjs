@@ -63,6 +63,17 @@ test('llm: penalties + token caps passed to QAI2 and backup; regenerate once on 
   assert.equal(calls.length, 2); assert.equal(r2.loop_broken, true); assert.equal(r2.text, llm.LOOP_BREAK); assert.ok(anti.similarity(r2.text, prev) < 0.6);
 });
 
+test('llm: path-search answer is replaced with the helper schedule', async () => {
+  reset();
+  script = ['Start at box 5 then 6, 7, 3, 2. That is 10 days.'];
+  const r = await llm.complete([{ role: 'user', content: 'A key is hidden in one of 7 boxes in a row. Each night it must move to an adjacent box. Each day you may open one box. How many days guarantee a catch?' }]);
+  assert.equal(r.via, 'qai2');
+  assert.equal(r.engine, 'modal-ollama');
+  assert.equal(r.schedule_enforced, true);
+  assert.match(r.text, /Search schedule: 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 \(10 days\)/);
+  assert.doesNotMatch(r.text, /box 5/);
+});
+
 test('llm: circuit breaker opens on Modal failures and skips QAI2', async () => {
   reset(); mock({ qai2Fails: true });
   await llm.complete([{ role: 'user', content: 'a' }]); await llm.complete([{ role: 'user', content: 'b' }]);
