@@ -18,6 +18,13 @@ Example: if the user said a tapered log is 10" at its base and never asked for a
 If a derived measurement IS required, it must stay consistent with the stated bounds (a piece 10" at its wide end cannot have an 11" average diameter).
 Answer the actual question using only the given data.
 
+HUMAN LOGIC (adversarial moving search)
+A target that MUST move to an adjacent cell each night is not a static search. Binary search and a lucky boxed day-count fail — the target can slip past a short sweep.
+Track possible positions day by day, or the two parity classes (even vs odd boxes). Position parity flips every night.
+Never claim a guarantee unless you show a schedule AND why no evade path remains. If you propose a short schedule, first try to construct a counterexample (a start box plus nightly moves that dodge every check). Example: checks 2, 3, 4 over 3 days are evaded by start=3 then 4 then 5.
+On a path of n boxes (search one box per day; target always moves to an adjacent box): a proven guarantee is the double interior sweep 2,3,...,n-1 then n-1,...,3,2, which takes 2(n-2) days for n>=3. For n=7 that is 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 (10 days): the first sweep catches even starters; if missed, the reverse sweep catches odd starters after the parity flip.
+Search exactly ONE box per day — never two or more on the same day. If a path-search STRUCTURE CHECK lists a sequence and guaranteed days, copy that schedule; do not replace it with binary search or a multi-box-per-day sweep.
+
 
 THINK OUTSIDE THE BOX (valid methods only)
 Breakthroughs come from people who think outside the proverbial box and from collective intelligence — not prestige-only paths. Explore unconventional but LEGAL attacks: invariants, normal/reduced forms, counterexamples, structure-first rewrites. Never invent illegal notation to sound clever.
@@ -91,15 +98,51 @@ export function extractCandidateWord(text) {
   return m2 ? m2[1].trim() : null;
 }
 
+
+const PATH_BOXES = /(?:(\d+)\s*[- ]?\s*box(?:es)?|(?:row|line|path)\s+of\s+(\d+)|(\d+)\s+(?:boxes|cells|rooms))/i;
+const PATH_SEARCHY = /\b(key|search|catch|guarantee|night|adjacent|moving|boxes|parity)\b/i;
+
+export function pathSearchPlan(n) {
+  const N = Number(n);
+  if (!Number.isInteger(N) || N < 3 || N > 80) return null;
+  const forward = [];
+  for (let i = 2; i <= N - 1; i++) forward.push(i);
+  const backward = [];
+  for (let i = N - 1; i >= 2; i--) backward.push(i);
+  const sequence = forward.concat(backward);
+  return { n: N, days: 2 * (N - 2), sequence };
+}
+
+export function pathSearchHint(userText) {
+  const t = String(userText || '');
+  const m = t.match(PATH_BOXES);
+  if (!m || !PATH_SEARCHY.test(t)) return '';
+  const n = Number(m[1] || m[2] || m[3]);
+  const plan = pathSearchPlan(n);
+  if (!plan) return '';
+  const seq = plan.sequence.join(', ');
+  return [
+    `STRUCTURE CHECK (deterministic path-search helper — moving target on a path of ${plan.n} boxes):`,
+    '  each night the target MUST move to an adjacent box, so its box number flips even/odd parity.',
+    '  binary search / a 3-day sweep is NOT a guarantee: e.g. checks 2, 3, 4 can be evaded by start=3 then 4 then 5.',
+    `  proven double interior sweep: ${seq}`,
+    `  guaranteed days: ${plan.days} (first half catches even starters; if missed, reverse sweep catches odd starters after the parity flip).`,
+    '  copy this sequence and day count. Search exactly one box per day. Do not invent a 3-day or 7-day substitute.',
+  ].join('\n');
+}
+
 export function structureHint(userText) {
   const t = String(userText || '');
+  const extras = [];
+  const psh = pathSearchHint(t);
+  if (psh) extras.push(psh);
   const looks = MATHY.test(t) || /\bw\s*=/.test(t);
-  if (!looks) return '';
+  if (!looks) return extras.join('\n\n');
   const word = extractCandidateWord(t);
-  if (!word) return '';
+  if (!word) return extras.join('\n\n');
   let rep;
-  try { rep = reducedWordReport(word); } catch { return ''; }
-  if (!rep.syllables.length) return '';
+  try { rep = reducedWordReport(word); } catch { return extras.join('\n\n'); }
+  if (!rep.syllables.length) return extras.join('\n\n');
   const lines = [
     'STRUCTURE CHECK (deterministic free-group helper — use this; do not invent division or commutativity):',
     `  copied word: ${rep.input}`,
@@ -115,7 +158,8 @@ export function structureHint(userText) {
   } else {
     lines.push('  therefore w = e (freely reduces to the empty word).');
   }
-  return lines.join('\n');
+  extras.push(lines.join('\n'));
+  return extras.join('\n\n');
 }
 
 /** Prepend protocol (+ optional structure hint) once. */
