@@ -19,6 +19,9 @@ assert.match(msgs[0].content, /STRUCTURE CHECK/);
 assert.match(msgs[0].content, /equals identity e: false/i);
 assert.match(msgs[0].content, /THINK OUTSIDE THE BOX/);
 assert.match(msgs[0].content, /EVIDENCE GATE/);
+assert.match(msgs[0].content, /STAY ON THE PROBLEM/);
+assert.match(msgs[0].content, /average diameter/i);
+assert.match(msgs[0].content, /did not ask for/i);
 
 const again = withReasoningProtocol(msgs);
 assert.equal(again.filter((m) => m.role === 'system' && /REASONING INTEGRITY/.test(m.content)).length, 1);
