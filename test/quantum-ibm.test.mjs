@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildHistogram as histogramFromSource, histogramStory as storyFromSource } from '../quantum-calculator/src/histogram.ts';
 import { buildHistogram as histogramFromBundle, histogramStory as storyFromBundle } from '../api/_lib/histogram.js';
-import { circuitToOpenQasm, extractIbmCounts, readIbmEnv } from '../api/_lib/ibm-quantum.js';
+import { circuitToOpenQasm, extractIbmCounts, ibmIsaQasm, qasmForIbmBackend, readIbmEnv } from '../api/_lib/ibm-quantum.js';
 import { handleQuantum } from '../api/_lib/quantum-route.js';
-import { bellGates } from '../quantum-calculator/src/engine.ts';
+import { bellGates, buildTemplate, cAdd, cMul, ryGate, rzGate } from '../quantum-calculator/src/engine.ts';
 
 const TOKEN = 'test-ibm-api-key-not-a-real-secret';
 const IAM = 'iam-bearer-token-not-the-api-key';
@@ -48,6 +48,23 @@ function envWithToken(label, extra = {}) {
 
 function iamStep() {
   return { body: { access_token: IAM, expires_in: 3600 } };
+}
+
+function lineCoupling(n = 32) {
+  const edges = [];
+  for (let i = 0; i < n - 1; i++) edges.push([i, i + 1], [i + 1, i]);
+  return edges;
+}
+
+function heronConfigStep() {
+  return {
+    body: {
+      backend_name: 'ibm_fez',
+      n_qubits: 156,
+      basis_gates: ['cz', 'id', 'rz', 'sx', 'x'],
+      coupling_map: lineCoupling(32),
+    },
+  };
 }
 
 test('histogram bundle matches the TypeScript chart model', () => {
@@ -177,6 +194,7 @@ test('IBM mode without confirm does not call IBM', async () => {
 test('mocked IBM Bell result becomes an IBM histogram and the token stays off the response', async () => {
   const { fn, calls } = scriptedFetch([
     iamStep(),
+    heronConfigStep(),
     { body: { id: 'job-bell-1', backend: 'ibm_fez' } },
     { body: { id: 'job-bell-1', backend: 'ibm_fez', status: 'Completed' } },
     { body: { counts: { '00': 400, '11': 624 } } },
@@ -209,21 +227,25 @@ test('mocked IBM Bell result becomes an IBM histogram and the token stays off th
   assert.equal(blob.includes(IAM), false);
   assert.equal(calls[0].url, 'https://iam.cloud.ibm.com/identity/token');
   assert.match(String(calls[0].init.body), new RegExp(`apikey=${TOKEN}`));
-  assert.equal(calls[1].url, 'https://quantum.cloud.ibm.com/api/v1/jobs');
-  assert.equal(calls[1].init.headers.Authorization, `Bearer ${IAM}`);
-  assert.equal(calls[1].init.headers['Service-CRN'], CRN);
-  assert.equal(String(calls[1].init.body).includes(TOKEN), false);
-  const submitted = JSON.parse(calls[1].init.body);
+  assert.equal(calls[1].url, 'https://quantum.cloud.ibm.com/api/v1/backends/ibm_fez/configuration');
+  assert.equal(calls[2].url, 'https://quantum.cloud.ibm.com/api/v1/jobs');
+  assert.equal(calls[2].init.headers.Authorization, `Bearer ${IAM}`);
+  assert.equal(calls[2].init.headers['Service-CRN'], CRN);
+  assert.equal(String(calls[2].init.body).includes(TOKEN), false);
+  const submitted = JSON.parse(calls[2].init.body);
   assert.equal(submitted.program_id, 'sampler');
   assert.equal(submitted.backend, 'ibm_fez');
-  assert.match(submitted.params.pubs[0][0], /h q\[0\];/);
-  assert.match(submitted.params.pubs[0][0], /cx q\[0\], q\[1\];/);
+  assert.equal(submitted.params.options.transpilation, undefined);
+  assert.match(submitted.params.pubs[0][0], /sx q\[0\];/);
+  assert.match(submitted.params.pubs[0][0], /cz q\[0\], q\[1\];/);
+  assert.doesNotMatch(submitted.params.pubs[0][0], /\bry\(|\bh q\[|\bcx q\[/);
   assert.equal(calls.some((call) => call.url.includes('/results')), true);
 });
 
 test('qiskit count strings are reversed so qubit 0 is the left bit', async () => {
   const { fn } = scriptedFetch([
     iamStep(),
+    heronConfigStep(),
     { body: { id: 'job-order', backend: 'ibm_kingston' } },
     { body: { id: 'job-order', backend: 'ibm_kingston', status: 'Completed' } },
     { body: { results: [{ data: { c: { '01': 30, '10': 70 } } }] } },
@@ -252,6 +274,7 @@ test('BitArray shots become histogram counts', () => {
 test('a queued IBM job stays pending and does not invent counts', async () => {
   const { fn, calls } = scriptedFetch([
     iamStep(),
+    heronConfigStep(),
     { body: { id: 'job-wait', backend: 'ibm_fez' } },
     { body: { id: 'job-wait', backend: 'ibm_fez', status: 'Queued' } },
   ]);
@@ -275,6 +298,7 @@ test('a queued IBM job stays pending and does not invent counts', async () => {
 test('a failed IBM job shows the IBM error and no counts', async () => {
   const { fn } = scriptedFetch([
     iamStep(),
+    heronConfigStep(),
     { body: { id: 'job-fail', backend: 'ibm_fez' } },
     { body: { id: 'job-fail', backend: 'ibm_fez', status: 'Failed', state: { status: 'Failed', reason: 'backend offline' } } },
   ]);
@@ -327,7 +351,185 @@ test('OpenQASM expands chamber gates and refuses a 250-qubit IBM submit', () => 
   assert.match(qasm, /rz\(pi\/3\) q\[2\]/);
   assert.match(qasm, /cx q\[0\], q\[1\]/);
   assert.throws(() => circuitToOpenQasm(250, [{ name: 'H', qubits: [0] }]), /32 qubits/);
+  assert.throws(() => ibmIsaQasm(250, [{ name: 'H', qubits: [0] }]), /32 qubits/);
 });
+
+test('Ry decomposes into rz and sx, and CX follows the backend basis', () => {
+  const ry = ibmIsaQasm(1, [{ name: 'Ry', qubits: [0], theta: Math.PI / 5 }]);
+  assert.doesNotMatch(ry, /\bry\(|\bh q\[|\bcx |\bcz |\becr /);
+  assert.match(ry, /sx q\[0\];/);
+  assert.match(ry, /rz\(/);
+  assert.ok(overlap(runQasm(ry), apply1([one(), zero()], 0, ryGate(Math.PI / 5))) > 1 - 1e-8);
+
+  const chamber = ibmIsaQasm(3, [
+    { name: 'CACP', qubits: [0] },
+    { name: 'CPAR', qubits: [1] },
+    { name: 'AQBB', qubits: [2] },
+    { name: 'H', qubits: [0] },
+    { name: 'S', qubits: [1] },
+    { name: 'T', qubits: [2] },
+  ]);
+  assert.doesNotMatch(chamber, /\bry\(|\bp\(|\bh q\[|\bs q\[|\bt q\[/);
+  assert.match(chamber, /rz\(pi\/3\) q\[0\]/);
+  assert.match(chamber, /sx q\[1\]/);
+  assert.match(chamber, /rz\(pi\/3\) q\[2\]/);
+
+  const qsam = buildTemplate('qsam-12');
+  const placed = ibmIsaQasm(qsam.nQubits, qsam.gates, {
+    backend: 'ibm_fez',
+    basisGates: ['cz', 'id', 'rz', 'sx', 'x'],
+    couplingMap: lineCoupling(12),
+  });
+  assert.doesNotMatch(placed, /\bry\(|\bh q\[|\bcx q\[|\bp\(/);
+  assert.equal((placed.match(/\bcz /g) || []).length, 11);
+  assert.match(placed, /c = measure q;/);
+
+  const heronBell = ibmIsaQasm(2, bellGates(), {
+    basisGates: ['cz', 'rz', 'sx', 'x'],
+    couplingMap: lineCoupling(2),
+  });
+  const bell = [c(1 / Math.sqrt(2)), zero(), zero(), c(1 / Math.sqrt(2))];
+  assert.ok(overlap(runQasm(heronBell), bell) > 1 - 1e-8);
+
+  const eagle = ibmIsaQasm(2, bellGates(), {
+    backend: 'ibm_sherbrooke',
+    basisGates: ['ecr', 'id', 'rz', 'sx', 'x'],
+    couplingMap: [[1, 0]],
+  });
+  assert.match(eagle, /ecr q\[1\], q\[0\];/);
+  assert.doesNotMatch(eagle, /\bry\(|\bcx |\bcz /);
+  assert.ok(overlap(runQasm(eagle), bell) > 1 - 1e-8);
+
+  const moved = ibmIsaQasm(2, bellGates(), {
+    basisGates: ['cz', 'sx', 'x', 'rz'],
+    couplingMap: [[4, 5], [5, 4]],
+  });
+  assert.match(moved, /cz q\[4\], q\[5\];/);
+  assert.match(moved, /c\[0\] = measure q\[4\];/);
+  assert.match(moved, /c\[1\] = measure q\[5\];/);
+  assert.ok(overlap(logicalState(runQasm(moved), [4, 5]), bell) > 1 - 1e-8);
+
+  const routed = ibmIsaQasm(3, [
+    { name: 'H', qubits: [0] },
+    { name: 'CX', qubits: [0, 2] },
+  ], { basisGates: ['cz', 'rz', 'sx', 'x'], couplingMap: lineCoupling(3) });
+  assert.doesNotMatch(routed, /\bcx |\bry\(/);
+  const routedLayout = [...routed.matchAll(/c\[(\d+)\] = measure q\[(\d+)\];/g)];
+  const layout = routedLayout.length
+    ? routedLayout.sort((a, b) => Number(a[1]) - Number(b[1])).map((match) => Number(match[2]))
+    : [0, 1, 2];
+  const ghzLike = Array.from({ length: 8 }, () => zero());
+  ghzLike[0] = c(1 / Math.sqrt(2));
+  ghzLike[1 | 4] = c(1 / Math.sqrt(2));
+  assert.ok(overlap(logicalState(runQasm(routed), layout), ghzLike) > 1 - 1e-8);
+
+  assert.throws(() => ibmIsaQasm(3, [
+    { name: 'CX', qubits: [0, 1] },
+    { name: 'CX', qubits: [1, 2] },
+  ], { basisGates: ['cz'], couplingMap: [[0, 1], [2, 3]] }), /no path of 3/);
+
+  const simulator = qasmForIbmBackend('ibm_qasm_simulator', 1, [{ name: 'Ry', qubits: [0], theta: 0.4 }]);
+  assert.match(simulator, /ry\(/);
+  assert.doesNotMatch(simulator, /\bsx /);
+});
+
+function c(re, im = 0) {
+  return { re, im };
+}
+
+function zero() {
+  return c(0, 0);
+}
+
+function one() {
+  return c(1, 0);
+}
+
+const SX = [[c(0.5, 0.5), c(0.5, -0.5)], [c(0.5, -0.5), c(0.5, 0.5)]];
+const X = [[c(0), c(1)], [c(1), c(0)]];
+const s2 = 1 / Math.sqrt(2);
+const ECR = [
+  [c(0), c(s2), c(0), c(0, s2)],
+  [c(s2), c(0), c(0, -s2), c(0)],
+  [c(0), c(0, s2), c(0), c(s2)],
+  [c(0, -s2), c(0), c(s2), c(0)],
+];
+
+function parseAngle(text) {
+  if (text === 'pi') return Math.PI;
+  if (text === '-pi') return -Math.PI;
+  const frac = text.match(/^(-?)pi\/(\d+)$/);
+  if (frac) return (frac[1] ? -1 : 1) * Math.PI / Number(frac[2]);
+  return Number(text);
+}
+
+function apply1(state, q, mat) {
+  const bit = 1 << q;
+  const out = state.map(() => zero());
+  for (let i = 0; i < state.length; i++) {
+    if (i & bit) continue;
+    const j = i | bit;
+    out[i] = cAdd(cMul(mat[0][0], state[i]), cMul(mat[0][1], state[j]));
+    out[j] = cAdd(cMul(mat[1][0], state[i]), cMul(mat[1][1], state[j]));
+  }
+  return out;
+}
+
+function apply2(state, qLow, qHigh, mat) {
+  const low = 1 << qLow;
+  const high = 1 << qHigh;
+  const out = state.map(() => zero());
+  for (let i = 0; i < state.length; i++) {
+    if ((i & low) || (i & high)) continue;
+    const idx = [i, i | low, i | high, i | low | high];
+    for (let row = 0; row < 4; row++) {
+      let acc = zero();
+      for (let col = 0; col < 4; col++) acc = cAdd(acc, cMul(mat[row][col], state[idx[col]]));
+      out[idx[row]] = acc;
+    }
+  }
+  return out;
+}
+
+function runQasm(qasm) {
+  const width = Number(qasm.match(/qubit\[(\d+)\]/)[1]);
+  let state = Array.from({ length: 2 ** width }, () => zero());
+  state[0] = one();
+  for (const line of qasm.split('\n')) {
+    const rz = line.match(/^rz\(([^)]+)\) q\[(\d+)\];$/);
+    const oneQ = line.match(/^(sx|x) q\[(\d+)\];$/);
+    const two = line.match(/^(cz|ecr) q\[(\d+)\], q\[(\d+)\];$/);
+    if (rz) state = apply1(state, Number(rz[2]), rzGate(parseAngle(rz[1])));
+    else if (oneQ) state = apply1(state, Number(oneQ[2]), oneQ[1] === 'sx' ? SX : X);
+    else if (two && two[1] === 'cz') {
+      const a = Number(two[2]);
+      const b = Number(two[3]);
+      const mask = (1 << a) | (1 << b);
+      state = state.map((amp, i) => ((i & mask) === mask ? c(-amp.re, -amp.im) : amp));
+    } else if (two) state = apply2(state, Number(two[2]), Number(two[3]), ECR);
+  }
+  return state;
+}
+
+function logicalState(state, layout) {
+  const out = Array.from({ length: 2 ** layout.length }, () => zero());
+  for (let phys = 0; phys < state.length; phys++) {
+    let logical = 0;
+    for (let i = 0; i < layout.length; i++) if ((phys >> layout[i]) & 1) logical |= 1 << i;
+    out[logical] = cAdd(out[logical], state[phys]);
+  }
+  return out;
+}
+
+function overlap(left, right) {
+  let re = 0;
+  let im = 0;
+  for (let i = 0; i < left.length; i++) {
+    re += left[i].re * right[i].re + left[i].im * right[i].im;
+    im += left[i].re * right[i].im - left[i].im * right[i].re;
+  }
+  return re * re + im * im;
+}
 
 test('the calculator source does not read the IBM token', () => {
   const page = fs.readFileSync('quantum-calculator/src/QuantumCalculator.tsx', 'utf8');
