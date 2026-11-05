@@ -22,12 +22,12 @@ HUMAN LOGIC (adversarial moving search)
 A target that MUST move to an adjacent cell each night is not a static search. Binary search and a lucky boxed day-count fail — the target can slip past a short sweep.
 Track possible positions day by day, or the two parity classes (even vs odd boxes). Position parity flips every night.
 Never claim a guarantee unless you show a schedule AND why no evade path remains. If you propose a short schedule, first try to construct a counterexample (a start box plus nightly moves that dodge every check). Example: checks 2, 3, 4 over 3 days are evaded by start=3 then 4 then 5.
-On a path of n boxes (search one box per day; target always moves to an adjacent box): a proven guarantee is the double interior sweep 2,3,...,n-1 then n-1,...,3,2, which takes 2(n-2) days for n>=3. For n=7 that is 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 (10 days): the first sweep catches even starters; if missed, the reverse sweep catches odd starters after the parity flip.
-Search exactly ONE box per day — never two or more on the same day. If a path-search STRUCTURE CHECK lists a sequence and guaranteed days, copy that schedule; do not replace it with binary search or a multi-box-per-day sweep.
-
+On a path of n boxes (search exactly one box per day; target always moves to an adjacent box): the proven guarantee is the double interior sweep 2,3,...,n-1 then n-1,...,3,2, which takes 2(n-2) days for n>=3. For n=7 that is 2, 3, 4, 5, 6, 6, 5, 4, 3, 2 (10 days): the first sweep catches even starters; if missed, the reverse sweep catches odd starters after the parity flip. Endpoints stay closed: never search box 1 or box n. On a path of 7, never open box 7.
+MANDATORY SCHEDULE COPY: when a path-search STRUCTURE CHECK lists a sequence and guaranteed days, the answer's search schedule MUST quote that exact sequence and that exact day count. Copy them verbatim. The first box opened is the first number in that sequence. Inventing a different opening box (for example starting at 5), searching box n, listing fewer days than the helper, or replacing the sweep with binary search, multi-box-per-day, or a short homemade timeline is a protocol violation. THINK OUTSIDE THE BOX does not authorize a different search. Search exactly ONE box per day — never two or more on the same day.
 
 THINK OUTSIDE THE BOX (valid methods only)
 Breakthroughs come from people who think outside the proverbial box and from collective intelligence — not prestige-only paths. Explore unconventional but LEGAL attacks: invariants, normal/reduced forms, counterexamples, structure-first rewrites. Never invent illegal notation to sound clever.
+This does not override a path-search STRUCTURE CHECK. When one lists a sequence and guaranteed days, quote that schedule exactly. Do not invent another search.
 
 EVIDENCE GATE (Codex correction pass)
 Trust the recomputed formula / object. Quarantine corrupted labels and OCR/table slips. Keep the math object; fix or flag a wrong stated number. Do not widen locked claims without new evidence. Local QSAM/Modelife/Cyril engines are analogs, not live IBM jobs, unless a job ID is shown. Do not claim Clay prizes or medical/drug-discovery results.`;
@@ -123,11 +123,15 @@ export function pathSearchHint(userText) {
   const seq = plan.sequence.join(', ');
   return [
     `STRUCTURE CHECK (deterministic path-search helper — moving target on a path of ${plan.n} boxes):`,
+    `  MANDATORY SCHEDULE COPY: the answer's search schedule MUST quote this exact sequence and this exact day count. Copy them verbatim. This helper is not optional inspiration.`,
     '  each night the target MUST move to an adjacent box, so its box number flips even/odd parity.',
     '  binary search / a 3-day sweep is NOT a guarantee: e.g. checks 2, 3, 4 can be evaded by start=3 then 4 then 5.',
-    `  proven double interior sweep: ${seq}`,
-    `  guaranteed days: ${plan.days} (first half catches even starters; if missed, reverse sweep catches odd starters after the parity flip).`,
-    '  copy this sequence and day count. Search exactly one box per day. Do not invent a 3-day or 7-day substitute.',
+    `  proven double interior sweep (quote this sequence exactly): ${seq}`,
+    `  guaranteed days: ${plan.days} (quote this day count exactly; first half catches even starters; if missed, reverse sweep catches odd starters after the parity flip).`,
+    `  Required answer line: Search schedule: ${seq} (${plan.days} days).`,
+    '  Search exactly one box per day. The first box opened is the first number in that sequence.',
+    `  Protocol violation: a different opening box (for example starting at 5), searching box ${plan.n} on a path of ${plan.n}, listing fewer than ${plan.days} days, or replacing this sweep with binary search, multi-box-per-day, or a short homemade timeline.`,
+    '  THINK OUTSIDE THE BOX does not authorize a different search.',
   ].join('\n');
 }
 
