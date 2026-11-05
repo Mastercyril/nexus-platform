@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test": "node --disable-warning=ExperimentalWarning scripts/emit-quantum-engine.mjs && node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.mjs",
     "test:quantum": "node --experimental-strip-types --test test/quantum-engine.test.mjs",
-    "build:quantum": "vite build --config quantum-calculator/vite.config.ts",
+    "build:quantum": "node --disable-warning=ExperimentalWarning scripts/emit-quantum-engine.mjs && vite build --config quantum-calculator/vite.config.ts",
     "dev:quantum": "vite --config quantum-calculator/vite.config.ts",
     "typecheck:quantum": "tsc -p quantum-calculator/tsconfig.json --noEmit"
   },

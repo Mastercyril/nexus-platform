@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CODEX_G,
+  DEFAULT_QSAM_BITS,
+  RTC_PROTOCOL,
   bellGates,
+  codexGates,
+  qsamBitGates,
+  qsamKernel12Gates,
+  qsamWeightedTheta,
   cAbs2,
   circuitTemplates,
   displayScores,
@@ -161,4 +168,26 @@ test('display scores stay constants and formulas, and named templates exist', ()
   }
   const crypto = circuitTemplates().find((template) => template.id === 'cryptanalysis-250');
   assert.equal(crypto.gates.length, makeSupremacy(250, 4).length);
+});
+
+test('QSAM kernel, QSAM bits, and Codex reuse the existing angle formulas', () => {
+  assert.equal(RTC_PROTOCOL, null);
+  const bits = DEFAULT_QSAM_BITS;
+  assert.equal(bits, '10110010');
+  const kernel = qsamKernel12Gates(bits);
+  assert.equal(kernel.length, 12);
+  assert.equal(kernel[0].name, 'Ry');
+  assert.ok(Math.abs(kernel[0].theta - qsamWeightedTheta(1, 0, bits.length)) < 1e-12);
+  assert.ok(Math.abs(kernel[1].theta - qsamWeightedTheta(0, 1, bits.length)) < 1e-12);
+  const weighted = qsamBitGates(bits);
+  assert.equal(weighted.length, 8);
+  assert.ok(Math.abs(weighted[0].theta - kernel[0].theta) < 1e-12);
+  const hand = (Math.PI / 2) * 1 + (Math.PI / 8) * (1 / ((1 / 8) ** 2 + 0.1));
+  assert.ok(Math.abs(weighted[0].theta - hand) < 1e-12);
+  const codex = codexGates(bits);
+  assert.equal(codex.length, 8);
+  assert.ok(Math.abs(codex[0].theta - (Math.PI / 2 + CODEX_G * Math.PI / 8)) < 1e-12);
+  assert.ok(Math.abs(codex[1].theta - (CODEX_G * Math.PI / 8)) < 1e-12);
+  const names = circuitTemplates().map((template) => template.name);
+  for (const name of ['QSAM kernel 12', 'QSAM bits', 'Codex 8', 'Chamber locals']) assert.ok(names.includes(name), name);
 });

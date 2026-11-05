@@ -62,6 +62,21 @@ The site root is this repository. `vercel.json` sets clean URLs and security hea
 npx vercel --prod
 ```
 
+## IBM Quantum token
+
+The calculator at `/quantum/` runs the local simulator unless IBM Quantum is selected and the submit checkbox is confirmed. Real jobs use `api/quantum.js`. The token is server-only.
+
+In the Vercel project: **Settings → Environment Variables**. Add these for **Production** and **Preview**, then redeploy. Do not use a `NEXT_PUBLIC_` or `VITE_` name. Do not commit the value.
+
+| Name | Value |
+|------|--------|
+| `IBM_QUANTUM_TOKEN` | IBM Cloud API key from the IBM Quantum Platform dashboard. `QISKIT_IBM_TOKEN` is accepted as the same key. |
+| `QISKIT_IBM_INSTANCE` | Service CRN for the Quantum Compute instance. `IBM_QUANTUM_CRN` is accepted. If this is unset and the key can see exactly one quantum instance, the route uses that instance. |
+
+Optional: `IBM_QUANTUM_REGION` (`us-east` or `eu-de`) and `IBM_QUANTUM_API_VERSION` (default `2026-04-15`).
+
+Local Bell runs do not need the token. If IBM mode is submitted without `IBM_QUANTUM_TOKEN`, the API returns an error and does not invent counts. IBM submits on this route are capped at 32 qubits, 400 gates, and 8192 shots. The endpoint is as public as the site; the caps and the confirm flag are what keep a casual request from spending quota.
+
 ## Layout
 
 | Path | What |
@@ -74,8 +89,9 @@ npx vercel --prod
 | `scripts/compare.mjs` | QAI2 ↔ OpenAI harness |
 | `api/` | Serverless `/api/chat` proxy (kept; gateway key is env-only) |
 | `argon/`, `astra/`, `colab/`, `library/`, `modelfiles/`, `nexus/`, `qai2/` | Platform pages and model sources (kept) |
-| `quantum-calculator/` | Quantum Calculator source: classical dual-mode simulator (dense ≤16 qubits, sparse above) and the React page |
+| `quantum-calculator/` | Quantum Calculator source: local dual-mode simulator (dense ≤16 qubits, sparse above), QSAM/Codex templates, and the React page |
 | `quantum/` | Built calculator, linked from the hub. Rebuild with `npm run build:quantum` |
+| `api/quantum.js` | `simulate` runs the local engine. `ibm` calls IBM Quantum only when `IBM_QUANTUM_TOKEN` is set on the server |
 | `qai2-runner.html`, `argon-console.html` | Companion consoles (kept) |
 
 ## What the hub does

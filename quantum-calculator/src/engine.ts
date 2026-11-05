@@ -1,6 +1,6 @@
 // Local classical quantum-circuit simulator for the Nexus Quantum Calculator.
 // Dense state vector for n <= 16. Sparse Map of non-zero amplitudes for n > 16.
-// This never submits a job to IBM Quantum or any other QPU.
+// This module never contacts IBM. /api/quantum is the only path that can submit a job.
 
 export interface Complex {
   re: number;
@@ -66,6 +66,8 @@ export interface CircuitTemplate {
   shots: number;
   gates: CircuitGate[];
   note: string;
+  /** Where the gate list came from. Display scores are still the prototype constants. */
+  source?: string;
 }
 
 export interface GateSpec {
@@ -536,6 +538,145 @@ export function makeSupremacy(nQubits: number, depth: number): CircuitGate[] {
   return gates;
 }
 
+/** Default bit string shared by the QAI2 page cell (`10110010`). */
+export const DEFAULT_QSAM_BITS = "10110010";
+
+/** Codex/QLink g_f from prompts.js. Not a fitted constant from this run. */
+export const CODEX_G = 1.058;
+
+/**
+ * RTC: this repository has no real-time circuit protocol.
+ * Searched for "rtc", "RTC", and "real-time circuit".
+ * The QAI2 page's "runtime" is an Ollama/Colab tunnel, not a circuit scheduler.
+ * kernel.js SCORE scores chat answers. Its ESCORT entry is a Modelife clock name.
+ * escortSuppression and scoreFidelity below stay the prototype constants already in this file.
+ */
+export const RTC_PROTOCOL = null;
+
+export function cleanBits(bits: string | undefined, fallback = DEFAULT_QSAM_BITS): string {
+  const cleaned = String(bits ?? "").replace(/[^01]/g, "");
+  return cleaned.length ? cleaned : fallback.replace(/[^01]/g, "") || "0";
+}
+
+/** g = 1/(w^2+0.1), w = (index+1)/nBits. engines.js qsam and kernel.js qsam12. */
+export function qsamWeight(index: number, nBits: number): number {
+  const w = (index + 1) / nBits;
+  return 1 / (w * w + 0.1);
+}
+
+/** θ = bit·π/2 + g·π/8. */
+export function qsamWeightedTheta(bit: number, index: number, nBits: number): number {
+  return (Math.PI / 2) * bit + (Math.PI / 8) * qsamWeight(index, nBits);
+}
+
+/** engines.js qsam: one Ry per bit. n is the bit length, including when it is not 12. */
+export function qsamBitGates(bits: string): CircuitGate[] {
+  const b = cleanBits(bits);
+  const n = b.length;
+  return [...b].map((ch, i) => ({
+    name: "Ry",
+    qubits: [i],
+    theta: qsamWeightedTheta(ch === "1" ? 1 : 0, i, n),
+  }));
+}
+
+/** kernel.js qsam12: twelve Ry gates, bits cycled, w = (i+1)/bitLength. */
+export function qsamKernel12Gates(bits: string): CircuitGate[] {
+  const b = cleanBits(bits);
+  const n = b.length;
+  const gates: CircuitGate[] = [];
+  for (let i = 0; i < 12; i++) {
+    const bit = b[i % n] === "1" ? 1 : 0;
+    gates.push({ name: "Ry", qubits: [i], theta: qsamWeightedTheta(bit, i, n) });
+  }
+  return gates;
+}
+
+/** prompts.js Codex/QLink: θ = bit·π/2 + g·π/8, g default 1.058. */
+export function codexGates(bits: string, g = CODEX_G): CircuitGate[] {
+  const b = cleanBits(bits);
+  return [...b].map((ch, i) => ({
+    name: "Ry",
+    qubits: [i],
+    theta: (ch === "1" ? 1 : 0) * (Math.PI / 2) + g * (Math.PI / 8),
+  }));
+}
+
+/** The three local unitaries already defined above, plus the CX ladder pattern. */
+export function chamberLocalGates(): CircuitGate[] {
+  return [
+    { name: "H", qubits: [0] },
+    { name: "CACP", qubits: [0] },
+    { name: "CPAR", qubits: [1] },
+    { name: "AQBB", qubits: [2] },
+    { name: "CX", qubits: [0, 1] },
+    { name: "CX", qubits: [1, 2] },
+  ];
+}
+
+export function buildTemplate(id: string, opts?: { bits?: string; shots?: number }): CircuitTemplate {
+  const shots = opts?.shots;
+  if (id === "qsam-kernel-12") {
+    return {
+      id,
+      name: "QSAM kernel 12",
+      nQubits: 12,
+      shots: shots ?? 1024,
+      gates: qsamKernel12Gates(opts?.bits ?? DEFAULT_QSAM_BITS),
+      note: "kernel.js qsam12: θ = bit·π/2 + g·π/8, g = 1/(w²+0.1), w = (i+1)/n, n = bit length. Twelve Ry gates, bits cycled. Not the G-factor QSAM-12 template.",
+      source: "kernel.js qsam12",
+    };
+  }
+  if (id === "qsam-bits") {
+    const gates = qsamBitGates(opts?.bits ?? DEFAULT_QSAM_BITS);
+    return {
+      id,
+      name: "QSAM bits",
+      nQubits: gates.length,
+      shots: shots ?? 1024,
+      gates,
+      note: "engines.js qsam: one Ry per bit, same θ and g as kernel.js. Default bits 10110010 from the QAI2 page cell.",
+      source: "engines.js qsam",
+    };
+  }
+  if (id === "codex-8") {
+    const gates = codexGates(opts?.bits ?? DEFAULT_QSAM_BITS);
+    return {
+      id,
+      name: "Codex 8",
+      nQubits: gates.length,
+      shots: shots ?? 1024,
+      gates,
+      note: "prompts.js Codex/QLink: θ = bit·π/2 + 1.058·π/8. Ry only. Default bits 10110010. The qai2 page cell uses this g.",
+      source: "prompts.js Codex/QLink",
+    };
+  }
+  const found = circuitTemplates().find((template) => template.id === id);
+  if (!found) throw new Error(`Unknown template ${id}`);
+  if (shots == null) return found;
+  return { ...found, shots, gates: found.gates.map((gate) => ({ ...gate, qubits: [...gate.qubits] })) };
+}
+
+export function templateCatalog(): Array<{
+  id: string;
+  name: string;
+  nQubits: number;
+  shots: number;
+  gates: number;
+  note: string;
+  source: string;
+}> {
+  return circuitTemplates().map((template) => ({
+    id: template.id,
+    name: template.name,
+    nQubits: template.nQubits,
+    shots: template.shots,
+    gates: template.gates.length,
+    note: template.note,
+    source: template.source || "quantum-calculator/src/engine.ts",
+  }));
+}
+
 export function circuitTemplates(): CircuitTemplate[] {
   return [
     {
@@ -601,6 +742,42 @@ export function circuitTemplates(): CircuitTemplate[] {
       shots: 256,
       gates: qsamGates(20),
       note: "Same QSAM angles at 20 qubits. The product state fills about 2^20 sparse entries and can take a few seconds. It is not the Kotlin θ=π/n encoder.",
+    },
+    {
+      id: "qsam-kernel-12",
+      name: "QSAM kernel 12",
+      nQubits: 12,
+      shots: 1024,
+      gates: qsamKernel12Gates(DEFAULT_QSAM_BITS),
+      note: "kernel.js qsam12: θ = bit·π/2 + g·π/8, g = 1/(w²+0.1), w = (i+1)/n, n = bit length. Twelve Ry gates, bits cycled. Not the G-factor QSAM-12 template.",
+      source: "kernel.js qsam12",
+    },
+    {
+      id: "qsam-bits",
+      name: "QSAM bits",
+      nQubits: DEFAULT_QSAM_BITS.length,
+      shots: 1024,
+      gates: qsamBitGates(DEFAULT_QSAM_BITS),
+      note: "engines.js qsam: one Ry per bit, same θ and g as kernel.js. Default bits 10110010 from the QAI2 page cell.",
+      source: "engines.js qsam",
+    },
+    {
+      id: "codex-8",
+      name: "Codex 8",
+      nQubits: DEFAULT_QSAM_BITS.length,
+      shots: 1024,
+      gates: codexGates(DEFAULT_QSAM_BITS),
+      note: "prompts.js Codex/QLink: θ = bit·π/2 + 1.058·π/8. Ry only. Default bits 10110010. The qai2 page cell uses this g.",
+      source: "prompts.js Codex/QLink",
+    },
+    {
+      id: "chamber-locals",
+      name: "Chamber locals",
+      nQubits: 3,
+      shots: 1024,
+      gates: chamberLocalGates(),
+      note: "CACP, CPAR, and AQBB as already defined in this engine, then a CX ladder. Not a new protocol.",
+      source: "engine CACP / CPAR / AQBB",
     },
     {
       id: "supremacy-50",

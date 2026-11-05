@@ -36,7 +36,7 @@
 | Gemini | Optional compare | key in Settings |
 | Android | Companion app | AI Studio → NexusApp repo |
 | Platform pages | WordPress embeds and consoles | `nexus/`, `qai2/`, `argon/`, `library/`, `astra/`, plus `qai2-runner.html` and `argon-console.html` |
-| Quantum Calculator | Local classical circuit simulator | `quantum-calculator/` source, built page at `quantum/` |
+| Quantum Calculator | Local simulator by default; IBM Quantum only when chosen | `quantum-calculator/` source, `api/quantum.js`, built page at `quantum/` |
 | Server proxy | Optional `/api/chat` (Vercel AI Gateway) | `api/chat.js` — key is env-only, not used by the polished hub path |
 
 ## API shapes (QAI2 / Modal)
@@ -61,7 +61,9 @@ Cold starts on Modal can take tens of seconds — probes may time out once, then
 
 See `kernel.js`: answers are scored before release (PASS ≥ 0.72, HOLD retry Deep, FAIL warn). Modelife clocks tick vitals in the header bar. Local QSAM / Cyril engines are **analogs**, not live IBM jobs.
 
-The Quantum Calculator (`/quantum/`) is the same kind of local tool: a classical state-vector simulator in the browser. Dense vectors cover n ≤ 16. A sparse map covers structured circuits above that. Shot counts, probabilities, von Neumann entropy, active-state count, and execution time come from that run. The page also shows prototype display scores (fixed constants and formulas of n). Those scores are not hardware results, and the page does not submit IBM jobs.
+The Quantum Calculator (`/quantum/`) runs locally unless the page is switched to IBM Quantum and the submit is confirmed. Dense vectors cover n ≤ 16. A sparse map covers structured circuits above that. Shot counts, probabilities, von Neumann entropy, active-state count, and execution time come from that local run. The page also shows prototype display scores (fixed constants and formulas of n): `escortSuppression` 348 and `scoreFidelity` 98.5 are those constants, not the kernel.js chat SCORE gate. QSAM-12 / QSAM-20 use the calculator Ry/Rz angles. QSAM kernel 12 and QSAM bits reuse `kernel.js` / `engines.js`. Codex 8 reuses the prompts.js g = 1.058 angle. There is no RTC protocol in this repo.
+
+IBM jobs go through `POST /api/quantum` with `mode: "ibm"`. The server reads `IBM_QUANTUM_TOKEN` (or `QISKIT_IBM_TOKEN`) and `QISKIT_IBM_INSTANCE` from the environment, exchanges the key at IBM Cloud IAM, and calls the Quantum Compute REST API. The token is not sent to the browser. Local runs are labeled “Local simulator”. IBM counts are labeled “IBM · {backend}”. A missing token is an error, not a made-up distribution.
 
 ## Compare harness
 
