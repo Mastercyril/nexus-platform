@@ -271,6 +271,48 @@ test('BitArray shots become histogram counts', () => {
   assert.deepEqual(extracted.counts, { '10': 2, '01': 1 });
 });
 
+test('Sampler REST hex samples become qubit-0-left shot counts', () => {
+  // Shape from the Sampler REST guide: results[0].data.c.samples === ['0x3', '0x0', ...].
+  // A 2-qubit Bell job returns this shape. The low bit is qubit 0, printed on the left:
+  // 0x0 -> 00, 0x1 -> 10, 0x2 -> 01, 0x3 -> 11.
+  const samples = [
+    '0x3', '0x0', '0x2', '0x1', '0x0', '0x3', '0x0', '0x3', '0x1', '0x2',
+    '0x2', '0x0', '0x2', '0x0', '0x3', '0x3', '0x2', '0x0', '0x1', '0x0',
+  ];
+  const shots = samples.length;
+  const extracted = extractIbmCounts({
+    results: [{ data: { c: { samples } } }],
+  }, 2, shots);
+  assert.equal(extracted.countsFrom, 'samples');
+  assert.deepEqual(extracted.counts, { '00': 7, '10': 3, '01': 5, '11': 5 });
+  assert.equal(Object.values(extracted.counts).reduce((sum, count) => sum + count, 0), shots);
+
+  const meas = extractIbmCounts({
+    results: [{ data: { meas: { samples: ['0x0', '0x3', '0x3'] } } }],
+  }, 2, 3);
+  assert.equal(meas.countsFrom, 'samples');
+  assert.deepEqual(meas.counts, { '00': 1, '11': 2 });
+
+  const bare = extractIbmCounts([
+    { data: { c: { samples: ['0x1', '0x2'] } } },
+  ], 2, 2);
+  assert.equal(bare.countsFrom, 'samples');
+  assert.deepEqual(bare.counts, { '10': 1, '01': 1 });
+
+  const bareList = extractIbmCounts({ results: ['0x0', '0x3', '0x3'] }, 2, 3);
+  assert.equal(bareList.countsFrom, 'samples');
+  assert.deepEqual(bareList.counts, { '00': 1, '11': 2 });
+
+  const bareRegister = extractIbmCounts({
+    results: [{ data: { c: ['0x1', '0x1'] } }],
+  }, 2, 2);
+  assert.deepEqual(bareRegister.counts, { '10': 2 });
+
+  assert.equal(extractIbmCounts({ results: [{ data: { c: { samples: [] } } }] }, 2, 0), null);
+  assert.equal(extractIbmCounts({ results: [{ data: { c: { samples: ['not-hex'] } } }] }, 2, 1), null);
+  assert.equal(extractIbmCounts({ results: [{ data: { c: { note: 'finished' } } }] }, 2, 1), null);
+});
+
 test('a queued IBM job stays pending and does not invent counts', async () => {
   const { fn, calls } = scriptedFetch([
     iamStep(),
