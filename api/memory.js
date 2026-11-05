@@ -7,7 +7,7 @@ export const config = { maxDuration: 30 };
 import { listRecords, getRecord } from './_lib/store.js';
 import { writeMemory, effectiveStrength } from './_lib/memory.js';
 import { KINDS } from './_lib/feeds.js';
-import { guard, validUser, body, fail } from './_lib/http.js';
+import { guard, validUser, normalizeUser, body, fail } from './_lib/http.js';
 
 const view = (m) => ({ ...m, effective_strength: +effectiveStrength(m).toFixed(4) });
 export default async function handler(req, res) {
@@ -15,14 +15,16 @@ export default async function handler(req, res) {
   const action = req.query?.action;
   try {
     if (action === 'list' && req.method === 'GET') {
-      const { user, kind, q } = req.query;
+      const { kind, q } = req.query;
+      const user = normalizeUser(req.query.user);
       if (!validUser(user)) return res.status(400).json({ ok: false, error: 'user must be 3-64 chars [a-z0-9-]' });
       if (kind && !KINDS.includes(kind)) return res.status(400).json({ ok: false, error: 'bad kind' });
       const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
       return res.status(200).json({ ok: true, items: (await listRecords('memory', { user, kind, limit, search: q })).map(view) });
     }
     if (action === 'read' && req.method === 'GET') {
-      const { id, user } = req.query;
+      const { id } = req.query;
+      const user = normalizeUser(req.query.user);
       if (!id || !validUser(user)) return res.status(400).json({ ok: false, error: 'id and user required' });
       const item = await getRecord(String(id), 'memory', user);
       if (!item) return res.status(404).json({ ok: false, error: 'not found' });
@@ -30,9 +32,10 @@ export default async function handler(req, res) {
     }
     if (action === 'write' && req.method === 'POST') {
       const b = body(req);
-      if (!validUser(b.user)) return res.status(400).json({ ok: false, error: 'bad user' });
+      const user = normalizeUser(b.user);
+      if (!validUser(user)) return res.status(400).json({ ok: false, error: 'bad user' });
       if (String(b.summary || b.text || '').length > 4000) return res.status(400).json({ ok: false, error: 'summary too long' });
-      const item = await writeMemory(b.user, b);
+      const item = await writeMemory(user, b);
       return res.status(item.deduped ? 200 : 201).json({ ok: true, item });
     }
     if (req.method === 'DELETE' || action === 'delete') return res.status(405).json({ ok: false, error: 'delete not supported' });

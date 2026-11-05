@@ -9,6 +9,7 @@ const llm = await import('../api/_lib/llm.js');
 const gem = await import('../api/_lib/gemini.js');
 const sync = (await import('../api/sync.js')).default;
 const chat = (await import('../api/chat.js')).default;
+const memoryApi = (await import('../api/memory.js')).default;
 const runner = (await import('../api/runner.js')).default;
 const mcpMod = await import('../api/mcp.js');
 const { serve } = await import('./_server.mjs');
@@ -133,7 +134,7 @@ test('mcp streamable HTTP: auth, initialize, tools/list, tools/call (all 6 tools
     assert.equal(JSON.parse((await call('sync_push', { user: u, source: 'android', memories: [{ summary: 'Phone sync works fine' }] })).content[0].text).pushed.memories.length, 1);
     assert.equal(JSON.parse((await call('sync_pull', { user: u })).content[0].text).memories.length >= 2, true);
     assert.ok(JSON.parse((await call('feed_digest', {})).content[0].text).feeds.length > 5);
-    assert.equal((await call('memory_save', { user: 'BAD USER', summary: 'x' })).isError, true);
+    assert.equal((await call('memory_save', { user: 'no', summary: 'x' })).isError, true); // too short to normalize into an id
     const unk = await rpc(url + '/api/mcp', { jsonrpc: '2.0', id: 9, method: 'nope' }, K); assert.equal(unk.json.error.code, -32601);
   } finally { srv.close(); delete process.env.GEMINI_API_KEY; }
 });
@@ -175,4 +176,97 @@ test('gemini: overloaded primary model is cooled down and skipped; key only in h
     seen.length = 0; await gem.generate([{ role: 'user', content: 'hi' }]);
     assert.equal(seen.length, 1); assert.ok(seen[0].url.includes('m-lite')); // primary skipped while cooling
   } finally { globalThis.fetch = realFetch; gem._cooldown.clear(); delete process.env.GEMINI_MODELS; delete process.env.GEMINI_API_KEY; }
+});
+
+test('gemini: default order is flash-lite, then 3.8-flash; GEMINI_MODELS overrides', async () => {
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  delete process.env.GEMINI_MODELS;
+  gem._cooldown.clear();
+  process.env.GEMINI_API_KEY = 'k-test-0123456789abcdefghij';
+  globalThis.fetch = async (url) => {
+    seen.push(String(url));
+    const lite = String(url).includes('gemini-3.5-flash-lite');
+    return { ok: lite, status: lite ? 200 : 503, statusText: '', json: async () => lite ? { candidates: [{ content: { parts: [{ text: 'lite-ok' }] } }] } : { error: { message: 'timeout' } } };
+  };
+  try {
+    assert.deepEqual(gem.MODELS(), ['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+    const r = await gem.generate([{ role: 'user', content: 'hi' }]);
+    assert.equal(r.text, 'lite-ok'); assert.equal(r.model, 'gemini-3.5-flash-lite');
+    assert.equal(seen.length, 1); assert.match(seen[0], /models\/gemini-3\.5-flash-lite:/);
+    process.env.GEMINI_MODELS = ' custom-a , custom-b ';
+    assert.deepEqual(gem.MODELS(), ['custom-a', 'custom-b']);
+  } finally { globalThis.fetch = realFetch; gem._cooldown.clear(); delete process.env.GEMINI_MODELS; delete process.env.GEMINI_API_KEY; }
+});
+
+test('user ids: Android underscores normalize; mcp user is optional and defaults to user-lead-joseph', async () => {
+  reset(); process.env.GEMINI_API_KEY = 'x';
+  try {
+    for (const t of mcpMod.TOOLS) assert.equal((t.inputSchema.required || []).includes('user'), false, t.name + ' must not require user');
+
+    const lead = 'user_lead_joseph';
+    const leadNorm = 'user-lead-joseph';
+    const uuidRaw = 'user_550E8400-E29B-41D4-A716-446655440000';
+    const uuidNorm = 'user-550e8400-e29b-41d4-a716-446655440000';
+    const pushed = await invoke(sync, { headers: K, body: { user: lead, source: 'android', memories: [{ summary: 'Lead joseph syncs from the Android app', importance: 'high' }] } });
+    assert.equal(pushed.code, 200); assert.equal(pushed.pushed.memories.length, 1);
+    const pulled = await invoke(sync, { method: 'GET', query: { user: leadNorm }, headers: K });
+    assert.equal(pulled.memories.length, 1); assert.match(pulled.memories[0].summary, /Lead joseph/);
+    const again = await invoke(sync, { method: 'GET', query: { user: '  USER_LEAD_JOSEPH  ' }, headers: K });
+    assert.equal(again.memories[0].id, pulled.memories[0].id);
+    const uuidPush = await invoke(sync, { headers: K, body: { user: uuidRaw, source: 'android', memories: [{ summary: 'UUID user keeps a lab notebook' }] } });
+    assert.equal(uuidPush.code, 200);
+    const uuidPull = await invoke(sync, { method: 'GET', query: { user: uuidNorm }, headers: K });
+    assert.equal(uuidPull.memories.length, 1);
+    const long = 'u_' + 'c'.repeat(80);
+    const capped = long.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+    assert.equal(capped.length, 64);
+    assert.equal((await invoke(sync, { headers: K, body: { user: long, memories: [{ summary: 'capped storage id' }] } })).code, 200);
+    assert.equal((await invoke(sync, { method: 'GET', query: { user: capped }, headers: K })).memories.length, 1);
+    assert.equal((await invoke(sync, { headers: K, body: { user: 'X', memories: [] } })).code, 400);
+
+    const wrote = await invoke(memoryApi, { query: { action: 'write' }, body: { user: 'User_Mem_Alpha', summary: 'Alpha memory from a raw id' } });
+    assert.equal(wrote.code, 201); assert.equal(wrote.item.user, 'user-mem-alpha');
+    const listed = await invoke(memoryApi, { method: 'GET', query: { action: 'list', user: 'user-mem-alpha' } });
+    assert.equal(listed.items.length, 1); assert.equal(listed.items[0].summary, 'Alpha memory from a raw id');
+    const read = await invoke(memoryApi, { method: 'GET', query: { action: 'read', id: wrote.item.id, user: 'user_mem_alpha' } });
+    assert.equal(read.code, 200); assert.equal(read.item.id, wrote.item.id);
+
+    await invoke(sync, { headers: K, body: { user: 'user-pixel-owner', source: 'android', memories: [{ summary: 'User owns a Pixel 9 phone', importance: 'high' }] } });
+    const android = await invoke(chat, { headers: K, body: { source: 'android', user: 'user_pixel_owner', messages: [{ role: 'user', content: 'What phone do I own?' }] } });
+    assert.equal(android.code, 200); assert.match(android.content, /Pixel 9/);
+
+    const chatRaw = await invoke(runner, { query: { op: 'chat' }, body: { user: 'user_runner_joe', messages: [{ role: 'user', content: 'Hello from the runner' }] } });
+    assert.equal(chatRaw.ok, true);
+    const fb = await invoke(runner, { query: { op: 'feedback' }, body: { user: 'user-runner-joe', rating: 1 } });
+    assert.equal(fb.ok, true);
+    const onboard = await invoke(runner, { query: { op: 'onboard' }, body: { user: 'User_Onboard_Joe', consent: true, answers: { name: 'Joe' } } });
+    assert.equal(onboard.code, 201);
+    assert.equal((await store.listRecords('profile', { user: 'user-onboard-joe', limit: 5 })).length, 1);
+    assert.equal((await invoke(runner, { query: { op: 'chat' }, body: { user: 'x', messages: [{ role: 'user', content: 'hi' }] } })).code, 400);
+
+    const savedDefault = JSON.parse((await mcpMod.callTool('memory_save', { summary: 'saved with no user' })).content[0].text);
+    assert.ok(savedDefault.saved.id);
+    const searched = JSON.parse((await mcpMod.callTool('memory_search', { query: 'saved with no user' })).content[0].text);
+    assert.ok(searched.items.some((m) => m.summary === 'saved with no user'));
+    await mcpMod.callTool('memory_save', { user: lead, summary: 'keeps the lab keycard in the blue drawer' });
+    const leadHit = JSON.parse((await mcpMod.callTool('memory_search', { user: leadNorm, query: 'keycard drawer' })).content[0].text);
+    assert.ok(leadHit.items.some((m) => m.summary === 'keeps the lab keycard in the blue drawer'));
+    await mcpMod.callTool('memory_save', { user: 'user_other_device', summary: 'other device only' });
+    const other = JSON.parse((await mcpMod.callTool('sync_pull', { user: 'user-other-device' })).content[0].text);
+    assert.ok(other.memories.some((m) => m.summary === 'other device only'));
+    const defPull = JSON.parse((await mcpMod.callTool('sync_pull', {})).content[0].text);
+    assert.equal(defPull.memories.some((m) => m.summary === 'other device only'), false);
+    await mcpMod.callTool('memory_save', { user: 'BAD USER', summary: 'spaced name uses default' });
+    const spaced = JSON.parse((await mcpMod.callTool('memory_search', { query: 'spaced name' })).content[0].text);
+    assert.ok(spaced.items.some((m) => m.summary === 'spaced name uses default'));
+    await mcpMod.callTool('sync_push', { user: 'z'.repeat(65), memories: [{ summary: 'too long for an id' }] });
+    const onDefault = JSON.parse((await mcpMod.callTool('memory_search', { query: 'too long for an id' })).content[0].text);
+    assert.ok(onDefault.items.some((m) => m.summary === 'too long for an id'));
+    const truncated = JSON.parse((await mcpMod.callTool('sync_pull', { user: 'z'.repeat(64) })).content[0].text);
+    assert.equal(truncated.memories.some((m) => m.summary === 'too long for an id'), false);
+    await assert.rejects(() => mcpMod.callTool('memory_save', { user: 'no', summary: 'x' }), /3-64/);
+    const greeted = await mcpMod.callTool('nexus_chat', { prompt: 'hello there' });
+    assert.match(greeted.content[0].text, /Reply from gemini/);
+  } finally { delete process.env.GEMINI_API_KEY; }
 });

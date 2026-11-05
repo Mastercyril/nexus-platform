@@ -20,7 +20,7 @@ import { writeMemory, rankMemories, normalizeMemory, reinforce, deprecateWeak } 
 import { implicitReward, applyWeight, blendFitness } from './_lib/learn.js';
 import { BENCHMARK_PROMPTS, basicScore } from './_lib/bench.js';
 import { REGIONS, FEEDS } from './_lib/feeds.js';
-import { guard, validUser, body, fail } from './_lib/http.js';
+import { guard, validUser, normalizeUser, body, fail } from './_lib/http.js';
 import { sroute, systemPrompt as v18Prompt, triggeredSkills } from './_lib/gemini.js';
 import { listSkills } from './_lib/skills.js';
 
@@ -328,37 +328,38 @@ export default async function handler(req, res) {
     if (op === 'bench') return res.status(200).json({ ok: true, bench: await bench({ backupOnly: req.query.backup === '1' }) });
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST required' });
     const b = body(req);
+    const user = normalizeUser(b.user);
 
     if (op === 'context') {
-      if (!validUser(b.user)) return res.status(400).json({ ok: false, error: 'bad user' });
-      return res.status(200).json({ ok: true, ...(await buildContext(b.user, String(b.text || '').slice(0, 4000))) });
+      if (!validUser(user)) return res.status(400).json({ ok: false, error: 'bad user' });
+      return res.status(200).json({ ok: true, ...(await buildContext(user, String(b.text || '').slice(0, 4000))) });
     }
     if (op === 'ingest') {
-      if (!validUser(b.user)) return res.status(400).json({ ok: false, error: 'bad user' });
-      const out = await ingest(b.user, String(b.mind || 'qgenesis').slice(0, 20), b.turn, { via: b.via, ms: b.ms, regenerated: b.regenerated, cut: b.cut });
+      if (!validUser(user)) return res.status(400).json({ ok: false, error: 'bad user' });
+      const out = await ingest(user, String(b.mind || 'qgenesis').slice(0, 20), b.turn, { via: b.via, ms: b.ms, regenerated: b.regenerated, cut: b.cut });
       return res.status(200).json({ ok: true, memories: out.written.map((m) => m.id), deduped: out.deduped.map((m) => m.id), evolved: out.evolved, extract_via: out.extract_via, extract_error: out.extract_error });
     }
     if (op === 'feedback') {
-      if (!validUser(b.user)) return res.status(400).json({ ok: false, error: 'bad user' });
+      if (!validUser(user)) return res.status(400).json({ ok: false, error: 'bad user' });
       const rating = Math.max(-1, Math.min(1, Math.round(+b.rating || 0))); if (!rating) return res.status(400).json({ ok: false, error: 'rating must be 1 or -1' });
-      const s = await getSession(b.user); const mind = b.mind || s.last_mind; if (!mind) return res.status(400).json({ ok: false, error: 'no turn to rate yet' });
-      await kvUpdate(sessKey(b.user), (x) => ({ ...x, judged: true }), {});
-      return res.status(200).json({ ok: true, learned: await applyLearning(b.user, mind, rating, Array.isArray(b.memories) ? b.memories : s.last_recalled, [rating > 0 ? 'thumbs_up' : 'thumbs_down']) });
+      const s = await getSession(user); const mind = b.mind || s.last_mind; if (!mind) return res.status(400).json({ ok: false, error: 'no turn to rate yet' });
+      await kvUpdate(sessKey(user), (x) => ({ ...x, judged: true }), {});
+      return res.status(200).json({ ok: true, learned: await applyLearning(user, mind, rating, Array.isArray(b.memories) ? b.memories : s.last_recalled, [rating > 0 ? 'thumbs_up' : 'thumbs_down']) });
     }
     if (op === 'chat') {
-      if (!validUser(b.user) || !Array.isArray(b.messages) || !b.messages.length) return res.status(400).json({ ok: false, error: 'user and messages required' });
-      return res.status(200).json(await chatTurn(b.user, b.messages, { backupOnly: b.backupOnly === true, source: 'nexus' }));
+      if (!validUser(user) || !Array.isArray(b.messages) || !b.messages.length) return res.status(400).json({ ok: false, error: 'user and messages required' });
+      return res.status(200).json(await chatTurn(user, b.messages, { backupOnly: b.backupOnly === true, source: 'nexus' }));
     }
     if (op === 'onboard') {
-      if (!validUser(b.user)) return res.status(400).json({ ok: false, error: 'bad user' });
+      if (!validUser(user)) return res.status(400).json({ ok: false, error: 'bad user' });
       if (b.consent !== true) return res.status(400).json({ ok: false, error: 'consent required before Nexus stores a profile' });
       const a = b.answers || {}; const clip = (s, n) => String(s || '').slice(0, n);
       const minds = await st('minds');
       const preferred = Object.keys(minds.minds || {}).includes(a.preferred_mind) ? a.preferred_mind : null;
       const summary = [a.name && `Goes by ${clip(a.name, 40)}.`, a.goals && `Goals: ${clip(a.goals, 300)}.`, a.interests && `Interests: ${clip(a.interests, 300)}.`, a.style && `Prefers ${clip(a.style, 80)} answers.`, preferred && `Preferred mind: ${preferred}.`].filter(Boolean).join(' ');
       if (!summary) return res.status(400).json({ ok: false, error: 'answers empty' });
-      const prof = await createRecord('profile', { kind: 'profile', summary, preferred_mind: preferred, voice: clip(a.voice, 40), consent: { at: now(), scope: 'Nexus private store (Vercel Blob)' } }, { user: b.user });
-      const mem = await writeMemory(b.user, { kind: 'profile', topic: 'user profile', summary, importance: 'high', tags: ['profile', 'onboarding'], source: 'nexus-onboarding' });
+      const prof = await createRecord('profile', { kind: 'profile', summary, preferred_mind: preferred, voice: clip(a.voice, 40), consent: { at: now(), scope: 'Nexus private store (Vercel Blob)' } }, { user });
+      const mem = await writeMemory(user, { kind: 'profile', topic: 'user profile', summary, importance: 'high', tags: ['profile', 'onboarding'], source: 'nexus-onboarding' });
       return res.status(201).json({ ok: true, profile: prof.id, memory: mem.id });
     }
     if (op === 'research') {

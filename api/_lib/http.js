@@ -32,6 +32,13 @@ export function guard(req, res, { methods = 'GET, POST, OPTIONS', admin = false 
   return false;
 }
 export const validUser = (u) => typeof u === 'string' && /^[a-z0-9-]{3,64}$/.test(u);
+// Android sends ids like user_lead_joseph and user_<uuid>. Fold them into the storage id.
+// An id that already matches validUser is returned unchanged.
+export function normalizeUser(id) {
+  if (typeof id !== 'string') return '';
+  if (validUser(id)) return id;
+  return id.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+}
 export function body(req) { return typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); }
 export function fail(res, e) {
   if (e instanceof SyntaxError) return res.status(400).json({ ok: false, error: 'invalid JSON body' });

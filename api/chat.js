@@ -3,7 +3,7 @@
 // AI Gateway key never touches the browser. WordPress data-center pages and
 // the Nexus hub all call this one endpoint. (Nexus v2 uses it as the backup model when QAI2 is offline.)
 import { CAPS, cutDegenerate } from './_lib/antiloop.js';
-import { apiKeyOk, validUser } from './_lib/http.js';
+import { apiKeyOk, validUser, normalizeUser } from './_lib/http.js';
 // source:"android" (NexusApp): the full Nexus pipeline (QAI2 v18 on Gemini, memory recall + writeback, loop guard,
 // learning) instead of the plain gateway proxy. Needs NEXUS_API_KEY (x-nexus-key / Bearer). Body: {source, user, messages}.
 const GATEWAY = 'https://ai-gateway.vercel.sh/v1/chat/completions';
@@ -29,11 +29,12 @@ export default async function handler(req, res) {
   const src = String(req.body?.source || '').toLowerCase();
   if (src === 'android') {
     if (!apiKeyOk(req)) return res.status(401).json({ error: 'NEXUS_API_KEY required for source android' });
-    const { user, messages: m } = req.body || {};
-    if (!validUser(user) || !Array.isArray(m) || !m.length) return res.status(400).json({ error: 'user (3-64 chars [a-z0-9-]) and messages required' });
+    const messages = req.body?.messages;
+    const user = normalizeUser(req.body?.user);
+    if (!validUser(user) || !Array.isArray(messages) || !messages.length) return res.status(400).json({ error: 'user (3-64 chars [a-z0-9-]) and messages required' });
     try {
       const { chatTurn } = await import('./runner.js');
-      const r = await chatTurn(user, m, { source: 'android' });
+      const r = await chatTurn(user, messages, { source: 'android' });
       return res.status(200).json({ ...r, content: r.reply });
     } catch (e) { return res.status(e.status || 502).json({ error: String(e.message || e).slice(0, 300) }); }
   }

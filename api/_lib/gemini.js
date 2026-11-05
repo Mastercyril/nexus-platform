@@ -142,7 +142,9 @@ Active Custom Domain Skills:
 ${skillLines}`;
 }
 
-export const MODELS = () => (process.env.GEMINI_MODELS || 'gemini-3.8-flash,gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
+// lite first: gemini-3.8-flash often times out, and the primary model spends its budget (~9s) before the fallback runs.
+// GEMINI_MODELS (comma-separated) overrides this order.
+export const MODELS = () => (process.env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.8-flash').split(',').map(s => s.trim()).filter(Boolean);
 
 export function toGemini(messages = []) {
   const sys = [];
