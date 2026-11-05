@@ -36,6 +36,7 @@
 | Gemini | Optional compare | key in Settings |
 | Android | Companion app | AI Studio → NexusApp repo |
 | Platform pages | WordPress embeds and consoles | `nexus/`, `qai2/`, `argon/`, `library/`, `astra/`, plus `qai2-runner.html` and `argon-console.html` |
+| Quantum Calculator | Local classical circuit simulator | `quantum-calculator/` source, built page at `quantum/` |
 | Server proxy | Optional `/api/chat` (Vercel AI Gateway) | `api/chat.js` — key is env-only, not used by the polished hub path |
 
 ## API shapes (QAI2 / Modal)
@@ -59,6 +60,8 @@ Cold starts on Modal can take tens of seconds — probes may time out once, then
 ## SCORE + Modelife
 
 See `kernel.js`: answers are scored before release (PASS ≥ 0.72, HOLD retry Deep, FAIL warn). Modelife clocks tick vitals in the header bar. Local QSAM / Cyril engines are **analogs**, not live IBM jobs.
+
+The Quantum Calculator (`/quantum/`) is the same kind of local tool: a classical state-vector simulator in the browser. Dense vectors cover n ≤ 16. A sparse map covers structured circuits above that. Shot counts, probabilities, von Neumann entropy, active-state count, and execution time come from that run. The page also shows prototype display scores (fixed constants and formulas of n). Those scores are not hardware results, and the page does not submit IBM jobs.
 
 ## Compare harness
 

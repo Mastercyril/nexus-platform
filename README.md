@@ -74,6 +74,8 @@ npx vercel --prod
 | `scripts/compare.mjs` | QAI2 ↔ OpenAI harness |
 | `api/` | Serverless `/api/chat` proxy (kept; gateway key is env-only) |
 | `argon/`, `astra/`, `colab/`, `library/`, `modelfiles/`, `nexus/`, `qai2/` | Platform pages and model sources (kept) |
+| `quantum-calculator/` | Quantum Calculator source: classical dual-mode simulator (dense ≤16 qubits, sparse above) and the React page |
+| `quantum/` | Built calculator, linked from the hub. Rebuild with `npm run build:quantum` |
 | `qai2-runner.html`, `argon-console.html` | Companion consoles (kept) |
 
 ## What the hub does
