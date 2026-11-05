@@ -66,7 +66,7 @@ export async function callTool(name, a = {}) {
   }
   if (name === 'memory_search') {
     const user = resolveUser(a.user); const k = Math.min(20, Math.max(1, parseInt(a.limit, 10) || 6));
-    const items = rankMemories(await listRecords('memory', { user, limit: 200 }), String(a.query || ''), k);
+    const items = rankMemories(await listRecords('memory', { user, limit: 200 }), String(a.query || ''), k, { gate: false }); // explicit search: ranked, not gated
     return text({ items: items.map((m) => ({ id: m.id, topic: m.topic, summary: m.summary, importance: m.importance, source: m.source, strength: +effectiveStrength(m).toFixed(3), ts: m.ts })) });
   }
   if (name === 'sync_pull') { const user = resolveUser(a.user); if (a.since && isNaN(Date.parse(a.since))) throw Object.assign(new Error('since must be ISO'), { tool: true }); const data = await pull(user, a.since); return text({ now: new Date().toISOString(), ...data }); }

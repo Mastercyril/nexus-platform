@@ -16,7 +16,7 @@ export const config = { maxDuration: 300 };
 import crypto from 'node:crypto';
 import { getPage, updatePage, createRecord, listRecords, acquireLock, releaseLock, kvGet, kvUpdate, exportAll, storeKind, backend, sha256 } from './_lib/store.js';
 import { complete, breakerState } from './_lib/llm.js';
-import { writeMemory, rankMemories, normalizeMemory, reinforce, deprecateWeak } from './_lib/memory.js';
+import { writeMemory, recallMemories, recallRules, loadMemories, backupPending, normalizeMemory, reinforce, deprecateWeak } from './_lib/memory.js';
 import { implicitReward, applyWeight, blendFitness } from './_lib/learn.js';
 import { BENCHMARK_PROMPTS, basicScore } from './_lib/bench.js';
 import { REGIONS, FEEDS } from './_lib/feeds.js';
@@ -72,18 +72,24 @@ async function applyLearning(user, mind, reward, recalled, signals) {
   return { reward, signals, mind, weight: weights[mind], strengths };
 }
 
-// ---------- context: load_memory -> rank_context -> reinforce recalled -> route ----------
+// ---------- context: load_memory -> needs_recall gate -> rank_context -> inject_project_recall -> reinforce -> route ----------
+// Recall on need (QGenesis design): profile is always in context; episodic/project memories are pulled only when the turn
+// asks for them (recall intent, a QGenesis topic trigger, or real keyword overlap). See _lib/memory.js recallMemories.
 async function buildContext(user, text) {
   const learned = await learnFromFollowup(user, text).catch((e) => ({ error: e.message }));
-  const [codex, minds, evo, memories, profiles, sess, skills] = await Promise.all([
-    st('codex'), st('minds'), st('evolution'), listRecords('memory', { user, limit: 60 }), listRecords('profile', { user, limit: 1 }), getSession(user), listSkills().catch(() => []),
+  const memPage = await st('memory').catch(() => ({}));
+  const rules = recallRules(memPage);
+  const [codex, minds, evo, memories, profiles, sess, skills, breaker] = await Promise.all([
+    st('codex'), st('minds'), st('evolution'), loadMemories(user, rules.candidates || 120), listRecords('profile', { user, limit: 1 }), getSession(user), listSkills().catch(() => []), breakerState().catch(() => ({})),
   ]);
   const route = sroute(text); const trig = triggeredSkills(text, skills);
   const profile = profiles[0] || null;
   const weights = minds.learning?.weights || {};
   const mind = routeMind(minds, text, profile?.preferred_mind, weights);
   const m = minds.minds?.[mind] || {};
-  const recalled = rankMemories(memories, text, 6);
+  const rc = recallMemories(memories, text, { k: rules.top_k || 6, rules });
+  const recalled = rc.items;
+  const modalDown = breaker?.open_until > Date.now();
   const c = codex, e = evo;
   const system = [
     `You are Nexus, the 13th Chamber LLC foundation AI (QAI2), speaking as ${m.name || mind.toUpperCase()} — ${m.role || ''}.`,
@@ -93,14 +99,16 @@ async function buildContext(user, text) {
     (c.claim_ceilings || []).length ? 'CLAIM CEILINGS (never exceed):\n' + c.claim_ceilings.map((p) => '- ' + p).join('\n') : '',
     `EVOLUTION: generation ${e.generation ?? 1}, fitness ${e.fitness_score ?? 100}. ${keep(e.recent, 1)[0]?.description || ''}`,
     profile ? `USER PROFILE: ${profile.summary}` : 'This user has no profile yet. If it fits, offer the short onboarding (name, goals, interests, preferred mind).',
-    recalled.length ? 'RECALLED MEMORIES ABOUT THIS USER (use them naturally when relevant):\n' + recalled.map((r) => `- [${r.importance}] ${r.topic}: ${r.summary}`).join('\n') : '',
+    recalled.length ? 'RECALLED MEMORIES ABOUT THIS USER (pulled because this message needs them; use them naturally):\n' + recalled.map((r) => `- [${r.importance}] ${r.topic}: ${r.summary}${(r.next_actions || []).length ? ' (next: ' + r.next_actions.slice(0, 2).join('; ') + ')' : ''}`).join('\n') : '',
+    modalDown ? 'ENGINE STATUS: the primary QAI2 engine on Modal is currently DOWN (circuit breaker open, last error: ' + String(breaker.last_error || 'unknown').slice(0, 120) + '). You are answering on a backup engine. If asked about your status, say so plainly; recovery steps are on the QAI2 Watchdog page.' : '',
     'QAI2 v18 BRAIN (NexusApp):\n' + v18Prompt(route, skills, trig.map((x) => x.id)),
     'Never repeat a previous answer word for word; if asked again, acknowledge it and add something new. Keep answers focused.',
   ].filter(Boolean).join('\n\n');
   const ids = recalled.filter((r) => r.kind !== 'profile').map((r) => r.id);
   if (ids.length) reinforce(user, ids, 0.05).catch(() => {}); // recall reinforces (use it or lose it)
   await kvUpdate(sessKey(user), (x) => ({ ...x, last_mind: mind, last_recalled: ids, judged: true }), {});
-  return { system, mind, recalled: recalled.map((r) => r.id), recalled_summaries: recalled.map((r) => r.summary), profile: !!profile, avoid: keep(sess.replies, 4), learned, weights,
+  return { system, mind, recalled: recalled.map((r) => r.id), recalled_summaries: recalled.map((r) => r.summary), profile: !!profile,
+    recall: { pulled: rc.gate.pulled, reasons: rc.gate.reasons, triggers: rc.gate.triggers, candidates: memories.length, from_backup: memories.some((m) => m.from_backup) || undefined }, engine_status: modalDown ? 'modal-down' : 'ok', avoid: keep(sess.replies, 4), learned, weights,
     sroute: { winner: route.winner, qas: +route.qas.toFixed(3), r18: +route.r18.toFixed(3), gate: route.gate }, skills_triggered: trig.map((x) => x.id) };
 }
 
@@ -219,6 +227,12 @@ async function layoutRefresh() {
   return { findings: findings.length, code: code.length, via: r.via };
 }
 
+// ---------- memory backup: push memories that never reached WordPress (durable store) ----------
+async function memoryBackup() {
+  const users = (await backend().list('nexus/rec/memory/')).map((p) => p.split('/').pop().replace('.json', '')).filter((u) => !u.startsWith('_'));
+  return backupPending(users, { max: 20 });
+}
+
 // ---------- memory deprecation pass over all users ----------
 async function deprecateAll() {
   const paths = await backend().list('nexus/rec/memory/');
@@ -281,6 +295,7 @@ export async function cycle(only, { force = false } = {}) {
     if (on.dreams !== false) await run('dreams', () => dream({ force }));
     if (on.layout !== false) await run('layout', layoutRefresh);
     await run('deprecate', deprecateAll);
+    if (on.backup !== false) await run('backup', memoryBackup);
     if (only?.includes('bench')) await run('bench', bench);
     await upd('control', (c) => ({ ...c, backoff }));
     await run('vitals', () => vitals(steps, runId));
@@ -298,7 +313,7 @@ export async function chatTurn(user, messages, { backupOnly = false, source = 'n
   const out = await ingest(user, ctx.mind, { user: last, assistant: r.text }, { via: r.via, ms: r.ms, regenerated: r.regenerated, cut: r.cut, source });
   return { ok: true, reply: r.text, mind: ctx.mind, via: r.via, engine: r.engine, model: r.model, ms: r.ms, notes: r.notes, regenerated: r.regenerated || false, loop_broken: r.loop_broken || false, dup: r.dup, cut: r.cut || false, source,
     sroute: ctx.sroute, skills_triggered: ctx.skills_triggered,
-    recalled: ctx.recalled_summaries, learned: ctx.learned, weights: ctx.weights, memories: out.written.map((m) => ({ id: m.id, summary: m.summary })), deduped: out.deduped.map((m) => m.id), extract_via: out.extract_via, extract_error: out.extract_error, evolved: out.evolved };
+    recalled: ctx.recalled_summaries, recall: ctx.recall, engine_status: ctx.engine_status, learned: ctx.learned, weights: ctx.weights, memories: out.written.map((m) => ({ id: m.id, summary: m.summary })), deduped: out.deduped.map((m) => m.id), extract_via: out.extract_via, extract_error: out.extract_error, evolved: out.evolved };
 }
 
 export default async function handler(req, res) {
@@ -376,7 +391,7 @@ export default async function handler(req, res) {
     }
     if (op === 'command') {
       const cmd = String(b.cmd || '').trim();
-      const map = { 'ai.router --sync': ['vitals'], 'qfabric.init': ['layout'], evolve: ['evolve'], dream: ['dreams'], vitals: ['vitals'], deprecate: ['deprecate'], bench: ['bench'], cycle: null };
+      const map = { 'ai.router --sync': ['vitals'], 'qfabric.init': ['layout'], evolve: ['evolve'], dream: ['dreams'], vitals: ['vitals'], deprecate: ['deprecate'], bench: ['bench'], backup: ['backup'], 'memory.backup': ['backup'], cycle: null };
       if (cmd === 'export state.json') return res.status(200).json({ ok: true, ...(await exportAll()) });
       if (!(cmd in map)) return res.status(400).json({ ok: false, error: 'unknown command', commands: [...Object.keys(map), 'export state.json'] });
       return res.status(200).json({ ok: true, cmd, ...(await cycle(map[cmd], { force: b.force === true })) });
