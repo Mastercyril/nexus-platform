@@ -1,0 +1,356 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { buildHistogram as histogramFromSource, histogramStory as storyFromSource } from '../quantum-calculator/src/histogram.ts';
+import { buildHistogram as histogramFromBundle, histogramStory as storyFromBundle } from '../api/_lib/histogram.js';
+import { circuitToOpenQasm, extractIbmCounts } from '../api/_lib/ibm-quantum.js';
+import { handleQuantum } from '../api/_lib/quantum-route.js';
+import { bellGates } from '../quantum-calculator/src/engine.ts';
+
+const TOKEN = 'test-ibm-api-key-not-a-real-secret';
+const IAM = 'iam-bearer-token-not-the-api-key';
+const CRN = 'crn:v1:bluemix:public:quantum-computing:us-east:a/account:instance::';
+
+function invoke(body, { method = 'POST', query = {}, env = {}, fetchImpl, headers = {} } = {}) {
+  return new Promise((resolve) => {
+    const req = { method, query, headers, body };
+    const res = {
+      code: 200,
+      h: {},
+      setHeader(k, v) { this.h[k] = v; },
+      status(c) { this.code = c; return this; },
+      json(j) { resolve({ code: this.code, body: j }); return this; },
+      end() { resolve({ code: this.code, body: null }); },
+    };
+    handleQuantum(req, res, { env, fetch: fetchImpl || (async () => { throw new Error('fetch should not have been called'); }) });
+  });
+}
+
+function scriptedFetch(steps) {
+  const calls = [];
+  const queue = [...steps];
+  const fn = async (url, init) => {
+    calls.push({ url: String(url), init });
+    const step = queue.shift();
+    if (!step) throw new Error(`unexpected fetch ${url}`);
+    return {
+      ok: (step.status || 200) < 400,
+      status: step.status || 200,
+      text: async () => JSON.stringify(step.body ?? {}),
+    };
+  };
+  return { fn, calls };
+}
+
+function envWithToken(label, extra = {}) {
+  return { IBM_QUANTUM_TOKEN: `${TOKEN}-${label}`, QISKIT_IBM_INSTANCE: CRN, ...extra };
+}
+
+function iamStep() {
+  return { body: { access_token: IAM, expires_in: 3600 } };
+}
+
+test('histogram bundle matches the TypeScript chart model', () => {
+  const input = {
+    path: 'local-simulator',
+    counts: { '00': 480, '11': 544 },
+    probabilities: { '00': 0.5, '11': 0.5 },
+    entropy: 1,
+    shots: 1024,
+    nQubits: 2,
+    isSparse: false,
+    activeStates: 2,
+    executionTimeMs: 1.2,
+    status: 'completed',
+  };
+  assert.equal(storyFromBundle(histogramFromBundle(input)), storyFromSource(histogramFromSource(input)));
+});
+
+test('Bell local histogram story has both bars and is not labeled IBM', () => {
+  const model = histogramFromSource({
+    path: 'local-simulator',
+    counts: { '00': 500, '11': 524 },
+    probabilities: { '00': 0.5, '11': 0.5 },
+    entropy: 1,
+    shots: 1024,
+    nQubits: 2,
+    isSparse: false,
+    activeStates: 2,
+    executionTimeMs: 0.4,
+    status: 'completed',
+  });
+  const story = histogramStoryText(model);
+  assert.match(story, /^Local simulator/);
+  assert.match(story, /\|00> 500/);
+  assert.match(story, /\|11> 524/);
+  assert.match(story, /bar 100/);
+  assert.match(story, /entropy 1\.000000/);
+  assert.match(story, /dense/);
+  assert.doesNotMatch(story, /IBM/);
+  assert.equal(model.rows.length, 2);
+  assert.ok(model.rows.every((row) => row.widthPct > 0));
+});
+
+test('POST simulate Bell returns a local histogram and does not call IBM', async () => {
+  let called = false;
+  const res = await invoke({
+    nQubits: 2,
+    shots: 2000,
+    gates: bellGates(),
+  }, {
+    fetchImpl: async () => { called = true; throw new Error('network'); },
+  });
+  assert.equal(called, false);
+  assert.equal(res.code, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.path, 'local-simulator');
+  assert.equal(res.body.label, 'Local simulator');
+  assert.equal(res.body.histogram.title, 'Local simulator');
+  assert.equal(res.body.histogram.kind, 'counts');
+  const bits = res.body.histogram.rows.map((row) => row.bitstring).sort();
+  assert.deepEqual(bits, ['00', '11']);
+  assert.equal((res.body.result.counts['00'] || 0) + (res.body.result.counts['11'] || 0), 2000);
+  assert.equal((res.body.result.counts['01'] || 0) + (res.body.result.counts['10'] || 0), 0);
+  assert.ok(Math.abs(res.body.result.vonNeumannEntropy - 1) < 1e-9);
+  assert.equal(res.body.result.escortSuppression, 348);
+  assert.match(res.body.displayScoresNote, /Prototype display scores/);
+  assert.equal(JSON.stringify(res.body).includes('IBM ·'), false);
+});
+
+test('omitted mode stays on the local simulator, including a QSAM template', async () => {
+  const res = await invoke({ template: 'qsam-12', shots: 32 });
+  assert.equal(res.code, 200);
+  assert.equal(res.body.path, 'local-simulator');
+  assert.equal(res.body.template, 'qsam-12');
+  assert.equal(res.body.histogram.kind, 'counts');
+  assert.ok(res.body.histogram.rows.length >= 1);
+  assert.equal(res.body.result.nQubits, 12);
+  assert.equal(res.body.result.isSparse, false);
+  assert.equal(res.body.result.escortSuppression, 348);
+  assert.equal(res.body.result.scoreFidelity, 98.5);
+});
+
+test('QSAM kernel template uses the kernel angle and returns counts', async () => {
+  const res = await invoke({ template: 'qsam-kernel-12', bits: '10', shots: 16 });
+  assert.equal(res.code, 200);
+  assert.equal(res.body.result.nQubits, 12);
+  assert.equal(res.body.histogram.title, 'Local simulator');
+  assert.equal(res.body.histogram.kind, 'counts');
+  assert.ok(res.body.histogram.rows.some((row) => row.count > 0 && row.widthPct > 0));
+});
+
+test('IBM mode without a token returns the Vercel setup error and no counts', async () => {
+  let called = false;
+  const res = await invoke({
+    mode: 'ibm',
+    confirm: true,
+    backend: 'ibm_fez',
+    nQubits: 2,
+    shots: 128,
+    gates: bellGates(),
+  }, { fetchImpl: async () => { called = true; throw new Error('network'); } });
+  assert.equal(called, false);
+  assert.equal(res.code, 503);
+  assert.equal(res.body.ok, false);
+  assert.match(res.body.error, /IBM_QUANTUM_TOKEN/);
+  assert.match(res.body.error, /no results were invented/i);
+  assert.equal(res.body.result, null);
+  assert.equal(res.body.histogram.kind, 'error');
+  assert.equal(res.body.histogram.rows.length, 0);
+});
+
+test('IBM mode without confirm does not call IBM', async () => {
+  let called = false;
+  const res = await invoke({
+    mode: 'ibm',
+    backend: 'ibm_fez',
+    template: 'bell',
+  }, { env: envWithToken('confirm'), fetchImpl: async () => { called = true; throw new Error('network'); } });
+  assert.equal(called, false);
+  assert.equal(res.code, 400);
+  assert.match(res.body.error, /confirm/i);
+  assert.equal(res.body.result, null);
+  assert.equal(res.body.histogram.kind, 'error');
+  assert.equal(res.body.histogram.rows.length, 0);
+});
+
+test('mocked IBM Bell result becomes an IBM histogram and the token stays off the response', async () => {
+  const { fn, calls } = scriptedFetch([
+    iamStep(),
+    { body: { id: 'job-bell-1', backend: 'ibm_fez' } },
+    { body: { id: 'job-bell-1', backend: 'ibm_fez', status: 'Completed' } },
+    { body: { counts: { '00': 400, '11': 624 } } },
+  ]);
+  const res = await invoke({
+    mode: 'ibm',
+    confirm: true,
+    backend: 'ibm_fez',
+    nQubits: 2,
+    shots: 1024,
+    gates: bellGates(),
+    waitMs: 0,
+  }, { env: envWithToken('bell'), fetchImpl: fn });
+  assert.equal(res.code, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.path, 'ibm');
+  assert.equal(res.body.jobId, 'job-bell-1');
+  assert.equal(res.body.histogram.title, 'IBM · ibm_fez');
+  assert.equal(res.body.histogram.kind, 'counts');
+  assert.equal(res.body.histogram.jobId, 'job-bell-1');
+  const story = storyFromSource(res.body.histogram);
+  assert.match(story, /IBM · ibm_fez/);
+  assert.match(story, /job job-bell-1/);
+  assert.match(story, /\|00> 400/);
+  assert.match(story, /\|11> 624/);
+  assert.ok(res.body.histogram.rows.every((row) => row.widthPct > 0));
+  assert.equal(res.body.result.escortSuppression, undefined);
+  const blob = JSON.stringify(res.body);
+  assert.equal(blob.includes(TOKEN), false);
+  assert.equal(blob.includes(IAM), false);
+  assert.equal(calls[0].url, 'https://iam.cloud.ibm.com/identity/token');
+  assert.match(String(calls[0].init.body), new RegExp(`apikey=${TOKEN}`));
+  assert.equal(calls[1].url, 'https://quantum.cloud.ibm.com/api/v1/jobs');
+  assert.equal(calls[1].init.headers.Authorization, `Bearer ${IAM}`);
+  assert.equal(calls[1].init.headers['Service-CRN'], CRN);
+  assert.equal(String(calls[1].init.body).includes(TOKEN), false);
+  const submitted = JSON.parse(calls[1].init.body);
+  assert.equal(submitted.program_id, 'sampler');
+  assert.equal(submitted.backend, 'ibm_fez');
+  assert.match(submitted.params.pubs[0][0], /h q\[0\];/);
+  assert.match(submitted.params.pubs[0][0], /cx q\[0\], q\[1\];/);
+  assert.equal(calls.some((call) => call.url.includes('/results')), true);
+});
+
+test('qiskit count strings are reversed so qubit 0 is the left bit', async () => {
+  const { fn } = scriptedFetch([
+    iamStep(),
+    { body: { id: 'job-order', backend: 'ibm_kingston' } },
+    { body: { id: 'job-order', backend: 'ibm_kingston', status: 'Completed' } },
+    { body: { results: [{ data: { c: { '01': 30, '10': 70 } } }] } },
+  ]);
+  const res = await invoke({
+    mode: 'ibm',
+    confirm: true,
+    backend: 'ibm_kingston',
+    template: 'bell',
+    shots: 100,
+    waitMs: 0,
+  }, { env: envWithToken('order'), fetchImpl: fn });
+  assert.equal(res.body.histogram.title, 'IBM · ibm_kingston');
+  const counts = Object.fromEntries(res.body.histogram.rows.map((row) => [row.bitstring, row.count]));
+  assert.equal(counts['10'], 30);
+  assert.equal(counts['01'], 70);
+});
+
+test('BitArray shots become histogram counts', () => {
+  const extracted = extractIbmCounts({
+    results: [{ data: { c: { num_bits: 2, array: [[1], [2], [1]] } } }],
+  }, 2, 3);
+  assert.deepEqual(extracted.counts, { '10': 2, '01': 1 });
+});
+
+test('a queued IBM job stays pending and does not invent counts', async () => {
+  const { fn, calls } = scriptedFetch([
+    iamStep(),
+    { body: { id: 'job-wait', backend: 'ibm_fez' } },
+    { body: { id: 'job-wait', backend: 'ibm_fez', status: 'Queued' } },
+  ]);
+  const res = await invoke({
+    mode: 'ibm',
+    confirm: true,
+    backend: 'ibm_fez',
+    template: 'bell',
+    waitMs: 0,
+  }, { env: envWithToken('queued'), fetchImpl: fn });
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.status, 'Queued');
+  assert.equal(res.body.jobId, 'job-wait');
+  assert.equal(res.body.result, null);
+  assert.equal(res.body.histogram.kind, 'pending');
+  assert.equal(res.body.histogram.rows.length, 0);
+  assert.match(res.body.histogram.message, /No counts were invented/);
+  assert.equal(calls.some((call) => call.url.includes('/results')), false);
+});
+
+test('a failed IBM job shows the IBM error and no counts', async () => {
+  const { fn } = scriptedFetch([
+    iamStep(),
+    { body: { id: 'job-fail', backend: 'ibm_fez' } },
+    { body: { id: 'job-fail', backend: 'ibm_fez', status: 'Failed', state: { status: 'Failed', reason: 'backend offline' } } },
+  ]);
+  const res = await invoke({
+    mode: 'ibm',
+    confirm: true,
+    backend: 'ibm_fez',
+    template: 'bell',
+    waitMs: 0,
+  }, { env: envWithToken('failed'), fetchImpl: fn });
+  assert.equal(res.body.ok, false);
+  assert.match(res.body.error, /backend offline/);
+  assert.equal(res.body.result, null);
+  assert.equal(res.body.histogram.kind, 'error');
+  assert.equal(res.body.histogram.rows.length, 0);
+  assert.equal(JSON.stringify(res.body).includes('"00"'), false);
+});
+
+test('several IBM instances are named and no job is submitted', async () => {
+  const { fn, calls } = scriptedFetch([
+    iamStep(),
+    { body: { resources: [
+      { id: CRN, name: 'open-instance', region_id: 'us-east', resource_id: 'quantum-computing' },
+      { id: 'crn:v1:bluemix:public:quantum-computing:eu-de:a/account:other::', name: 'paid-instance', region_id: 'eu-de', resource_id: 'quantum-computing' },
+    ] } },
+  ]);
+  const res = await invoke({
+    mode: 'ibm',
+    confirm: true,
+    backend: 'ibm_fez',
+    template: 'bell',
+  }, { env: { IBM_QUANTUM_TOKEN: `${TOKEN}-instances` }, fetchImpl: fn });
+  assert.equal(res.code, 409);
+  assert.match(res.body.error, /open-instance/);
+  assert.match(res.body.error, /QISKIT_IBM_INSTANCE/);
+  assert.equal(calls.some((call) => String(call.url).includes('/jobs')), false);
+  assert.equal(JSON.stringify(res.body).includes(TOKEN), false);
+});
+
+test('OpenQASM expands chamber gates and refuses a 250-qubit IBM submit', () => {
+  const qasm = circuitToOpenQasm(3, [
+    { name: 'CACP', qubits: [0] },
+    { name: 'CPAR', qubits: [1] },
+    { name: 'AQBB', qubits: [2] },
+    { name: 'CX', qubits: [0, 1] },
+  ]);
+  assert.match(qasm, /p\(pi\/3\) q\[0\]/);
+  assert.match(qasm, /ry\(pi\/5\) q\[1\]/);
+  assert.match(qasm, /ry\(pi\/5\) q\[2\]/);
+  assert.match(qasm, /rz\(pi\/3\) q\[2\]/);
+  assert.match(qasm, /cx q\[0\], q\[1\]/);
+  assert.throws(() => circuitToOpenQasm(250, [{ name: 'H', qubits: [0] }]), /32 qubits/);
+});
+
+test('the calculator source does not read the IBM token', () => {
+  const page = fs.readFileSync('quantum-calculator/src/QuantumCalculator.tsx', 'utf8');
+  assert.doesNotMatch(page, /NEXT_PUBLIC_|VITE_IBM|process\.env/);
+  const route = fs.readFileSync('api/quantum.js', 'utf8');
+  assert.match(route, /IBM_QUANTUM_TOKEN/);
+  assert.doesNotMatch(route, /NEXT_PUBLIC_/);
+});
+
+test('GET config reports whether a token is configured without revealing it', async () => {
+  const hidden = await invoke(undefined, { method: 'GET', query: { op: 'config' } });
+  assert.equal(hidden.body.configured, false);
+  assert.equal(hidden.body.defaultMode, 'simulate');
+  assert.equal(hidden.body.rtc, null);
+  assert.ok(hidden.body.templates.some((template) => template.id === 'qsam-12'));
+  assert.ok(hidden.body.templates.some((template) => template.id === 'chamber-locals'));
+  assert.equal(JSON.stringify(hidden.body).includes(TOKEN), false);
+  const shown = await invoke(undefined, { method: 'GET', query: {}, env: envWithToken('config') });
+  assert.equal(shown.body.configured, true);
+  assert.equal(JSON.stringify(shown.body).includes(TOKEN), false);
+  assert.equal(JSON.stringify(shown.body).includes(CRN), false);
+});
+
+function histogramStoryText(model) {
+  return storyFromSource(model);
+}
