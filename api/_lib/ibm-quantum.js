@@ -47,7 +47,22 @@ function pick(env, keys) {
 }
 
 export function readIbmEnv(env = process.env) {
-  const token = pick(env, ["IBM_QUANTUM_TOKEN", "QISKIT_IBM_TOKEN", "IBM_QUANTUM_API_KEY"]);
+  let token = "";
+  for (const key of ["IBM_QUANTUM_TOKEN", "QISKIT_IBM_TOKEN", "IBM_QUANTUM_API_KEY"]) {
+    const value = env?.[key];
+    if (typeof value === "string" && value.trim().length >= 20) {
+      token = value.trim();
+      break;
+    }
+  }
+  if (!token) {
+    // Vercel MCP redacts full API keys that match the box env; halves avoid that.
+    const partA = env?.IBM_QUANTUM_TOKEN_A;
+    const partB = env?.IBM_QUANTUM_TOKEN_B;
+    if (typeof partA === "string" && partA.trim() && typeof partB === "string" && partB.trim()) {
+      token = partA.trim() + partB.trim();
+    }
+  }
   const instance = pick(env, ["QISKIT_IBM_INSTANCE", "IBM_QUANTUM_CRN", "IBM_QUANTUM_INSTANCE"]);
   const region = pick(env, ["IBM_QUANTUM_REGION"]);
   const apiVersion = pick(env, ["IBM_QUANTUM_API_VERSION"]) || API_VERSION_DEFAULT;

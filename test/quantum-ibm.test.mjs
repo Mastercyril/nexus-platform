@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildHistogram as histogramFromSource, histogramStory as storyFromSource } from '../quantum-calculator/src/histogram.ts';
 import { buildHistogram as histogramFromBundle, histogramStory as storyFromBundle } from '../api/_lib/histogram.js';
-import { circuitToOpenQasm, extractIbmCounts } from '../api/_lib/ibm-quantum.js';
+import { circuitToOpenQasm, extractIbmCounts, readIbmEnv } from '../api/_lib/ibm-quantum.js';
 import { handleQuantum } from '../api/_lib/quantum-route.js';
 import { bellGates } from '../quantum-calculator/src/engine.ts';
 
@@ -349,6 +349,71 @@ test('GET config reports whether a token is configured without revealing it', as
   assert.equal(shown.body.configured, true);
   assert.equal(JSON.stringify(shown.body).includes(TOKEN), false);
   assert.equal(JSON.stringify(shown.body).includes(CRN), false);
+});
+
+test('readIbmEnv prefers a long full token and otherwise joins the two halves', () => {
+  const full = 'ibm-test-token-value-0001';
+  const later = 'qiskit-ibm-token-long-enough';
+  const partA = '  ibm-test-half-a-  ';
+  const partB = ' ibm-test-half-b ';
+  const joined = 'ibm-test-half-a-ibm-test-half-b';
+  const instance = 'crn:v1:bluemix:public:quantum-computing:eu-de:a/account:instance::';
+
+  const preferred = readIbmEnv({
+    IBM_QUANTUM_TOKEN: `  ${full}  `,
+    QISKIT_IBM_TOKEN: later,
+    IBM_QUANTUM_TOKEN_A: partA,
+    IBM_QUANTUM_TOKEN_B: partB,
+    QISKIT_IBM_INSTANCE: instance,
+    IBM_QUANTUM_REGION: ' eu-de ',
+    IBM_QUANTUM_API_VERSION: ' 2026-04-15 ',
+  });
+  assert.equal(preferred.token, full);
+  assert.equal(preferred.configured, true);
+  assert.equal(preferred.instance, instance);
+  assert.equal(preferred.region, 'eu-de');
+  assert.equal(preferred.apiVersion, '2026-04-15');
+  assert.equal(preferred.instanceConfigured, true);
+
+  const fromLaterKey = readIbmEnv({
+    IBM_QUANTUM_TOKEN: 'too-short',
+    QISKIT_IBM_TOKEN: ` ${later} `,
+    IBM_QUANTUM_TOKEN_A: partA,
+    IBM_QUANTUM_TOKEN_B: partB,
+  });
+  assert.equal(fromLaterKey.token, later);
+
+  const fromApiKey = readIbmEnv({
+    IBM_QUANTUM_TOKEN: 'x'.repeat(19),
+    IBM_QUANTUM_API_KEY: full,
+  });
+  assert.equal(fromApiKey.token, full);
+
+  const fromHalves = readIbmEnv({
+    IBM_QUANTUM_TOKEN: 'x'.repeat(19),
+    QISKIT_IBM_TOKEN: '   ',
+    IBM_QUANTUM_API_KEY: 12345678901234567890,
+    IBM_QUANTUM_TOKEN_A: partA,
+    IBM_QUANTUM_TOKEN_B: partB,
+    IBM_QUANTUM_CRN: instance,
+  });
+  assert.equal(fromHalves.token, joined);
+  assert.equal(fromHalves.configured, true);
+  assert.equal(fromHalves.instance, instance);
+  assert.equal(fromHalves.region, '');
+  assert.equal(fromHalves.apiVersion, '2026-04-15');
+
+  const missingHalf = readIbmEnv({
+    IBM_QUANTUM_TOKEN_A: partA,
+    IBM_QUANTUM_TOKEN_B: '   ',
+  });
+  assert.equal(missingHalf.token, '');
+  assert.equal(missingHalf.configured, false);
+
+  const absent = readIbmEnv({});
+  assert.equal(absent.token, '');
+  assert.equal(absent.apiVersion, '2026-04-15');
+  assert.equal(absent.instanceConfigured, false);
 });
 
 function histogramStoryText(model) {
