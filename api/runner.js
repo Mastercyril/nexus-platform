@@ -80,7 +80,7 @@ async function buildContext(user, text) {
   const memPage = await st('memory').catch(() => ({}));
   const rules = recallRules(memPage);
   const [codex, minds, evo, memories, profiles, sess, skills, breaker] = await Promise.all([
-    st('codex'), st('minds'), st('evolution'), loadMemories(user, rules.candidates || 120), listRecords('profile', { user, limit: 1 }), getSession(user), listSkills().catch(() => []), breakerState().catch(() => ({})),
+    st('codex').catch(() => ({})), st('minds').catch(() => ({})), st('evolution').catch(() => ({})), loadMemories(user, rules.candidates || 120).catch(() => []), listRecords('profile', { user, limit: 1 }).catch(() => []), getSession(user).catch(() => ({ users: [], replies: [], last_mind: null, last_recalled: [], judged: true })), listSkills().catch(() => []), breakerState().catch(() => ({})),
   ]);
   const route = sroute(text); const trig = triggeredSkills(text, skills);
   const profile = profiles[0] || null;
@@ -106,7 +106,7 @@ async function buildContext(user, text) {
   ].filter(Boolean).join('\n\n');
   const ids = recalled.filter((r) => r.kind !== 'profile').map((r) => r.id);
   if (ids.length) reinforce(user, ids, 0.05).catch(() => {}); // recall reinforces (use it or lose it)
-  await kvUpdate(sessKey(user), (x) => ({ ...x, last_mind: mind, last_recalled: ids, judged: true }), {});
+  await kvUpdate(sessKey(user), (x) => ({ ...x, last_mind: mind, last_recalled: ids, judged: true }), {}).catch(() => {}); // session write is best-effort (Blob may be down)
   return { system, mind, recalled: recalled.map((r) => r.id), recalled_summaries: recalled.map((r) => r.summary), profile: !!profile,
     recall: { pulled: rc.gate.pulled, reasons: rc.gate.reasons, triggers: rc.gate.triggers, candidates: memories.length, from_backup: memories.some((m) => m.from_backup) || undefined }, engine_status: modalDown ? 'modal-down' : 'ok', avoid: keep(sess.replies, 4), learned, weights,
     sroute: { winner: route.winner, qas: +route.qas.toFixed(3), r18: +route.r18.toFixed(3), gate: route.gate }, skills_triggered: trig.map((x) => x.id) };
@@ -131,7 +131,7 @@ async function ingest(user, mind, turn, meta = {}) {
       }
     } catch (e) { meta.extract_error = e.message; }
   }
-  await kvUpdate(sessKey(user), (x) => ({ ...x, users: keep([...(x.users || []), String(turn?.user || '').slice(0, 1000)], 6), replies: keep([...(x.replies || []), String(turn?.assistant || '').slice(0, 2000)], 4), last_mind: mind, judged: false }), {});
+  await kvUpdate(sessKey(user), (x) => ({ ...x, users: keep([...(x.users || []), String(turn?.user || '').slice(0, 1000)], 6), replies: keep([...(x.replies || []), String(turn?.assistant || '').slice(0, 2000)], 4), last_mind: mind, judged: false }), {}).catch(() => {}); // best-effort (Blob may be down)
   if (process.env.LOG_EVERY_TURN !== 'false') {
     await createRecord('vitals', { kind: 'turn', mind, via: meta.via, ms: meta.ms, memories: written.length, deduped: deduped.length, regenerated: meta.regenerated || undefined, cut: meta.cut || undefined, error: meta.extract_error }, { user }).catch(() => {});
   }
@@ -357,9 +357,9 @@ export default async function handler(req, res) {
     if (op === 'feedback') {
       if (!validUser(user)) return res.status(400).json({ ok: false, error: 'bad user' });
       const rating = Math.max(-1, Math.min(1, Math.round(+b.rating || 0))); if (!rating) return res.status(400).json({ ok: false, error: 'rating must be 1 or -1' });
-      const s = await getSession(user); const mind = b.mind || s.last_mind; if (!mind) return res.status(400).json({ ok: false, error: 'no turn to rate yet' });
-      await kvUpdate(sessKey(user), (x) => ({ ...x, judged: true }), {});
-      return res.status(200).json({ ok: true, learned: await applyLearning(user, mind, rating, Array.isArray(b.memories) ? b.memories : s.last_recalled, [rating > 0 ? 'thumbs_up' : 'thumbs_down']) });
+      const s = await getSession(user).catch(() => ({ users: [], replies: [], last_mind: null, last_recalled: [], judged: true })); const mind = b.mind || s.last_mind; if (!mind) return res.status(400).json({ ok: false, error: 'no turn to rate yet' });
+      await kvUpdate(sessKey(user), (x) => ({ ...x, judged: true }), {}).catch(() => {});
+      return res.status(200).json({ ok: true, learned: await applyLearning(user, mind, rating, Array.isArray(b.memories) ? b.memories : s.last_recalled, [rating > 0 ? 'thumbs_up' : 'thumbs_down']).catch((e) => ({ error: e.message })) });
     }
     if (op === 'chat') {
       if (!validUser(user) || !Array.isArray(b.messages) || !b.messages.length) return res.status(400).json({ ok: false, error: 'user and messages required' });
@@ -369,13 +369,14 @@ export default async function handler(req, res) {
       if (!validUser(user)) return res.status(400).json({ ok: false, error: 'bad user' });
       if (b.consent !== true) return res.status(400).json({ ok: false, error: 'consent required before Nexus stores a profile' });
       const a = b.answers || {}; const clip = (s, n) => String(s || '').slice(0, n);
-      const minds = await st('minds');
+      const minds = await st('minds').catch(() => ({}));
       const preferred = Object.keys(minds.minds || {}).includes(a.preferred_mind) ? a.preferred_mind : null;
       const summary = [a.name && `Goes by ${clip(a.name, 40)}.`, a.goals && `Goals: ${clip(a.goals, 300)}.`, a.interests && `Interests: ${clip(a.interests, 300)}.`, a.style && `Prefers ${clip(a.style, 80)} answers.`, preferred && `Preferred mind: ${preferred}.`].filter(Boolean).join(' ');
       if (!summary) return res.status(400).json({ ok: false, error: 'answers empty' });
-      const prof = await createRecord('profile', { kind: 'profile', summary, preferred_mind: preferred, voice: clip(a.voice, 40), consent: { at: now(), scope: 'Nexus private store (Vercel Blob)' } }, { user });
+      let prof = null;
+      try { prof = await createRecord('profile', { kind: 'profile', summary, preferred_mind: preferred, voice: clip(a.voice, 40), consent: { at: now(), scope: 'Nexus private store (Vercel Blob)' } }, { user }); } catch {} // profile store may be down (Blob) — the memory below still persists
       const mem = await writeMemory(user, { kind: 'profile', topic: 'user profile', summary, importance: 'high', tags: ['profile', 'onboarding'], source: 'nexus-onboarding' });
-      return res.status(201).json({ ok: true, profile: prof.id, memory: mem.id });
+      return res.status(201).json({ ok: true, profile: prof?.id || null, memory: mem.id });
     }
     if (op === 'research') {
       const clip = (s, n) => String(s || '').slice(0, n);
