@@ -69,6 +69,7 @@ function invoke({ method = 'POST', query = {}, body } = {}) {
 }
 
 const userMsg = { messages: [{ role: 'user', content: 'hi' }], stream: false };
+const imgMsg = { messages: [{ role: 'user', content: 'what is in this picture?', images: ['aGVsbG8'] }], stream: false };
 const modalHits = () => hits.filter((h) => h.url === MODAL + '/api/chat');
 const geminiHits = () => hits.filter((h) => h.url.includes(':generateContent'));
 
@@ -120,17 +121,13 @@ test('POST defaults to Modal and does not call Gemini', async () => {
   assert.equal(r.h['x-qai2-gemini-error'], undefined);
 });
 
-test('POST falls through to Gemini when Modal fails, and records the Modal error', async () => {
+test('POST surfaces the Modal error when Modal fails (QAI2 is the main model, no silent Gemini fallback for text)', async () => {
   install({ chat: 503, geminiText: 'gemini-fallback' });
   const r = await invoke({ body: userMsg });
-  assert.equal(r.code, 200);
-  assert.equal(r.json.engine, 'gemini');
-  assert.equal(r.json.message.content, 'gemini-fallback');
-  assert.match(r.json.model, /^qai2-v18\//);
+  assert.equal(r.code, 502);
+  assert.match(r.json.error, /HTTP 503/);
   assert.equal(modalHits().length, 1);
-  assert.equal(geminiHits().length, 1);
-  assert.match(r.h['x-qai2-modal-error'], /HTTP 503/);
-  assert.equal(r.h['x-qai2-gemini-error'], undefined);
+  assert.equal(geminiHits().length, 0);
 });
 
 test('POST ?engine=modal stays on Modal when it fails', async () => {
@@ -140,6 +137,28 @@ test('POST ?engine=modal stays on Modal when it fails', async () => {
   assert.match(r.json.error, /HTTP 502/);
   assert.equal(modalHits().length, 1);
   assert.equal(geminiHits().length, 0);
+});
+
+test('POST with uploaded images goes to the Gemini vision path (uploads only), never Modal', async () => {
+  install({ chatText: 'modal-text' });
+  const r = await invoke({ body: imgMsg });
+  assert.equal(r.code, 200);
+  assert.equal(r.json.engine, 'gemini');
+  assert.equal(r.json.message.content, 'from-gemini');
+  assert.equal(modalHits().length, 0); // text-only QAI2 build: never sent images
+  assert.equal(geminiHits().length, 1);
+  // the image must reach Gemini as an inline_data part
+  const g = geminiHits()[0];
+  const parts = g.body?.contents?.[0]?.parts || [];
+  assert.ok(parts.some((p) => p.inline_data?.data === 'aGVsbG8'));
+});
+
+test('POST with images reports 502 when the vision engine is down (no blind text-only answer)', async () => {
+  install({ gemini: 503 });
+  const r = await invoke({ body: imgMsg });
+  assert.equal(r.code, 502);
+  assert.match(r.json.error, /Image viewing engine unavailable/);
+  assert.equal(modalHits().length, 0);
 });
 
 test('POST ?engine=gemini tries Gemini first and skips Modal when Gemini answers', async () => {
@@ -196,12 +215,11 @@ test('POST stream path-search emits the helper schedule instead of an invented o
   assert.equal(geminiHits().length, 0);
 });
 
-test('POST reports both failures when Modal and Gemini fail', async () => {
+test('POST reports the Modal failure when both Modal and Gemini are down', async () => {
   install({ chat: 'throw', gemini: 503 });
   const r = await invoke({ body: userMsg });
-  assert.equal(r.code, 502);
+  assert.equal(r.code, 504);
   assert.match(r.json.error, /unreachable/);
-  assert.match(r.json.error, /gemini fallback failed/);
-  assert.match(r.h['x-qai2-modal-error'], /unreachable/);
-  assert.match(r.h['x-qai2-gemini-error'], /gemini failed/);
+  assert.equal(modalHits().length, 1);
+  assert.equal(geminiHits().length, 0);
 });

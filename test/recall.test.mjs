@@ -83,7 +83,8 @@ test('backup: new memories mirror to WordPress; empty Blob restores from WordPre
   const wpPosts = []; const orig = { ...memory._backup };
   Object.assign(memory._backup, {
     configured: () => true,
-    create: async (rec, user) => { const p = { id: 9000 + wpPosts.length, ...rec, user }; wpPosts.push(p); return p; },
+    // page-based contract: create() returns the WordPress page id for the user's memory page
+    create: async (rec, user) => { const id = 9000; wpPosts.push({ id, ...rec, user }); return id; },
     list: async (user, limit) => wpPosts.filter((p) => p.user === user).slice().reverse().slice(0, limit),
   });
   try {

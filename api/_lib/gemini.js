@@ -146,6 +146,28 @@ ${skillLines}`;
 // GEMINI_MODELS (comma-separated) overrides this order.
 export const MODELS = () => (process.env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.8-flash').split(',').map(s => s.trim()).filter(Boolean);
 
+// image handling for uploads: accept raw base64 or data URLs, sniff the mime type,
+// and emit Gemini inline_data parts. Used ONLY for viewing uploaded pictures —
+// QAI2 (Modal) stays the main model for everything else.
+function sniffMime(b64) {
+  const head = String(b64 || '').slice(0, 24);
+  if (head.startsWith('iVBORw0KGgo')) return 'image/png';
+  if (/^\/9j\//.test(head)) return 'image/jpeg';
+  if (head.startsWith('R0lGOD')) return 'image/gif';
+  if (head.startsWith('UklGR')) return 'image/webp';
+  return 'image/png';
+}
+function imageParts(images) {
+  return (Array.isArray(images) ? images : []).slice(0, 4).map((img) => {
+    const s = String(img || '');
+    const m = /^data:(image\/[a-z+]+);base64,(.*)$/s.exec(s);
+    const mime = m ? m[1] : sniffMime(s);
+    const data = (m ? m[2] : s).replace(/\s+/g, '');
+    if (data.length > 6 * 1024 * 1024) return null; // skip huge payloads
+    return { inline_data: { mime_type: mime, data } };
+  }).filter(Boolean);
+}
+
 export function toGemini(messages = []) {
   const sys = [];
   const contents = [];
@@ -156,11 +178,14 @@ export function toGemini(messages = []) {
       sys.push(text);
     } else {
       const role = m.role === 'assistant' || m.role === 'model' ? 'model' : 'user';
+      const parts = [{ text }];
+      const imgs = imageParts(m.images);
+      if (imgs.length) parts.push(...imgs);
       const last = contents[contents.length - 1];
       if (last && last.role === role) {
-        last.parts.push({ text });
+        last.parts.push(...parts);
       } else {
-        contents.push({ role, parts: [{ text }] });
+        contents.push({ role, parts });
       }
     }
   }

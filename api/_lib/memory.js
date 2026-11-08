@@ -36,25 +36,40 @@ export function effectiveStrength(m, nowMs = Date.now()) {
   return s * Math.pow(2, -Math.max(0, ageDays) / hl);
 }
 
-// write with dedupe: a near-identical memory reinforces the existing one instead of creating a copy
+// write with dedupe: a near-identical memory reinforces the existing one instead of creating a copy.
+// The Blob store is the fast cache; if it is unavailable (403 / misconfigured token) the memory is
+// still written durably to the user's private WordPress memory page, so long-term memory keeps working.
 export async function writeMemory(user, m) {
   const mem = normalizeMemory(m);
   if (!mem) throw Object.assign(new Error('memory needs a summary'), { status: 400 });
   let dupOf = null;
-  await updateRecords('memory', user, (arr) => {
-    const hit = arr.slice(-200).reverse().find((x) => !x.deprecated && isSameMemory(x.summary, mem.summary));
-    if (!hit) return undefined;
-    dupOf = hit; hit.strength = +Math.min(1, effectiveStrength(hit) + 0.15).toFixed(4); hit.last_reinforced = new Date().toISOString();
-    hit.dup_count = (hit.dup_count || 0) + 1; if (mem.summary.length > hit.summary.length && mem.summary.length <= 300) hit.summary = mem.summary; /* keep the richer wording */ if (IMPORTANCE.indexOf(mem.importance) > IMPORTANCE.indexOf(hit.importance)) hit.importance = mem.importance;
-    return arr;
-  });
-  if (dupOf) return { ...dupOf, deduped: true };
-  const [last] = await listRecords('memory', { user, limit: 1, includeDeprecated: true });
-  const prev_hash = last?.hash || '0'.repeat(64);
-  const hash = sha256(prev_hash + mem.summary + mem.details);
-  const rec = await createRecord('memory', { ...mem, strength: INIT_STRENGTH[mem.importance], recall_count: 0, prev_hash, hash }, { user });
-  const wp_id = await mirrorMemory(user, rec); // durable WordPress copy (no-op unless WPCOM credentials are set)
-  return wp_id ? { ...rec, wp_id } : rec;
+  try {
+    await updateRecords('memory', user, (arr) => {
+      const hit = arr.slice(-200).reverse().find((x) => !x.deprecated && isSameMemory(x.summary, mem.summary));
+      if (!hit) return undefined;
+      dupOf = hit; hit.strength = +Math.min(1, effectiveStrength(hit) + 0.15).toFixed(4); hit.last_reinforced = new Date().toISOString();
+      hit.dup_count = (hit.dup_count || 0) + 1; if (mem.summary.length > hit.summary.length && mem.summary.length <= 300) hit.summary = mem.summary; /* keep the richer wording */ if (IMPORTANCE.indexOf(mem.importance) > IMPORTANCE.indexOf(hit.importance)) hit.importance = mem.importance;
+      return arr;
+    });
+  } catch (e) { /* Blob cache unavailable — continue with the WordPress page */ }
+  if (dupOf) {
+    mirrorMemory(user, dupOf).catch(() => {}); // keep the durable page in sync
+    return { ...dupOf, deduped: true };
+  }
+  let rec = null;
+  try {
+    const [last] = await listRecords('memory', { user, limit: 1, includeDeprecated: true });
+    const prev_hash = last?.hash || '0'.repeat(64);
+    const hash = sha256(prev_hash + mem.summary + mem.details);
+    rec = await createRecord('memory', { ...mem, strength: INIT_STRENGTH[mem.importance], recall_count: 0, prev_hash, hash }, { user });
+  } catch (e) {
+    // Blob store down: build the record locally so it still reaches the WordPress page
+    const prev_hash = '0'.repeat(64);
+    const hash = sha256(prev_hash + mem.summary + mem.details);
+    rec = { id: 'm-' + hash.slice(0, 12), ...mem, strength: INIT_STRENGTH[mem.importance], recall_count: 0, prev_hash, hash, ts: new Date().toISOString(), store: 'wordpress' };
+  }
+  const wp_id = await mirrorMemory(user, rec); // durable WordPress page copy (no-op unless WPCOM credentials are set)
+  return wp_id ? { ...rec, wp_id, wp_page: wp_id } : rec;
 }
 
 // reinforcement: delta>0 on recall / thumbs-up, delta<0 on thumbs-down. Returns {id: newStrength}
@@ -163,28 +178,30 @@ export function recallMemories(items, query, { k = 6, rules = RECALL_DEFAULTS, g
 // rank_context step of the LAM-Router (kept for callers that just want the list). Gated by default.
 export function rankMemories(items, query, k = 6, opts = {}) { return recallMemories(items, query, { k, ...opts }).items; }
 
-// ---------- durable backup: WordPress private records mirror the Blob store ----------
-// Every new memory is copied to a private post (category nexus-memory, tag u-<user>) on 13thchamberinc.wordpress.com
-// when WPCOM_TOKEN (or WPCOM_USER + WPCOM_APP_PASSWORD) is set. If the Blob store fails or a user's memory file is
-// empty, recall pulls from WordPress instead (and restores the Blob file). Never stores secrets (filtered upstream).
+// ---------- durable store: one private WordPress PAGE per user ----------
+// Every new memory is upserted into the user's private memory page (slug nexus-mem-<user>) on
+// 13thchamberinc.wordpress.com when WPCOM_TOKEN (or WPCOM_USER + WPCOM_APP_PASSWORD) is set.
+// Built entirely from existing WordPress features (REST API + private pages + Preformatted JSON
+// blocks) — no custom plugin. If the Blob store fails or a user's memory file is empty, recall
+// pulls from the WordPress page instead (and restores the Blob file). Never stores secrets.
 export const _backup = {
   configured: () => wp.configured(),
-  create: (rec, user) => wp.createRecord('memory', rec, { user, kind: rec.kind }),
-  list: (user, limit) => wp.listRecords('memory', { user, limit }),
+  create: (rec, user) => wp.upsertMemoryPage(user, rec),
+  list: (user, limit) => wp.listMemoryPage(user, limit),
 };
 const BACKUP_FIELDS = ['kind', 'topic', 'source', 'summary', 'details', 'importance', 'tags', 'next_actions', 'strength', 'prev_hash', 'hash', 'ts'];
 function withTimeout(p, ms) { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('backup timeout')), ms); })]).finally(() => clearTimeout(t)); }
 export async function mirrorMemory(user, rec, { timeoutMs = 8000 } = {}) {
   if (!_backup.configured() || !rec?.id || rec.wp_id) return rec?.wp_id || null;
   try {
-    const body = { user, nexus_id: rec.id }; for (const f of BACKUP_FIELDS) if (rec[f] !== undefined) body[f] = rec[f];
-    const post = await withTimeout(_backup.create(body, user), timeoutMs);
-    if (!post?.id) return null;
-    await updateRecords('memory', user, (arr) => { const m = arr.find((x) => x.id === rec.id); if (!m) return undefined; m.wp_id = post.id; return arr; }).catch(() => {});
-    return post.id;
+    const body = { user, nexus_id: rec.id, ...rec }; for (const f of BACKUP_FIELDS) if (rec[f] !== undefined) body[f] = rec[f];
+    const pageId = await withTimeout(_backup.create(body, user), timeoutMs);
+    if (!pageId) return null;
+    await updateRecords('memory', user, (arr) => { const m = arr.find((x) => x.id === rec.id); if (!m) return undefined; m.wp_id = pageId; m.wp_page = pageId; return arr; }).catch(() => {});
+    return pageId;
   } catch { return null; } // the cycle's backup step retries anything without wp_id
 }
-const fromBackup = (r) => ({ ...r, id: r.nexus_id || 'wp-' + r.id, wp_id: r.id, from_backup: true });
+const fromBackup = (r) => ({ ...r, id: r.nexus_id || r.id || 'wp-' + r.wp_page, wp_id: r.wp_page || r.id, from_backup: true });
 // load_memory with WordPress fallback + one-time restore of an empty Blob file (at most every 6 h per user)
 export async function loadMemories(user, limit = RECALL_DEFAULTS.candidates) {
   let items;

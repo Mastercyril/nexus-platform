@@ -92,6 +92,96 @@ export async function putPageState(page, state) {
   return page;
 }
 
+// ---------- long-term memory pages (one PRIVATE page per user) ----------
+// Each user's durable memory lives in a private WordPress page:
+//   slug  nexus-mem-<user>   (e.g. nexus-mem-u-1a2b3c4d5e6f)
+//   title "NEXUS Memory · <user>"
+// The page content is a human-readable summary plus ONE nexus-json Preformatted
+// block: { v: 1, user, memories: [ ...memory records... ] }. Existing native
+// WordPress features only — REST API, private pages, Preformatted blocks — no
+// custom plugin required. The Nexus server upserts records by nexus id and
+// keeps the JSON under ~50 KB (oldest non-critical memories roll off first).
+export const memoryPageSlug = (user) => 'nexus-mem-' + slugify(user, 60);
+const MEM_PAGE_MAX = 50000;
+
+const MEM_FIELDS = ['kind', 'topic', 'source', 'summary', 'details', 'importance', 'tags', 'next_actions', 'strength', 'recall_count', 'prev_hash', 'hash', 'ts', 'deprecated', 'last_reinforced'];
+
+async function findPageBySlug(slug) {
+  const found = await wp(`/pages?slug=${encodeURIComponent(slug)}&status=private,draft,publish&context=edit&_fields=id,slug,status,content,modified`);
+  const page = Array.isArray(found) ? found[0] : null;
+  if (page) pageCache.set(slug, page.id);
+  return page;
+}
+
+// Fetch (or lazily create) a user's memory page. Returns { id, raw, memories }.
+// New child pages are parented under the "nexus-memory" data-center page when it exists.
+export async function getMemoryPage(user, { create = true } = {}) {
+  const slug = memoryPageSlug(user);
+  let page = await findPageBySlug(slug).catch(() => null);
+  if (!page) {
+    if (!create) return null;
+    const body = { v: 1, user, memories: [] };
+    let parent = parseInt(process.env.WPCOM_MEMORY_PARENT || '', 10);
+    if (!parent) { const p = await findPageBySlug('nexus-memory').catch(() => null); parent = p?.id || 0; }
+    const post = await wp('/pages', {
+      method: 'POST',
+      body: {
+        status: 'private',
+        title: `NEXUS Memory · ${user}`,
+        slug,
+        ...(parent ? { parent } : {}),
+        content: `NEXUS long-term memory for user ${user}. Private data-center page (auto-managed by the Nexus Hippocampus).\n<!-- wp:preformatted {"className":"nexus-json"} -->\n<pre class="wp-block-preformatted nexus-json">${escapeHtml(JSON.stringify(body, null, 1))}</pre>\n<!-- /wp:preformatted -->`,
+      },
+    }).catch(async (e) => {
+      if (e.wpStatus !== 400 && e.wpStatus !== 409) throw e; // slug conflict -> someone else just created it
+      const again = await findPageBySlug(slug);
+      if (!again) throw e;
+      return again;
+    });
+    page = post && post.content ? post : await findPageBySlug(slug);
+    if (!page) throw new WPError(502, 'page_create_failed', `could not create memory page for ${user}`);
+  }
+  const raw = page.content?.raw ?? page.content?.rendered ?? '';
+  const state = readBlock(raw) || { v: 1, user, memories: [] };
+  if (!Array.isArray(state.memories)) state.memories = [];
+  return { id: page.id, slug, raw, state };
+}
+
+// Insert or reinforce one memory record on the user's page. Returns the page id.
+export async function upsertMemoryPage(user, rec) {
+  if (!rec?.id || !rec.summary) return null;
+  const page = await getMemoryPage(user);
+  const state = page.state;
+  const entry = { nexus_id: rec.id };
+  for (const f of MEM_FIELDS) if (rec[f] !== undefined) entry[f] = rec[f];
+  const hit = state.memories.find((m) => m.nexus_id === rec.id);
+  if (hit) {
+    Object.assign(hit, entry);
+    hit.dup_count = (hit.dup_count || 0) + 1;
+  } else {
+    state.memories.push(entry);
+  }
+  // keep the JSON block under budget: drop oldest, non-critical, non-profile first
+  let json = JSON.stringify(state);
+  while (json.length > MEM_PAGE_MAX && state.memories.length > 1) {
+    const idx = state.memories.findIndex((m) => m.importance !== 'critical' && m.kind !== 'profile');
+    state.memories.splice(idx >= 0 ? idx : 0, 1);
+    json = JSON.stringify(state);
+  }
+  state.updated = new Date().toISOString();
+  state.v = 1; state.user = user;
+  const content = writeBlock(page.raw, state);
+  await wp(`/pages/${page.id}`, { method: 'POST', body: { content } });
+  return page.id;
+}
+
+// All memories stored on a user's page (empty array when the page does not exist).
+export async function listMemoryPage(user, limit = 100) {
+  const page = await getMemoryPage(user, { create: false }).catch(() => null);
+  if (!page) return [];
+  return page.state.memories.slice(-Math.min(500, limit)).map((m) => ({ ...m, id: m.nexus_id || 'wp-' + m.nexus_id, wp_page: page.id }));
+}
+
 // ---------- taxonomies ----------
 const termCache = new Map();
 export async function termId(taxonomy, slug, { create = true } = {}) {

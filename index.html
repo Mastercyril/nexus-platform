@@ -606,6 +606,12 @@
         <label for="voice">Voice</label>
         <select id="voice"><option value="">Default</option></select>
       </div>
+      <div class="field">
+        <label>Long-term memory</label>
+        <div id="mem-status" style="font-size:12px;opacity:.85;line-height:1.5">
+          Nexus remembers each visitor under a private Memory ID. Ask "what do you remember about me?" to recall it.
+        </div>
+      </div>
       <button type="button" id="clear">Clear chat</button>
     </div>
   </div>
@@ -1132,6 +1138,16 @@
       $('settings').classList.remove('open');
       toast('Chat cleared');
     });
+
+    /* Long-term memory status: show this browser's private memory id */
+    (function memStatus() {
+      const el = $('mem-status');
+      if (!el) return;
+      const uid = window.NexusUID || (localStorage.getItem('nexus_uid') || '');
+      const show = (txt) => { el.textContent = txt; };
+      if (!uid) { show('Long-term memory is active for this browser.'); return; }
+      show('Long-term memory is active for this browser. Memory ID: ' + uid + ' — ask "what do you remember about me?" to recall stored memories.');
+    })();
 
     loadSettings();
     updateSendButton();

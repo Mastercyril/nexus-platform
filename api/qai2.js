@@ -126,6 +126,14 @@ export default async function handler(req, res) {
   const msgs = withReasoningProtocol(messages.slice(-24).map(m => ({ role: m.role, content: String(m.content || '').slice(0, 60000), ...(m.images ? { images: m.images } : {}) })));
   const opts = { model, stream, temperature, max_tokens };
   const want = requestedEngine(req);
+  // Uploaded pictures: the QAI2 gguf build is text-only, so image turns are answered by the
+  // Gemini vision path ONLY (uploads). Gemini is never used for plain text turns.
+  const hasImages = msgs.some(m => Array.isArray(m.images) && m.images.length);
+
+  if (hasImages && want !== 'modal') {
+    if (await tryGemini(res, msgs, opts)) return;
+    return res.status(502).json({ error: 'Image viewing engine unavailable — try again in a moment.' });
+  }
 
   if (want === 'gemini') {
     if (await tryGemini(res, msgs, opts)) return;
@@ -133,11 +141,8 @@ export default async function handler(req, res) {
     catch (e) { return res.status(e.status || 502).json({ error: e.message || String(e) }); }
   }
 
+  // Main model is QAI2 on Modal. If it fails, surface the error — the web client then uses
+  // its own backup model (/api/chat). No silent Gemini fallback for text turns.
   try { return await replyModal(req, res, msgs, opts); }
-  catch (e) {
-    if (want === 'modal' || !hasKey()) return res.status(e.status || 502).json({ error: e.message || String(e) });
-    res.setHeader('x-qai2-modal-error', headerSafe(e));
-    if (await tryGemini(res, msgs, opts)) return;
-    return res.status(502).json({ error: (e.message || 'QAI2 (Modal) failed') + ' | gemini fallback failed' });
-  }
+  catch (e) { return res.status(e.status || 502).json({ error: e.message || String(e) }); }
 }

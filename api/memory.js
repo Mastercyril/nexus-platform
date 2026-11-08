@@ -5,7 +5,7 @@
 // No delete over the API. User ids are random per-browser ids (unguessable); NEXUS_LOCK_KEY can additionally lock it.
 export const config = { maxDuration: 30 };
 import { listRecords, getRecord } from './_lib/store.js';
-import { writeMemory, effectiveStrength } from './_lib/memory.js';
+import { writeMemory, effectiveStrength, loadMemories } from './_lib/memory.js';
 import { KINDS } from './_lib/feeds.js';
 import { guard, validUser, normalizeUser, body, fail } from './_lib/http.js';
 
@@ -20,7 +20,15 @@ export default async function handler(req, res) {
       if (!validUser(user)) return res.status(400).json({ ok: false, error: 'user must be 3-64 chars [a-z0-9-]' });
       if (kind && !KINDS.includes(kind)) return res.status(400).json({ ok: false, error: 'bad kind' });
       const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
-      return res.status(200).json({ ok: true, items: (await listRecords('memory', { user, kind, limit, search: q })).map(view) });
+      let items;
+      try { items = await listRecords('memory', { user, kind, limit, search: q }); }
+      catch (e) {
+        // Blob store unavailable — fall back to the durable WordPress memory page
+        items = await loadMemories(user, 200).catch(() => []);
+      }
+      if (kind) items = items.filter((m) => m.kind === kind);
+      if (q) { const needle = String(q).toLowerCase(); items = items.filter((m) => `${m.topic} ${m.summary} ${(m.tags || []).join(' ')}`.toLowerCase().includes(needle)); }
+      return res.status(200).json({ ok: true, items: items.slice(-limit).reverse().map(view) });
     }
     if (action === 'read' && req.method === 'GET') {
       const { id } = req.query;

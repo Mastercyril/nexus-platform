@@ -28,17 +28,18 @@ async function qai2(messages,{signal,onChunk,images,firstMs,temperature}={}){con
   window.NEXUS_LAST={ttft,total,tps,tokens:evals?.n};return{text:out,via:'QAI2 · '+st.model,ttft,total,tps,cut:cutHit}}
  catch(e){if(ftHit&&!(signal&&signal.aborted))throw Error('QAI2 sent nothing in '+Math.round(firstMs/1000)+'s (Modal cold or down)');throw e}
  finally{L.done();ftT&&clearTimeout(ftT)}}
-async function backup(messages,{signal,temperature}={}){const L=linkAbort(signal,90000);try{const r=await fetch('/api/chat',{method:'POST',signal:L.signal,headers:{'content-type':'application/json'},body:JSON.stringify({messages,...(temperature?{temperature}:{})})});
+async function backup(messages,{signal,temperature,images}={}){const L=linkAbort(signal,90000);const msgs=messages.slice();if(images&&images.length){const last=msgs[msgs.length-1];msgs[msgs.length-1]={...last,images}}
+ try{const r=await fetch('/api/chat',{method:'POST',signal:L.signal,headers:{'content-type':'application/json'},body:JSON.stringify({messages:msgs,...(temperature?{temperature}:{})})});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw Error('backup model: '+(j.error||'HTTP '+r.status));return{text:j.content||'',via:'backup model ('+(j.model||'gateway')+')',cut:!!j.cut}}finally{L.done()}}
 let qOffUntil=0,qOffWhy='',warming=false;
 function warm(){if(warming)return;warming=true;fetch((S().endpoint||'/api/qai2'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:S().model,stream:true,messages:[{role:'user',content:'hi'}]})}).then(r=>r.text()).catch(()=>{}).finally(()=>{warming=false})}
 async function chat(messages,opts={}){const fb=S().fallback;
  if(fb&&Date.now()<qOffUntil){opts.ui&&opts.ui.setMeta('QAI2 still waking on Modal — answering with backup model…');warm();
-  const b=await backup(messages,opts);b.via+=' · QAI2 offline: '+qOffWhy;opts.onChunk&&opts.onChunk(b.text);return b}
+  const b=await backup(messages,{signal:opts.signal,temperature:opts.temperature,images:opts.images});b.via+=' · QAI2 offline: '+qOffWhy;opts.onChunk&&opts.onChunk(b.text);return b}
  try{const r=await qai2(messages,{...opts,firstMs:fb?(S().firstMs||25000):0});qOffUntil=0;return r}catch(e){if(opts.signal&&opts.signal.aborted)throw e;
  if(fb){qOffUntil=Date.now()+120000;qOffWhy=e.message;warm()}
  if(!S().fallback)throw e;opts.ui&&opts.ui.setMeta('QAI2 unavailable ('+e.message+') — using backup model…');
- try{const b=await backup(messages,opts);b.via+=' · QAI2 offline: '+e.message;opts.onChunk&&opts.onChunk(b.text);return b}catch(e2){throw Error(e.message+' — and '+e2.message)}}}
+ try{const b=await backup(messages,{signal:opts.signal,temperature:opts.temperature,images:opts.images});b.via+=' · QAI2 offline: '+e.message;opts.onChunk&&opts.onChunk(b.text);return b}catch(e2){throw Error(e.message+' — and '+e2.message)}}}
 
 // ---- Nexus brain hook: per-browser id, memory context before send, ingest after reply, loop guard ----
 const UID=(()=>{try{let u=localStorage.getItem('nexus_uid');if(!u||!/^[a-z0-9-]{3,64}$/.test(u)){u='u-'+Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem('nexus_uid',u)}return u}catch(_){return 'u-anon-'+Math.random().toString(36).slice(2,10)}})();
@@ -65,7 +66,7 @@ window.NexusSend=async function(q,files,deepOn,ui,signal){const K=window.NexusKe
  const ctx=retrieveKB(q);const ctxTxt=ctx.length?'\n\nNEXUS KNOWLEDGE (13th Chamber pages):\n'+ctx.map(n=>'['+n.title+'] '+n.url+'\n'+String(n.text).slice(0,1000)).join('\n---\n'):'';
  const fileTxt=files.filter(f=>f.text).map(f=>'\n\nUPLOADED FILE '+f.name+':\n'+f.text).join('');const images=files.filter(f=>f.img).map(f=>f.img.split(',')[1]);
  const user=(q||'Please review the attached file(s).');const mem=await brain('context',{text:user.slice(0,4000)},5000);
- const extra=fileTxt+ctxTxt+(deepOn&&mem&&mem.recalled_summaries&&mem.recalled_summaries.length?'\n\nRECALLED MEMORIES ABOUT THIS USER:\n- '+mem.recalled_summaries.join('\n- '):'');
+ const extra=fileTxt+ctxTxt+((mem&&mem.recalled_summaries&&mem.recalled_summaries.length)?'\n\nRECALLED MEMORIES ABOUT THIS USER (use naturally, do not recite):\n- '+mem.recalled_summaries.join('\n- '):'');
  const slow=setTimeout(()=>ui.setMeta('Waking QAI2 on Modal… a cold start can take a minute or two'),8000);
  let res;try{
   if(deepOn||(user.length>600&&!images.length)){res=await deep(user,extra,ui,signal)}
