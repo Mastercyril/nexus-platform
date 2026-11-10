@@ -56,7 +56,7 @@ export async function callTool(name, a = {}) {
     const hist = Array.isArray(a.history) ? a.history.slice(-14) : [];
     const { chatTurn } = await import('./runner.js');
     const r = await chatTurn(user, [...hist, { role: 'user', content: prompt }], { source: src });
-    return { content: [{ type: 'text', text: r.reply }, { type: 'text', text: JSON.stringify({ model: r.model, engine: r.engine, via: r.via, ms: r.ms, mind: r.mind, sroute: r.sroute, recalled: r.recalled, loop_broken: r.loop_broken, regenerated: r.regenerated }) }] };
+    return { content: [{ type: 'text', text: r.reply }, { type: 'text', text: JSON.stringify({ model: r.model, engine: r.engine, via: r.via, ms: r.ms, mind: r.mind, sroute: r.sroute, recalled: r.recalled, identity: r.identity, memory_protocol: r.memory_protocol, loop_broken: r.loop_broken, regenerated: r.regenerated }) }] };
   }
   if (name === 'memory_save') {
     const user = resolveUser(a.user); const src = validSource(a.source) ? a.source : 'mcp';

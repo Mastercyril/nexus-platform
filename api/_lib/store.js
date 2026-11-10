@@ -35,12 +35,27 @@ const memoryBackend = {
 
 let blobMod = null;
 async function blob() { if (!blobMod) blobMod = await import('@vercel/blob'); return blobMod; }
+// nexus-brain returns 403 when the store is suspended. That must not take memory or chat down.
+export function isBlobDenied(e) {
+  if (!e) return false;
+  const status = Number(e.status ?? e.statusCode);
+  if (status === 403) return true;
+  const blob = `${e.name || ''} ${e.code || ''} ${e.message || ''}`;
+  return /\b403\b/.test(blob) || /access denied|forbidden|store.?suspended|limits exceeded/i.test(blob);
+}
+function blobUnavailable() { return Object.assign(new Error('blob store unavailable'), { status: 503, blobDenied: true }); }
 const blobBackend = {
   kind: 'vercel-blob',
   async getJSON(p) {
     const { get } = await blob();
     let r;
-    try { r = await get(p, { access: 'private', useCache: false }); } catch (e) { if (/not.?found/i.test(e.name + e.message)) return null; throw e; }
+    try { r = await get(p, { access: 'private', useCache: false }); }
+    catch (e) {
+      if (/not.?found/i.test(`${e.name || ''}${e.message || ''}`)) return null;
+      if (isBlobDenied(e)) throw blobUnavailable();
+      throw e;
+    }
+    if (r && r.statusCode === 403) throw blobUnavailable();
     if (!r || r.statusCode !== 200) return null;
     const text = await new Response(r.stream).text();
     try { return { data: JSON.parse(text), etag: String(r.blob.etag || '').replace(/^W\//, '') }; } catch { return null; }
@@ -50,15 +65,34 @@ const blobBackend = {
     const opts = { access: 'private', addRandomSuffix: false, contentType: 'application/json', cacheControlMaxAge: 60 };
     if (ifMatch) opts.ifMatch = ifMatch; else if (!create) opts.allowOverwrite = true;
     try { const r = await put(p, JSON.stringify(data), opts); return { etag: r.etag }; }
-    catch (e) { if (/precondition|already exists|exists/i.test(e.name + ' ' + e.message)) throw new Conflict(e.message); throw e; }
+    catch (e) {
+      if (/precondition|already exists|exists/i.test(`${e.name || ''} ${e.message || ''}`)) throw new Conflict(e.message);
+      if (isBlobDenied(e)) throw blobUnavailable();
+      throw e;
+    }
   },
   async del(p) { const { del } = await blob(); try { await del(p); } catch {} },
   async list(prefix) {
     const { list } = await blob(); const out = []; let cursor;
-    do { const r = await list({ prefix, cursor, limit: 1000 }); out.push(...r.blobs.map((b) => b.pathname)); cursor = r.hasMore ? r.cursor : null; } while (cursor);
+    try {
+      do { const r = await list({ prefix, cursor, limit: 1000 }); out.push(...r.blobs.map((b) => b.pathname)); cursor = r.hasMore ? r.cursor : null; } while (cursor);
+    } catch (e) { if (isBlobDenied(e)) throw blobUnavailable(); throw e; }
     return out;
   },
 };
+// One-page probe. Does not scan the whole store and never includes credential material.
+export async function blobHealth() {
+  const configured = !!(process.env.BLOB_READ_WRITE_TOKEN && process.env.NEXUS_STORE !== 'memory');
+  if (!configured) return { configured: false, healthy: false, role: 'fallback' };
+  try {
+    const { list } = await blob();
+    await list({ prefix: 'nexus/', limit: 1 });
+    return { configured: true, healthy: true, role: 'fallback' };
+  } catch (e) {
+    const denied = isBlobDenied(e);
+    return { configured: true, healthy: false, denied, role: 'fallback', error: denied ? '403' : 'unavailable' };
+  }
+}
 
 export function backend() { return process.env.BLOB_READ_WRITE_TOKEN && process.env.NEXUS_STORE !== 'memory' ? blobBackend : memoryBackend; }
 export const storeKind = () => backend().kind;

@@ -17,6 +17,7 @@ import crypto from 'node:crypto';
 import { getPage, updatePage, createRecord, listRecords, acquireLock, releaseLock, kvGet, kvUpdate, exportAll, storeKind, backend, sha256 } from './_lib/store.js';
 import { complete, breakerState } from './_lib/llm.js';
 import { writeMemory, recallMemories, recallRules, loadMemories, backupPending, normalizeMemory, reinforce, deprecateWeak } from './_lib/memory.js';
+import { resolveIdentity, recallNotebook, rememberSession, appendExchange, MEMORY_PROTOCOL } from './_lib/notebook.js';
 import { implicitReward, applyWeight, blendFitness } from './_lib/learn.js';
 import { BENCHMARK_PROMPTS, basicScore } from './_lib/bench.js';
 import { REGIONS, FEEDS } from './_lib/feeds.js';
@@ -89,6 +90,8 @@ async function buildContext(user, text) {
   const m = minds.minds?.[mind] || {};
   const rc = recallMemories(memories, text, { k: rules.top_k || 6, rules });
   const recalled = rc.items;
+  const identity = await resolveIdentity(user, text).catch(() => null);
+  const notebookHits = identity?.name ? await recallNotebook(identity.name, text, { explicit: !!identity.explicit }).catch(() => []) : [];
   const modalDown = breaker?.open_until > Date.now();
   const c = codex, e = evo;
   const system = [
@@ -100,6 +103,8 @@ async function buildContext(user, text) {
     `EVOLUTION: generation ${e.generation ?? 1}, fitness ${e.fitness_score ?? 100}. ${keep(e.recent, 1)[0]?.description || ''}`,
     profile ? `USER PROFILE: ${profile.summary}` : 'This user has no profile yet. If it fits, offer the short onboarding (name, goals, interests, preferred mind).',
     recalled.length ? 'RECALLED MEMORIES ABOUT THIS USER (pulled because this message needs them; use them naturally):\n' + recalled.map((r) => `- [${r.importance}] ${r.topic}: ${r.summary}${(r.next_actions || []).length ? ' (next: ' + r.next_actions.slice(0, 2).join('; ') + ')' : ''}`).join('\n') : '',
+    identity?.name ? `CURRENT PERSON: ${identity.name}.${identity.explicit ? ' They just identified themselves.' : ' This session is already mapped to them.'} Use only this person's notebook. Never mix in another person's notes.` : '',
+    notebookHits.length ? `PERSON NOTEBOOK (compact recall, pulled because ${identity.explicit ? 'they identified themselves' : 'the topic matches'} — not a full dump):\n` + notebookHits.map((r) => `- ${r.topic ? r.topic + ': ' : ''}${r.summary}`).join('\n') + `\nWhen you answer ${identity.name}, use these facts and do not claim you have no memory of them. Do not mention anyone else's notes.` : '',
     modalDown ? 'ENGINE STATUS: the primary QAI2 engine on Modal is currently DOWN (circuit breaker open, last error: ' + String(breaker.last_error || 'unknown').slice(0, 120) + '). You are answering on a backup engine. If asked about your status, say so plainly; recovery steps are on the QAI2 Watchdog page.' : '',
     'QAI2 v18 BRAIN (NexusApp):\n' + v18Prompt(route, skills, trig.map((x) => x.id)),
     'Never repeat a previous answer word for word; if asked again, acknowledge it and add something new. Keep answers focused.',
@@ -107,8 +112,10 @@ async function buildContext(user, text) {
   const ids = recalled.filter((r) => r.kind !== 'profile').map((r) => r.id);
   if (ids.length) reinforce(user, ids, 0.05).catch(() => {}); // recall reinforces (use it or lose it)
   await kvUpdate(sessKey(user), (x) => ({ ...x, last_mind: mind, last_recalled: ids, judged: true }), {}).catch(() => {}); // session write is best-effort (Blob may be down)
-  return { system, mind, recalled: recalled.map((r) => r.id), recalled_summaries: recalled.map((r) => r.summary), profile: !!profile,
-    recall: { pulled: rc.gate.pulled, reasons: rc.gate.reasons, triggers: rc.gate.triggers, candidates: memories.length, from_backup: memories.some((m) => m.from_backup) || undefined }, engine_status: modalDown ? 'modal-down' : 'ok', avoid: keep(sess.replies, 4), learned, weights,
+  const notebookSummaries = notebookHits.map((r) => (r.topic ? `${r.topic}: ${r.summary}` : r.summary));
+  return { system, mind, recalled: recalled.map((r) => r.id), recalled_summaries: [...recalled.map((r) => r.summary), ...notebookSummaries], notebook: notebookHits, profile: !!profile,
+    identity: identity?.name ? { name: identity.name, explicit: !!identity.explicit } : null, memory_protocol: MEMORY_PROTOCOL,
+    recall: { pulled: rc.gate.pulled || notebookHits.length > 0, reasons: rc.gate.reasons, triggers: rc.gate.triggers, candidates: memories.length, notebook: notebookHits.length, person: identity?.name || null, from_backup: memories.some((x) => x.from_backup) || undefined }, engine_status: modalDown ? 'modal-down' : 'ok', avoid: keep(sess.replies, 4), learned, weights,
     sroute: { winner: route.winner, qas: +route.qas.toFixed(3), r18: +route.r18.toFixed(3), gate: route.gate }, skills_triggered: trig.map((x) => x.id) };
 }
 
@@ -303,6 +310,18 @@ export async function cycle(only, { force = false } = {}) {
   } finally { await releaseLock('cycle', runId); }
 }
 
+const FACT_SKIP = new Set(['working', 'looking', 'making', 'something', 'please', 'thanks', 'memory', 'notebook', 'remember', 'person', 'about', 'their', 'there', 'which', 'would', 'could', 'should', 'really', 'still', 'going']);
+const factWords = (s) => (String(s).toLowerCase().match(/[a-z0-9]{5,}/g) || []).filter((w) => !FACT_SKIP.has(w));
+// If the model answers an introduction without the notebook facts, say those facts plainly.
+function withNotebookFacts(ctx, text) {
+  const hits = ctx.identity?.explicit ? (ctx.notebook || []) : [];
+  if (!hits.length) return text;
+  const low = String(text || '').toLowerCase();
+  const missed = hits.filter((h) => { const words = factWords(h.summary); return words.length && !words.some((w) => low.includes(w)); });
+  if (!missed.length) return text;
+  return `${ctx.identity.name}, from your notebook: ${missed.map((h) => h.summary).join('; ')}.\n\n${text}`;
+}
+
 // one full chat turn (context -> QAI2 -> loop guard -> memories/learning). Used by ?op=chat, /api/chat (android) and /api/mcp.
 export async function chatTurn(user, messages, { backupOnly = false, source = 'nexus' } = {}) {
   const msgs = messages.slice(-16).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 8000) }));
@@ -310,8 +329,17 @@ export async function chatTurn(user, messages, { backupOnly = false, source = 'n
   const ctx = await buildContext(user, last);
   const avoid = [...new Set([...ctx.avoid, ...msgs.filter((m) => m.role === 'assistant').map((m) => m.content)])].slice(-4);
   const r = await complete([{ role: 'system', content: ctx.system }, ...msgs], { timeoutMs: 25000, avoid, backupOnly });
-  const out = await ingest(user, ctx.mind, { user: last, assistant: r.text }, { via: r.via, ms: r.ms, regenerated: r.regenerated, cut: r.cut, source });
-  return { ok: true, reply: r.text, mind: ctx.mind, via: r.via, engine: r.engine, model: r.model, ms: r.ms, notes: r.notes, regenerated: r.regenerated || false, loop_broken: r.loop_broken || false, dup: r.dup, cut: r.cut || false, source,
+  const reply = withNotebookFacts(ctx, r.text);
+  const out = await ingest(user, ctx.mind, { user: last, assistant: reply }, { via: r.via, ms: r.ms, regenerated: r.regenerated, cut: r.cut, source });
+  let history_error;
+  if (ctx.identity?.name) {
+    try {
+      if (ctx.identity.explicit) await rememberSession(user, ctx.identity.name);
+      await appendExchange(ctx.identity.name, { user: last, assistant: reply, source });
+    } catch (e) { history_error = String(e.message || 'memory write failed').slice(0, 240); }
+  }
+  return { ok: true, reply, mind: ctx.mind, via: r.via, engine: r.engine, model: r.model, ms: r.ms, notes: r.notes, regenerated: r.regenerated || false, loop_broken: r.loop_broken || false, dup: r.dup, cut: r.cut || false, source,
+    memory_protocol: MEMORY_PROTOCOL, identity: ctx.identity || null, ...(history_error ? { history_error } : {}),
     sroute: ctx.sroute, skills_triggered: ctx.skills_triggered,
     recalled: ctx.recalled_summaries, recall: ctx.recall, engine_status: ctx.engine_status, learned: ctx.learned, weights: ctx.weights, memories: out.written.map((m) => ({ id: m.id, summary: m.summary })), deduped: out.deduped.map((m) => m.id), extract_via: out.extract_via, extract_error: out.extract_error, evolved: out.evolved };
 }
@@ -363,7 +391,8 @@ export default async function handler(req, res) {
     }
     if (op === 'chat') {
       if (!validUser(user) || !Array.isArray(b.messages) || !b.messages.length) return res.status(400).json({ ok: false, error: 'user and messages required' });
-      return res.status(200).json(await chatTurn(user, b.messages, { backupOnly: b.backupOnly === true, source: 'nexus' }));
+      const source = typeof b.source === 'string' && /^[a-z0-9][a-z0-9._-]{0,40}$/.test(b.source) ? b.source : 'nexus';
+      return res.status(200).json(await chatTurn(user, b.messages, { backupOnly: b.backupOnly === true, source }));
     }
     if (op === 'onboard') {
       if (!validUser(user)) return res.status(400).json({ ok: false, error: 'bad user' });
