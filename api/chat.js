@@ -16,6 +16,7 @@ const ALLOWED_ORIGINS = [
   'https://13thchamberinc.com',
   'https://quantumqsam.com',
   'https://13thchamberinc.wordpress.com',
+  'https://13thchamber-memory.puter.site',
   ...(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
 ];
 

@@ -10,8 +10,9 @@ export function isAdmin(req) {
   const key = req.headers['x-nexus-key'] || '';
   return !!((process.env.NEXUS_ADMIN_KEY && safeEqual(key, process.env.NEXUS_ADMIN_KEY)) || (process.env.CRON_SECRET && safeEqual(bearer, process.env.CRON_SECRET)));
 }
+const MEMORY_ORIGINS = ['https://13thchamber-memory.puter.site', 'https://13thchamberinc.wordpress.com'];
 export function guard(req, res, { methods = 'GET, POST, OPTIONS', admin = false } = {}) {
-  const allowed = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const allowed = [...MEMORY_ORIGINS, ...(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)];
   const origin = req.headers.origin;
   if (origin && (allowed.includes('*') || allowed.includes(origin))) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
   res.setHeader('Access-Control-Allow-Methods', methods);
