@@ -22,12 +22,14 @@ export class WPError extends Error {
   constructor(status, code, msg) { super(msg || `WordPress HTTP ${status}`); this.wpStatus = status; this.wpCode = code || 'wp_error'; }
 }
 
-export async function wp(path, { method = 'GET', body, timeoutMs = 20000 } = {}) {
+// site: optional WordPress.com site id (e.g. 252801881 for the private cinlt storage site). Default = SITE_ID.
+export const siteBase = (site) => (site ? `https://public-api.wordpress.com/wp/v2/sites/${site}` : BASE);
+export async function wp(path, { method = 'GET', body, timeoutMs = 20000, site } = {}) {
   const auth = authHeader();
   if (!auth) throw new WPError(503, 'not_configured', 'WordPress credential not configured');
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const r = await fetch(BASE + path, {
+    const r = await fetch(siteBase(site) + path, {
       method, signal: ac.signal,
       headers: { Authorization: auth, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,

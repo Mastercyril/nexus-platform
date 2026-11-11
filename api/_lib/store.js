@@ -16,7 +16,9 @@ function seed() {
 }
 
 // ---------------- raw backends: getJSON(path) -> {data, etag}|null ; putJSON(path, data, {ifMatch, create}) ----------------
-export class Conflict extends Error { constructor(m) { super(m || 'write conflict'); this.conflict = true; } }
+import { Conflict } from './conflict.js';
+import { wpBackend, configured as storageConfigured } from './cinlt.js';
+export { Conflict };
 
 const mem = new Map(); let memSeq = 0;
 const memoryBackend = {
@@ -94,7 +96,36 @@ export async function blobHealth() {
   }
 }
 
-export function backend() { return process.env.BLOB_READ_WRITE_TOKEN && process.env.NEXUS_STORE !== 'memory' ? blobBackend : memoryBackend; }
+// Failover: the Blob store (nexus-brain) is suspended (403). When Blob denies a call, every store call for the next
+// BLOB_DOWN_MS goes to the private WordPress storage site (cinlt "data" section) instead, so learning writes, sessions
+// and brain state keep working. NEXUS_STORE=wordpress forces WordPress; NEXUS_STORE=memory forces the test backend.
+const BLOB_DOWN_MS = () => +(process.env.NEXUS_BLOB_RETRY_MS || 10 * 60e3);
+let blobDownUntil = 0;
+export const blobDown = () => blobDownUntil > Date.now();
+export function _setBlobDown(v) { blobDownUntil = v ? Date.now() + BLOB_DOWN_MS() : 0; }
+const wpOk = () => storageConfigured();
+function failover(op) {
+  return async (...args) => {
+    if (blobDown() && wpOk()) return wpBackend[op](...args);
+    try { return await blobBackend[op](...args); }
+    catch (e) {
+      if (!(e && (e.blobDenied || isBlobDenied(e))) || !wpOk()) throw e;
+      blobDownUntil = Date.now() + BLOB_DOWN_MS();
+      return wpBackend[op](...args);
+    }
+  };
+}
+const failoverBackend = {
+  get kind() { return blobDown() && wpOk() ? 'wordpress-cinlt (blob suspended)' : 'vercel-blob'; },
+  getJSON: failover('getJSON'), putJSON: failover('putJSON'), del: failover('del'), list: failover('list'),
+};
+export function backend() {
+  const mode = process.env.NEXUS_STORE;
+  if (mode === 'memory') return memoryBackend;
+  if (mode === 'wordpress' && wpOk()) return wpBackend;
+  if (process.env.BLOB_READ_WRITE_TOKEN) return failoverBackend;
+  return wpOk() && process.env.VERCEL ? wpBackend : memoryBackend;
+}
 export const storeKind = () => backend().kind;
 export const configured = () => true;
 export const _memoryBackend = memoryBackend;

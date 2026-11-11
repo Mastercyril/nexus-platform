@@ -170,11 +170,49 @@ export function pathSearchHint(userText) {
   ].join('\n');
 }
 
+// Deterministic arithmetic helper (same idea as the fable-math evaluator: exact, no AI).
+// Small models slip on plain arithmetic, so exact results are handed to the model as a hint.
+export function evalArithmetic(expr) {
+  const src = String(expr || '').replace(/×/g, '*').replace(/÷/g, '/').replace(/\*\*/g, '^');
+  const toks = src.match(/\d+(?:\.\d+)?|[-+*/%^()]|\S/g) || [];
+  let i = 0;
+  const peek = () => toks[i];
+  const num = () => {
+    const t = toks[i++];
+    if (t === '(') { const v = add(); if (toks[i++] !== ')') throw new Error('paren'); return v; }
+    if (t === '-') return -pow();
+    if (t === '+') return pow();
+    if (!/^\d/.test(t || '')) throw new Error('token');
+    return parseFloat(t);
+  };
+  const pow = () => { const b = num(); if (peek() === '^') { i++; return Math.pow(b, unary()); } return b; };
+  const unary = () => (peek() === '-' ? (i++, -unary()) : pow());
+  const mul = () => { let v = unary(); while (['*', '/', '%'].includes(peek())) { const op = toks[i++]; const r = unary(); v = op === '*' ? v * r : op === '/' ? v / r : v % r; } return v; };
+  const add = () => { let v = mul(); while (['+', '-'].includes(peek())) { const op = toks[i++]; const r = mul(); v = op === '+' ? v + r : v - r; } return v; };
+  const v = add();
+  if (i !== toks.length || !Number.isFinite(v)) throw new Error('bad');
+  return Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : +v.toPrecision(12);
+}
+export function arithmeticHint(userText) {
+  const t = String(userText || '');
+  const found = [];
+  for (const m of t.matchAll(/(?:(?<=^|[\s=:])-)?[(\d][\d\s.()+\-*/%^×÷]{1,78}[\d)]/g)) {
+    const e = m[0].trim();
+    if (!/\d\s*(?:\*\*|[-+*/%^×÷])\s*[(\d]/.test(e)) continue;
+    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(e) || /^\d{3}-\d{3,4}(-\d{4})?$/.test(e)) continue; // dates, phone numbers
+    try { found.push(`  ${e} = ${evalArithmetic(e)}`); } catch { /* not plain arithmetic */ }
+    if (found.length >= 3) break;
+  }
+  return found.length ? ['ARITHMETIC CHECK (exact, deterministic — use these values; do not recompute differently):', ...found].join('\n') : '';
+}
+
 export function structureHint(userText) {
   const t = String(userText || '');
   const extras = [];
   const psh = pathSearchHint(t);
   if (psh) extras.push(psh);
+  const ah = arithmeticHint(t);
+  if (ah) extras.push(ah);
   const looks = MATHY.test(t) || /\bw\s*=/.test(t);
   if (!looks) return extras.join('\n\n');
   const word = extractCandidateWord(t);
@@ -215,4 +253,17 @@ export function withReasoningProtocol(messages) {
     return msgs;
   }
   return [{ role: 'system', content: block }, ...msgs];
+}
+
+// ESCORT + SCORE answer protocol (13th Chamber design: ESCORT = Enhanced Sequential Chain Of Reasoning & Targeting,
+// SCORE = Sequential Cognitive Output Rating Engine; sources: Notion "13th Chamber Quantum Miner — Setup & F2Pool
+// Configuration" (escort_score.py) and Drive "Nexus_QAI2_White_Paper"). Compact so a 3B model can follow it.
+// Added to the system prompt only for technical / math / design turns (needsEscort), never for small talk.
+export const ESCORT_SCORE = `PRIVATE ANSWER CHECKLIST (ESCORT + SCORE). Work through it in your head. Your reply must contain only the final answer in normal prose or code. Never print checklist headings, step names, or the words TARGET, CANDIDATES, or EXECUTE.
+ESCORT (Enhanced Sequential Chain Of Reasoning & Targeting): first pin down the exact goal and constraints, copying symbols verbatim; weigh at most two solution paths and drop any that needs an unstated quantity or an illegal operation; then work the best path with exact formulas and numbers.
+SCORE (Sequential Cognitive Output Rating Engine): before replying, grade your draft A-F for math/symbol fidelity, constraint adherence, logical completeness, concision, and claim-ceiling honesty (no live-hardware or unproven claims). Fix anything below B. Never print the grades.`;
+const ESCORT_RE = /\b(calculat|comput|solve|prove|proof|derive|equation|formula|integral|probabilit|algorithm|optimi[sz]|debug|design|architect|circuit|qubit|quantum|qsam|escort|score|qasm|hamiltonian|matrix|theorem|lemma|estimate|how many|step[- ]by[- ]step|why does|explain how)\w*/i;
+export function needsEscort(text) {
+  const t = String(text || '');
+  return t.length >= 12 && (ESCORT_RE.test(t) || /\d\s*[-+*/^=]\s*\d/.test(t));
 }

@@ -100,6 +100,28 @@ async function replyModal(req, res, msgs, { model, stream, temperature, max_toke
   finally { clearTimeout(timer); res.end(); }
 }
 
+// Upload fallback for pictures: Vercel AI Gateway vision model (gpt-4o-mini), same NDJSON shape as Ollama.
+async function replyGatewayVision(res, msgs, { stream, max_tokens }, req) {
+  // API key when set; otherwise the deployment's Vercel OIDC token (AI Gateway accepts either).
+  const key = process.env.AI_GATEWAY_API_KEY || req?.headers?.['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN; if (!key) throw new Error('AI_GATEWAY_API_KEY not set');
+  const sniff = (b) => { const h = String(b || '').slice(0, 16); return h.startsWith('iVBOR') ? 'image/png' : h.startsWith('/9j/') ? 'image/jpeg' : h.startsWith('R0lGOD') ? 'image/gif' : h.startsWith('UklGR') ? 'image/webp' : 'image/png'; };
+  const toPart = (img) => { const s = String(img || ''); const m = /^data:(image\/[a-z+]+);base64,(.*)$/s.exec(s); return { type: 'image_url', image_url: { url: m ? s : `data:${sniff(s)};base64,${s.replace(/\s+/g, '')}` } }; };
+  const messages = msgs.map((m) => (Array.isArray(m.images) && m.images.length ? { role: m.role, content: [{ type: 'text', text: String(m.content || 'Please review the attached image(s).') }, ...m.images.slice(0, 4).map(toPart)] } : { role: m.role, content: m.content }));
+  const t0 = Date.now(); const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 45000);
+  let j;
+  try {
+    const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model: process.env.VISION_MODEL || 'openai/gpt-4o-mini', messages, stream: false, max_tokens: Math.min(CAPS.chat_max_tokens, +max_tokens || CAPS.chat_max_tokens) }) });
+    j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error?.message || 'gateway HTTP ' + r.status);
+  } finally { clearTimeout(timer); }
+  const f = finishAnswer(msgs, j.choices?.[0]?.message?.content || ''); if (!f.text) throw new Error('vision reply empty');
+  const ms = Date.now() - t0;
+  const done = { model: 'vision/' + (j.model || 'gpt-4o-mini'), engine: 'gateway-vision', done: true, done_reason: 'stop', total_duration: ms * 1e6, ...(f.cut ? { cut: true } : {}) };
+  if (stream) { res.setHeader('content-type', 'application/x-ndjson'); res.write(JSON.stringify({ model: done.model, message: { role: 'assistant', content: f.text }, done: false }) + '\n'); res.write(JSON.stringify(done) + '\n'); return res.end(); }
+  return res.status(200).json({ ...done, message: { role: 'assistant', content: f.text } });
+}
+
 async function tryGemini(res, msgs, opts) {
   if (!hasKey()) return false;
   try { await replyGemini(res, msgs, opts); return true; }
@@ -132,6 +154,9 @@ export default async function handler(req, res) {
 
   if (hasImages && want !== 'modal') {
     if (await tryGemini(res, msgs, opts)) return;
+    // Gemini vision failed or timed out: answer the picture with the gateway vision model instead of a 502
+    try { return await replyGatewayVision(res, msgs, opts, req); }
+    catch (e) { res.setHeader('x-qai2-vision-error', headerSafe(e)); }
     return res.status(502).json({ error: 'Image viewing engine unavailable — try again in a moment.' });
   }
 
