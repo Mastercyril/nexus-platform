@@ -15,7 +15,10 @@ export const config = { maxDuration: 300 };
 
 import crypto from 'node:crypto';
 import { getPage, updatePage, createRecord, listRecords, acquireLock, releaseLock, kvGet, kvUpdate, exportAll, storeKind, backend, sha256 } from './_lib/store.js';
-import { complete, breakerState } from './_lib/llm.js';
+import { complete, breakerState, warmQai2, QAI2_TIMEOUT_MS } from './_lib/llm.js';
+import { recallStorage, storageStatus } from './_lib/cinlt.js';
+import { blobHealth, blobDown } from './_lib/store.js';
+import { ESCORT_SCORE, needsEscort } from './_lib/reasoning.js';
 import { writeMemory, recallMemories, recallRules, loadMemories, backupPending, normalizeMemory, reinforce, deprecateWeak } from './_lib/memory.js';
 import { resolveIdentity, recallNotebook, rememberSession, appendExchange, MEMORY_PROTOCOL } from './_lib/notebook.js';
 import { implicitReward, applyWeight, blendFitness } from './_lib/learn.js';
@@ -76,8 +79,18 @@ async function applyLearning(user, mind, reward, recalled, signals) {
 // ---------- context: load_memory -> needs_recall gate -> rank_context -> inject_project_recall -> reinforce -> route ----------
 // Recall on need (QGenesis design): profile is always in context; episodic/project memories are pulled only when the turn
 // asks for them (recall intent, a QGenesis topic trigger, or real keyword overlap). See _lib/memory.js recallMemories.
+// Vercel keeps the function alive for promises handed to waitUntil (same hook @vercel/functions uses).
+// Returns false off-platform (tests, local), so callers just await instead.
+function afterResponse(p) {
+  const c = globalThis[Symbol.for('@vercel/request-context')]?.get?.();
+  if (typeof c?.waitUntil !== 'function') return false;
+  c.waitUntil(Promise.resolve(p).catch(() => {}));
+  return true;
+}
+
 async function buildContext(user, text) {
-  const learned = await learnFromFollowup(user, text).catch((e) => ({ error: e.message }));
+  const learning = learnFromFollowup(user, text).catch((e) => ({ error: e.message })); // runs alongside the loads below
+  const storage = recallStorage(text).catch((e) => ({ error: String(e.message || e).slice(0, 120) })); // cinlt private storage, topic-triggered
   const memPage = await st('memory').catch(() => ({}));
   const rules = recallRules(memPage);
   const [codex, minds, evo, memories, profiles, sess, skills, breaker] = await Promise.all([
@@ -93,6 +106,8 @@ async function buildContext(user, text) {
   const identity = await resolveIdentity(user, text).catch(() => null);
   const notebookHits = identity?.name ? await recallNotebook(identity.name, text, { explicit: !!identity.explicit }).catch(() => []) : [];
   const modalDown = breaker?.open_until > Date.now();
+  const learned = await learning;
+  const stored = await storage; const storageHits = Array.isArray(stored) ? stored : [];
   const c = codex, e = evo;
   const system = [
     `You are Nexus, the 13th Chamber LLC foundation AI (QAI2), speaking as ${m.name || mind.toUpperCase()} — ${m.role || ''}.`,
@@ -105,17 +120,21 @@ async function buildContext(user, text) {
     recalled.length ? 'RECALLED MEMORIES ABOUT THIS USER (pulled because this message needs them; use them naturally):\n' + recalled.map((r) => `- [${r.importance}] ${r.topic}: ${r.summary}${(r.next_actions || []).length ? ' (next: ' + r.next_actions.slice(0, 2).join('; ') + ')' : ''}`).join('\n') : '',
     identity?.name ? `CURRENT PERSON: ${identity.name}.${identity.explicit ? ' They just identified themselves.' : ' This session is already mapped to them.'} Use only this person's notebook. Never mix in another person's notes.` : '',
     notebookHits.length ? `PERSON NOTEBOOK (compact recall, pulled because ${identity.explicit ? 'they identified themselves' : 'the topic matches'} — not a full dump):\n` + notebookHits.map((r) => `- ${r.topic ? r.topic + ': ' : ''}${r.summary}`).join('\n') + `\nWhen you answer ${identity.name}, use these facts and do not claim you have no memory of them. Do not mention anyone else's notes.` : '',
+    storageHits.length ? 'PRIVATE KNOWLEDGE (13th Chamber storage, pulled because this message matches these topics; use it, do not recite it):\n' + storageHits.map((h) => `### ${h.title}\n${h.text}`).join('\n\n') : '',
+    needsEscort(text) ? ESCORT_SCORE : '',
     modalDown ? 'ENGINE STATUS: the primary QAI2 engine on Modal is currently DOWN (circuit breaker open, last error: ' + String(breaker.last_error || 'unknown').slice(0, 120) + '). You are answering on a backup engine. If asked about your status, say so plainly; recovery steps are on the QAI2 Watchdog page.' : '',
     'QAI2 v18 BRAIN (NexusApp):\n' + v18Prompt(route, skills, trig.map((x) => x.id)),
     'Never repeat a previous answer word for word; if asked again, acknowledge it and add something new. Keep answers focused.',
   ].filter(Boolean).join('\n\n');
   const ids = recalled.filter((r) => r.kind !== 'profile').map((r) => r.id);
   if (ids.length) reinforce(user, ids, 0.05).catch(() => {}); // recall reinforces (use it or lose it)
-  await kvUpdate(sessKey(user), (x) => ({ ...x, last_mind: mind, last_recalled: ids, judged: true }), {}).catch(() => {}); // session write is best-effort (Blob may be down)
+  const sessWrite = kvUpdate(sessKey(user), (x) => ({ ...x, last_mind: mind, last_recalled: ids, judged: true }), {}).catch(() => {}); // session write is best-effort (Blob may be down)
+  if (!afterResponse(sessWrite)) await sessWrite; // finishes after the reply when the platform allows it (WordPress writes are slow)
   const notebookSummaries = notebookHits.map((r) => (r.topic ? `${r.topic}: ${r.summary}` : r.summary));
   return { system, mind, recalled: recalled.map((r) => r.id), recalled_summaries: [...recalled.map((r) => r.summary), ...notebookSummaries], notebook: notebookHits, profile: !!profile,
     identity: identity?.name ? { name: identity.name, explicit: !!identity.explicit } : null, memory_protocol: MEMORY_PROTOCOL,
-    recall: { pulled: rc.gate.pulled || notebookHits.length > 0, reasons: rc.gate.reasons, triggers: rc.gate.triggers, candidates: memories.length, notebook: notebookHits.length, person: identity?.name || null, from_backup: memories.some((x) => x.from_backup) || undefined }, engine_status: modalDown ? 'modal-down' : 'ok', avoid: keep(sess.replies, 4), learned, weights,
+    storage: { pulled: storageHits.length > 0, hits: storageHits.map((h) => ({ title: h.title, section: h.section, triggers: h.triggers })), ...(stored?.error ? { error: stored.error } : {}) },
+    recall: { pulled: rc.gate.pulled || notebookHits.length > 0 || storageHits.length > 0, reasons: rc.gate.reasons, triggers: rc.gate.triggers, candidates: memories.length, notebook: notebookHits.length, person: identity?.name || null, from_backup: memories.some((x) => x.from_backup) || undefined }, engine_status: modalDown ? 'modal-down' : 'ok', avoid: keep(sess.replies, 4), learned, weights,
     sroute: { winner: route.winner, qas: +route.qas.toFixed(3), r18: +route.r18.toFixed(3), gate: route.gate }, skills_triggered: trig.map((x) => x.id) };
 }
 
@@ -328,20 +347,29 @@ export async function chatTurn(user, messages, { backupOnly = false, source = 'n
   const last = [...msgs].reverse().find((m) => m.role === 'user')?.content || '';
   const ctx = await buildContext(user, last);
   const avoid = [...new Set([...ctx.avoid, ...msgs.filter((m) => m.role === 'assistant').map((m) => m.content)])].slice(-4);
-  const r = await complete([{ role: 'system', content: ctx.system }, ...msgs], { timeoutMs: 25000, avoid, backupOnly });
+  const r = await complete([{ role: 'system', content: ctx.system }, ...msgs], { timeoutMs: 25000, qai2TimeoutMs: QAI2_TIMEOUT_MS(), avoid, backupOnly });
   const reply = withNotebookFacts(ctx, r.text);
-  const out = await ingest(user, ctx.mind, { user: last, assistant: reply }, { via: r.via, ms: r.ms, regenerated: r.regenerated, cut: r.cut, source });
-  let history_error;
-  if (ctx.identity?.name) {
-    try {
-      if (ctx.identity.explicit) await rememberSession(user, ctx.identity.name);
-      await appendExchange(ctx.identity.name, { user: last, assistant: reply, source });
-    } catch (e) { history_error = String(e.message || 'memory write failed').slice(0, 240); }
-  }
+  // memory extraction + notebook writes: wait up to NEXUS_INGEST_WAIT_MS, then let them finish after the reply
+  const work = (async () => {
+    const out = await ingest(user, ctx.mind, { user: last, assistant: reply }, { via: r.via, ms: r.ms, regenerated: r.regenerated, cut: r.cut, source });
+    let history_error;
+    if (ctx.identity?.name) {
+      try {
+        if (ctx.identity.explicit) await rememberSession(user, ctx.identity.name);
+        await appendExchange(ctx.identity.name, { user: last, assistant: reply, source });
+      } catch (e) { history_error = String(e.message || 'memory write failed').slice(0, 240); }
+    }
+    return { out, history_error };
+  })();
+  const waitMs = +(process.env.NEXUS_INGEST_WAIT_MS ?? 3000);
+  let done = await Promise.race([work, new Promise((r2) => setTimeout(() => r2(null), waitMs))]);
+  let ingestMode = 'sync';
+  if (!done) { if (afterResponse(work)) { ingestMode = 'background'; done = { out: { written: [], deduped: [] } }; } else done = await work; }
+  const { out, history_error } = done;
   return { ok: true, reply, mind: ctx.mind, via: r.via, engine: r.engine, model: r.model, ms: r.ms, notes: r.notes, regenerated: r.regenerated || false, loop_broken: r.loop_broken || false, dup: r.dup, cut: r.cut || false, source,
     memory_protocol: MEMORY_PROTOCOL, identity: ctx.identity || null, ...(history_error ? { history_error } : {}),
     sroute: ctx.sroute, skills_triggered: ctx.skills_triggered,
-    recalled: ctx.recalled_summaries, recall: ctx.recall, engine_status: ctx.engine_status, learned: ctx.learned, weights: ctx.weights, memories: out.written.map((m) => ({ id: m.id, summary: m.summary })), deduped: out.deduped.map((m) => m.id), extract_via: out.extract_via, extract_error: out.extract_error, evolved: out.evolved };
+    recalled: ctx.recalled_summaries, recall: ctx.recall, storage: ctx.storage, engine_status: ctx.engine_status, learned: ctx.learned, weights: ctx.weights, memories: out.written.map((m) => ({ id: m.id, summary: m.summary })), deduped: out.deduped.map((m) => m.id), extract_via: out.extract_via, extract_error: out.extract_error, evolved: out.evolved, ingest: ingestMode };
 }
 
 export default async function handler(req, res) {
@@ -368,6 +396,9 @@ export default async function handler(req, res) {
       await tryit('kvdel', async () => { await bl.del(`nexus/kv/${k}.json`); return 'ok'; });
       return res.status(200).json({ ok: true, diag: o });
     }
+    // public, no secrets: pre-warm QAI2 on Modal (the web app calls this on page load) and storage health
+    if (op === 'warm') return res.status(200).json({ ok: true, ...(await warmQai2({ timeoutMs: 170000 })) });
+    if (op === 'storage') { const [cinlt, blob] = await Promise.all([storageStatus(), blobHealth()]); return res.status(200).json({ ok: true, store: storeKind(), blob_down: blobDown(), blob, cinlt }); }
     if (op === 'bench') return res.status(200).json({ ok: true, bench: await bench({ backupOnly: req.query.backup === '1' }) });
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST required' });
     const b = body(req);

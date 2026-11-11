@@ -31,7 +31,7 @@
       "includeFiles": "api/_lib/seed.json"
     },
     "api/chat.js": {
-      "maxDuration": 60,
+      "maxDuration": 180,
       "includeFiles": "api/_lib/seed.json"
     },
     "api/sync.js": {

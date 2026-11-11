@@ -11,6 +11,9 @@ const QAI2_BASE = () => (process.env.QAI2_BASE || 'https://mastercyril--qai-serv
 const QAI2_MODEL = () => process.env.QAI2_MODEL || 'josephdougherty483/qai2';
 const GATEWAY = 'https://ai-gateway.vercel.sh/v1/chat/completions';
 const BACKUP_MODEL = () => process.env.BACKUP_MODEL || 'openai/gpt-4o-mini';
+// Modal cold start (container boot + loading the 2 GB gguf into VRAM) measured at ~53 s on 2026-11-11, warm replies ~0.4-3 s.
+// A chat turn therefore gives QAI2 up to QAI2_TIMEOUT_MS (default 90 s) before falling back, instead of 25 s.
+export const QAI2_TIMEOUT_MS = () => +(process.env.QAI2_TIMEOUT_MS || 150000);
 
 async function withTimeout(ms, fn) {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
@@ -54,6 +57,23 @@ async function qai2(messages, { json, timeoutMs, temperature, maxTokens }) {
   });
 }
 
+// Keep-warm / pre-warm: an empty Ollama chat loads QAI2 into VRAM without generating. Called by the web app on page
+// load (/api/runner?op=warm), so the model is usually warm by the time the first message is sent. Success closes the
+// circuit breaker so QAI2 is tried again immediately.
+export async function warmQai2({ timeoutMs = 170000 } = {}) {
+  const t0 = Date.now();
+  try {
+    const r = await withTimeout(timeoutMs, (signal) => fetch(QAI2_BASE() + '/api/chat', { method: 'POST', signal, headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: QAI2_MODEL(), messages: [], stream: false, keep_alive: process.env.QAI2_KEEP_ALIVE || '30m' }) }));
+    if (!r.ok) throw new Error('QAI2 HTTP ' + r.status);
+    const j = await r.json().catch(() => ({}));
+    await breakerRecord(true).catch(() => {});
+    return { ok: true, model: QAI2_MODEL(), loaded: j.done_reason === 'load' || j.done === true, ms: Date.now() - t0 };
+  } catch (e) {
+    return { ok: false, model: QAI2_MODEL(), error: e.name === 'AbortError' ? 'timeout' : String(e.message || e).slice(0, 160), ms: Date.now() - t0 };
+  }
+}
+
 async function backup(messages, { json, timeoutMs, temperature, maxTokens }) {
   const key = process.env.AI_GATEWAY_API_KEY;
   if (!key) throw new Error('backup model not configured (AI_GATEWAY_API_KEY)');
@@ -84,13 +104,13 @@ async function once(messages, o) {
   const t0 = Date.now(); const errors = [];
   const useG = !o.backupOnly && geminiEnabled();
   const useQ = !o.backupOnly && await breakerAllows();
-  if (!useQ && !o.backupOnly) errors.push('modal: circuit open (Modal recently failing), skipped');
+  if (!useQ && !o.backupOnly) { errors.push('modal: circuit open (Modal recently failing), skipped'); warmQai2({ timeoutMs: 170000 }).catch(() => {}); } // re-warm in the background so the next turn can use QAI2
   const order = [['qai2', 'qai2', useQ], ['gemini', 'gemini', useG], ['backup', 'backup', true]];
   for (const [via, fnName, on] of order) {
     if (!on) continue;
     try {
       // Timeouts stay with the engine: Modal keeps timeoutMs, Gemini stays capped at 25s, backup at 30s.
-      const tm = fnName === 'backup' ? 30000 : fnName === 'gemini' ? Math.min(o.timeoutMs, 25000) : o.timeoutMs;
+      const tm = fnName === 'backup' ? 30000 : fnName === 'gemini' ? Math.min(o.timeoutMs, 25000) : (o.qai2TimeoutMs || o.timeoutMs);
       let raw = await _models[fnName](messages, { ...o, timeoutMs: tm });
       const model = typeof raw === 'object' && raw ? raw.model : undefined; let text = typeof raw === 'object' && raw ? raw.text : raw;
       if (fnName === 'qai2') await breakerRecord(true);
@@ -116,8 +136,8 @@ async function once(messages, o) {
 
 // complete(messages, {json, avoid:[previous assistant replies]}) -> { text, data?, via, ms, regenerated?, dup? }
 export const LOOP_BREAK = 'I just gave you that same answer, so repeating it again would only put us in a loop. Want me to expand on it, explain it another way, or move on to something new?';
-export async function complete(messages, { json = false, timeoutMs = 45000, temperature, maxTokens, avoid = [], backupOnly = false } = {}) {
-  const base = { json, timeoutMs, backupOnly, temperature: temperature ?? (json ? 0.2 : 0.7), maxTokens: Math.min(maxTokens || CAPS.max_tokens, CAPS.chat_max_tokens) };
+export async function complete(messages, { json = false, timeoutMs = 45000, qai2TimeoutMs, temperature, maxTokens, avoid = [], backupOnly = false } = {}) {
+  const base = { json, timeoutMs, qai2TimeoutMs, backupOnly, temperature: temperature ?? (json ? 0.2 : 0.7), maxTokens: Math.min(maxTokens || CAPS.max_tokens, CAPS.chat_max_tokens) };
   const first = await once(messages, base);
   if (json || !avoid.length) return first;
   const d = nearDuplicate(first.text, avoid);
