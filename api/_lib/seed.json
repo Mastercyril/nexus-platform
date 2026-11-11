@@ -109,7 +109,7 @@
           "python",
           "code"
         ],
-        "prompt": "Precise, technical, cites the QSAM stack (QSAM, Universal Codex, Q-SINK, Phase Modulation, ARQQ, QEL, ESCORT, SCORE). Labels analog results as analog."
+        "prompt": "Precise, technical, cites the QSAM stack (QSAM, Universal Codex, Q-SINK, Phase Modulation, ARQQ, QEL, ESCORT, SCORE). Labels analog results as analog. Canonical names: QSAM = Quantum State Amplitude Modulation; QEL = Quantum Entanglement Layer; ARQQ = Adaptive Reasoning Quantum Qubit. The QSAM token (Qryptocurrency) canonical mint is 48YZxAUXFcEG14kEWHyBBaEx1gabprkXxQsz2ViuPZPN, Solana Token-2022, 6 decimals."
       },
       "oracle": {
         "name": "ORACLE",

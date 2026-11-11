@@ -51,8 +51,12 @@ function nearDup(t,prev){let best=0;for(const p of prev.slice(-4)){const s=simil
 function cutLoop(t){const s=String(t);const tail=s.slice(-2400);for(let L=8;L<=Math.min(400,Math.floor(tail.length/3));L++){const u=tail.slice(-L);if(!/[a-z]/i.test(u)||new Set(u.replace(/\s/g,'')).size<4)continue;let k=1,pos=tail.length-L;while(pos-L>=0&&tail.slice(pos-L,pos)===u){k++;pos-=L}if(k>=3&&L*k>=48)return{text:s.slice(0,s.length-tail.length+pos+L).trimEnd()+' …',cut:true}}return{text:s,cut:false}}
 const NO_REPEAT='LOOP GUARD: your previous draft repeated an earlier answer. Do NOT repeat earlier wording. If the user asks the same thing again, briefly acknowledge it, then add new detail, a different angle, or ask what is missing.';
 window.NexusFeedback=(rating)=>brain('feedback',{rating});
-// pre-warm QAI2 on Modal as soon as the page opens (cold start ~1 min), at most once per 8 minutes per browser
-try{const k='nexus_warm_at',last=+localStorage.getItem(k)||0;if(Date.now()-last>480000){localStorage.setItem(k,String(Date.now()));fetch('/api/runner?op=warm').catch(()=>{})}}catch(_){}window.NexusUID=UID;
+// Keep QAI2 (Modal, scales to zero after 10 min idle) warm ONLY while someone is using Nexus:
+// ping on load, then every ~4 min while the tab is visible and the user was active in the last 10 min.
+try{const k='nexus_warm_at';let act=Date.now();const warm=()=>{try{const last=+localStorage.getItem(k)||0;if(Date.now()-last<240000)return;localStorage.setItem(k,String(Date.now()));fetch('/api/runner?op=warm').catch(()=>{})}catch(_){}};
+ ['keydown','pointerdown','touchstart','focus'].forEach(e=>addEventListener(e,()=>{act=Date.now()},{passive:true}));
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){act=Date.now();warm()}});
+ warm();setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-act<600000)warm()},60000)}catch(_){}window.NexusUID=UID;
 const ARG={delegate:'Break the task into a short numbered plan (max 5 steps).',research:'Using the plan and context, gather the key facts, assumptions and unknowns.',reason:'Reason through the plan using the research and reach conclusions.',code:'Write the complete, runnable code the solution needs.',compress:'Merge everything into the final answer for the user: clear, complete, well-formatted markdown, no filler.'};
 async function deep(q,extra,ui,signal){const steps=['delegate','research','reason'];if(/code|script|function|build|implement|api|html|python|\bjs\b/i.test(q))steps.push('code');steps.push('compress');
  let acc='',last=null;const t0=performance.now();
