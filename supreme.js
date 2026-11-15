@@ -103,7 +103,8 @@
     try {
       var out = null;
       try {
-        out = await askLead(opts.wrap ? opts.wrap + '\n\n' + text : text);
+        var hint = window.__nexusModeHint || '';
+        out = await askLead((opts.wrap ? opts.wrap + '\n\n' : (hint ? hint + '\n\n' : '')) + text);
         meta(box, 'QAI2 · ' + (field('model', 'foundation model')));
       } catch (e1) {
         meta(box, 'SUPREME · QAI2 could not answer (' + (e1.message || 'error') + ')');
