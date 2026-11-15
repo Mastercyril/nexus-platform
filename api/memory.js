@@ -34,6 +34,12 @@ Rules:
 - Never invent shipped features, player counts, revenue or store listings.
 When asked for a studio spec, return one JSON object and nothing else, with keys: title, pitch, genre, players, engine_primary, engine_advanced, core_loop[], mechanics[], scenes[], art_direction, audio, controls{input:action}, first_playable{scope,assets,scripts[],done_when}, port_to_unreal{differences[],effort}.`;
 
+const MEM_WRITER = `You maintain one person's memory bank. Read the exchange and return ONLY a JSON array (max 3 items, [] if nothing durable).
+Each item: {"kind":"fact|preference|project|episode","topic":"short label","summary":"one sentence, third person\n","importance":"low|medium|high|critical"}
+Store only what is durable and about the person in the conversation: their name, what they work on, preferences, decisions, open threads.
+Never store passwords, keys, card numbers, addresses, health details or anything about third parties. Never store small talk.
+If the person asked a question and got an answer, store the resolved fact only if it is about them. Return JSON only, no prose.
+
 function json(res, code, obj) { res.status(code).setHeader('content-type', 'application/json'); res.end(JSON.stringify(obj)); }
 
 function shape(m, now = Date.now()) {
@@ -62,6 +68,29 @@ export default async function handler(req, res) {
   if (!code && !master) return json(res, 401, { ok: false, error: 'locked', needs_code: true });
   const person = code ? 'person:' + crypto.createHash('sha256').update(code).digest('hex').slice(0, 20) : null;
   const user = String(q.user || body.user || person || USER);
+  if (op === 'capture') {
+    const turn = String(body.turn || q.turn || '').slice(0, 4000);
+    if (!turn) return json(res, 400, { ok: false, error: 'turn required' });
+    if (!hasKey()) return json(res, 200, { ok: true, stored: 0, note: 'writer offline' });
+    let items = [];
+    try {
+      const out = await generate([{ role: 'system', content: MEM_WRITER + '\n' + SCOPE_RULE }, { role: 'user', content: turn }], { maxTokens: 500, timeoutMs: 30000 });
+      const raw = ((out && (out.text || out.content)) || '').replace(/^```json\s*|\s*```$/g, '').trim();
+      const arr = JSON.parse(raw.slice(raw.indexOf('['), raw.lastIndexOf(']') + 1));
+      items = Array.isArray(arr) ? arr.slice(0, 3) : [];
+    } catch (e) { return json(res, 200, { ok: true, stored: 0, note: 'nothing worth keeping' }); }
+    let stored = 0;
+    for (const it of items) {
+      if (!it || !it.summary) continue;
+      await writeMemory(user, {
+        source: 'conversation', kind: it.kind || 'fact', topic: String(it.topic || 'note').slice(0, 80),
+        summary: String(it.summary).slice(0, 600), importance: it.importance || 'medium', tags: ['auto']
+      });
+      stored++;
+    }
+    return json(res, 200, { ok: true, stored });
+  }
+
   if (op === 'brief') {
     const items = await loadMemories(user, 200);
     if (!items.length) return json(res, 200, { ok: true, text: '', count: 0 });
