@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /memory-bank
+Disallow: /api/memory
