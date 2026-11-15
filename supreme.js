@@ -102,14 +102,23 @@
     var box = bubble('lead', opts.label || 'thinking');
     try {
       var out = null;
-      try {
-        var hint = window.__nexusModeHint || '';
-        out = await askLead((opts.wrap ? opts.wrap + '\n\n' : (hint ? hint + '\n\n' : '')) + text);
-        meta(box, 'QAI2 · ' + (field('model', 'foundation model')));
-      } catch (e1) {
-        meta(box, 'SUPREME · QAI2 could not answer (' + (e1.message || 'error') + ')');
-        out = await deep('chat', text);
-        meta(box, 'SUPREME · deep model');
+      var hint = window.__nexusModeHint || '';
+      var text2 = (opts.wrap ? opts.wrap + '\n\n' : (hint ? hint + '\n\n' : '')) + text;
+      // Deep assist on: work that is genuinely complex goes to the deep engine first.
+      var COMPLEX = /\b(prove|derive|optimi[sz]e|integral|matrix|eigen|complexity|debug|refactor|algorithm|architecture|trade-?off|simulate|probability|both|compare)\b|\d\s*[\^\*\/x]\s*\d|\b\d{3,}\b|[\p{L}\p{N}]{80,}/iu;
+      var deepFirst = st.assist && COMPLEX.test(text);
+      if (deepFirst) {
+        meta(box, 'SUPREME · deep engine (complex task)');
+        try { out = await deep('chat', text2); }
+        catch (e) { meta(box, 'QAI2 · deep engine unavailable, lead answering'); out = await askLead(text2); }
+      } else {
+        try {
+          out = await askLead(text2);
+          meta(box, 'QAI2 · ' + (field('model', 'foundation model')));
+        } catch (e1) {
+          meta(box, 'SUPREME · QAI2 could not answer (' + (e1.message || 'error') + ')');
+          out = await deep('chat', text2);
+        }
       }
       fill(box, out);
       var i = inputEl(); if (i && !opts.keep) i.value = '';
