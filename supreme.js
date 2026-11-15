@@ -234,6 +234,31 @@
     st.busy = false;
   }
 
+  /* ---------- game studio mode: Unity first, Unreal for the advanced path ---------- */
+  var GAME_WRAP = {
+    design: 'Work as the lead of the 13th Chamber game studio. Produce a tight one-page game design: player fantasy, core loop in steps, controls with real input names, first playable scope, art direction, and what is deliberately out of scope. Unity is the build target; note in two lines what Unreal would change.',
+    unity: 'Work as a Unity engineer in C#. Give complete, runnable scripts with namespaces, required components, and the exact scene setup. State which parts are untested and what a build needs. If Unreal would differ, two lines maximum.',
+    unreal: 'Work as an Unreal engineer. Give the C++ class code and the Blueprint wiring that calls it, say which project settings are required, and what must be rebuilt before it runs. If the Unity version differs, two lines maximum.',
+    spec: 'Return the studio spec as JSON only, no prose, following the studio spec format exactly. Every field must be filled from what is actually known; use empty arrays or "unknown" rather than inventing.'
+  };
+  async function gameMode(kind, text) {
+    var p = (text || '').trim();
+    if (!p) { p = 'Design the first playable for the 13th Chamber game studio.'; }
+    if (st.busy) { toast('Still working'); return; }
+    st.busy = true;
+    var box = bubble('game', 'game studio · thinking');
+    try {
+      var out = await deep('game', GAME_WRAP[kind] + '\n\nJOB:\n' + p);
+      meta(box, 'GAME MODE · ' + kind + ' · Unity first, Unreal for the advanced path');
+      if (kind === 'spec') {
+        var holder = box.querySelector('div:last-child');
+        holder.textContent = out;
+        holder.setAttribute('style', 'white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:12.5px');
+      } else fill(box, out);
+    } catch (e) { fill(box, 'Game mode failed: ' + (e.message || e)); }
+    st.busy = false;
+  }
+
   function bar() {
     if (window.NexusMenu) {
       if (window.__supremeRegistered) return;
@@ -247,6 +272,10 @@
       }, 'Your model leads, deeper engine only when needed');
       window.NexusMenu.add('ASSIST', 'Analyze image', function () { var f = document.getElementById('file'); if (f) f.click(); }, 'Read an image inside Nexus');
       window.NexusMenu.add('ASSIST', 'Create image', function () { draw(value()); }, 'Generate an image inside Nexus');
+      window.NexusMenu.add('GAME', 'Game design', function () { gameMode('design', value()); }, 'One-page design: loop, controls, first playable');
+      window.NexusMenu.add('GAME', 'Unity code', function () { gameMode('unity', value()); }, 'Runnable C# for the Unity build');
+      window.NexusMenu.add('GAME', 'Unreal code', function () { gameMode('unreal', value()); }, 'C++ plus the Blueprint wiring');
+      window.NexusMenu.add('GAME', 'Studio spec', function () { gameMode('spec', value()); }, 'JSON the Unity builder can take as its brief');
       window.NexusMenu.add('ASSIST', 'Create video', function () { makeVideo(value()); }, 'Animate a generated picture into a short clip');
       window.NexusMenu.add('ASSIST', 'Math / logic', function () { answer(value(), { wrap: 'Solve this carefully. Show each step, then the final answer:', label: 'reasoning' }); }, 'Step-by-step reasoning, lead model first');
       window.NexusMenu.add('ASSIST', 'Worker bot', function () {
