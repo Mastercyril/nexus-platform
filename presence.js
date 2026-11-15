@@ -138,32 +138,29 @@
 
   /* ---------- bar ---------- */
   function bar() {
+    if (window.NexusMenu) {
+      if (window.__presenceRegistered) return;
+      window.__presenceRegistered = true;
+      var sp = window.NexusMenu.add('VOICE', 'Read aloud: ' + (cfg.speak ? 'on' : 'off'), function () {
+        cfg.speak = !cfg.speak; saveCfg();
+        sp.textContent = 'Read aloud: ' + (cfg.speak ? 'on' : 'off');
+        sp.setAttribute('style', 'background:' + (cfg.speak ? 'rgba(34,211,238,.14)' : 'rgba(255,255,255,.05)') + ';border:1px solid ' + (cfg.speak ? '#22d3ee' : '#2e2e46') + ';color:' + (cfg.speak ? '#22d3ee' : '#cfcfe0') + ';font:600 12px/1 system-ui,sans-serif;padding:8px 11px;border-radius:8px;cursor:pointer');
+        if (!cfg.speak && window.speechSynthesis) speechSynthesis.cancel();
+      }, 'Speak answers out loud');
+      window.NexusMenu.add('VOICE', 'Talk', function () { talk(); }, 'Dictate your question');
+      window.NexusMenu.add('SESSION', 'Archive', function () { archivePanel(); }, 'Saved sessions');
+      window.NexusMenu.add('SESSION', 'Face', function () { face(); }, 'Live face panel');
+      var mode = window.NexusMenu.add('ROUTE', 'Route: ' + (cfg.mode || 'fast'), function () {
+        var order = ['fast', 'deep', 'math', 'research'];
+        var next = order[(order.indexOf(cfg.mode || 'fast') + 1) % order.length];
+        applyMode(next); mode.textContent = 'Route: ' + next;
+      }, 'How the lead model should answer');
+      if (cfg.mode) applyMode(cfg.mode);
+      return;
+    }
     if (document.getElementById('presence-bar') || !inputEl()) return;
     var host = inputEl().parentElement; if (!host) return;
-    var b = el('div', 'display:flex;flex-wrap:wrap;align-items:center;margin:0 0 6px'); b.id = 'presence-bar';
-
-    var sp = el('button', BTN, 'Read aloud: ' + (cfg.speak ? 'on' : 'off'));
-    if (cfg.speak) sp.setAttribute('style', BTN + ';border-color:#22d3ee;color:#22d3ee');
-    sp.onclick = function () {
-      cfg.speak = !cfg.speak; saveCfg(); sp.textContent = 'Read aloud: ' + (cfg.speak ? 'on' : 'off');
-      sp.setAttribute('style', BTN + (cfg.speak ? ';border-color:#22d3ee;color:#22d3ee' : ''));
-      if (!cfg.speak && window.speechSynthesis) speechSynthesis.cancel();
-    };
-
-    var tk = el('button', BTN, 'Talk'); tk.onclick = talk;
-
-    var ar = el('button', BTN, 'Archive'); ar.onclick = archivePanel;
-
-    var fc = el('button', BTN, 'Face'); fc.onclick = face;
-
-    var mode = el('button', BTN, 'Route: ' + (cfg.mode || 'fast'));
-    mode.onclick = function () {
-      var order = ['fast', 'deep', 'math', 'research'];
-      var next = order[(order.indexOf(cfg.mode || 'fast') + 1) % order.length];
-      applyMode(next); mode.textContent = 'Route: ' + next;
-    };
-
-    [sp, tk, ar, fc, mode].forEach(function (x) { x.type = 'button'; b.appendChild(x); });
+    var b = el('div', 'display:flex;flex-wrap:wrap;margin:0 0 6px'); b.id = 'presence-bar';
     host.insertBefore(b, host.firstChild);
     if (cfg.mode) applyMode(cfg.mode);
   }
