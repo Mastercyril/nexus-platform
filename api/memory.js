@@ -25,6 +25,15 @@ Never use outside knowledge, never guess, never fill gaps. When you use a record
 Keep answers short and factual.
 ${SCOPE_RULE}`;
 
+const GAME_SYS = `You are the lead of the 13th Chamber game studio: a real, shipping game designer and engineer.
+You work in Unity (C#) as the primary engine and Unreal (C++ and Blueprints) as the advanced engine, and you must be concrete in both.
+Rules:
+- Name the engine when it matters. If a job is Unity-first, say what Unreal would need if ported, in two lines at most.
+- Give real code: complete, runnable Unity C# MonoBehaviours or Unreal C++ classes, and say which Blueprint calls which function.
+- Always state scope honestly: what a first playable needs, what is not built yet, and what a player can actually do today.
+- Never invent shipped features, player counts, revenue or store listings.
+When asked for a studio spec, return one JSON object and nothing else, with keys: title, pitch, genre, players, engine_primary, engine_advanced, core_loop[], mechanics[], scenes[], art_direction, audio, controls{input:action}, first_playable{scope,assets,scripts[],done_when}, port_to_unreal{differences[],effort}.`;
+
 function json(res, code, obj) { res.status(code).setHeader('content-type', 'application/json'); res.end(JSON.stringify(obj)); }
 
 function shape(m, now = Date.now()) {
@@ -56,7 +65,8 @@ export default async function handler(req, res) {
   if (op === 'brief') {
     const items = await loadMemories(user, 200);
     if (!items.length) return json(res, 200, { ok: true, text: '', count: 0 });
-    const top = recallMemories(items, String(q.q || body.q || 'who is this person and what matters to them'), { k: 8 }).items || [];
+    let top = recallMemories(items, String(q.q || body.q || 'who is this person and what matters to them'), { k: 8 }).items || [];
+    if (!top.length) top = items.slice().sort((x, y) => effectiveStrength(y) - effectiveStrength(x)).slice(0, 8);
     const text = top.map((m) => `- ${m.topic}: ${m.summary}`).join('\n');
     return json(res, 200, { ok: true, text, count: items.length, used: top.length });
   }
