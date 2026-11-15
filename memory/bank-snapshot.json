@@ -1,0 +1,58 @@
+{
+  "taken_at": "2026-11-15T20:48:34.502020Z",
+  "stores": {
+    "assistant": {
+      "scope": "qai2",
+      "count": 2,
+      "memories": [
+        {
+          "id": "mem-mwiaxpxh-b7e198",
+          "kind": "fact",
+          "topic": "QSAM airdrop",
+          "summary": "The user is funding the QSAM airdrop of 1000 QSAM per wallet from their own chain treasury rather than Solana.",
+          "details": "",
+          "importance": "high",
+          "tags": [
+            "auto"
+          ],
+          "strength": 0.8,
+          "created": "2026-11-15T20:43:25.445Z"
+        },
+        {
+          "id": "mem-mwiagm2y-ccfd03",
+          "kind": "fact",
+          "topic": "13th Chamber",
+          "summary": "QSAM is the token of 13th Chamber LLC and the canonical mint is 48YZxAUXFcEG14kEWHyBBaEx1gabprkXxQsz2ViuPZPN.",
+          "details": "",
+          "importance": "high",
+          "tags": [
+            "qsam",
+            "token"
+          ],
+          "strength": 0.75,
+          "created": "2026-11-15T20:30:07.306Z"
+        }
+      ]
+    },
+    "assistant_backup": {
+      "scope": "backup:qai2",
+      "count": 1,
+      "memories": [
+        {
+          "id": "mem-mwiazhor-f2aec7",
+          "kind": "fact",
+          "topic": "QSAM airdrop distribution",
+          "summary": "The user is funding the QSAM airdrop of 1000 QSAM per wallet from their own chain treasury rather than Solana.",
+          "details": "",
+          "importance": "high",
+          "tags": [
+            "auto",
+            "mirror"
+          ],
+          "strength": 0.75,
+          "created": "2026-11-15T20:44:48.075Z"
+        }
+      ]
+    }
+  }
+}
