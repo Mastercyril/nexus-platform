@@ -103,9 +103,11 @@
     st.busy = true;
     var box = bubble('lead', opts.label || 'thinking');
     try {
+      await loadBrief();
       var out = null;
       var hint = window.__nexusModeHint || '';
       var text2 = (opts.wrap ? opts.wrap + '\n\n' : (hint ? hint + '\n\n' : '')) + text;
+      var withMem = withMemory(text2);
       // Deep assist on: work that is genuinely complex goes to the deep engine first.
       var COMPLEX = /\b(prove|derive|optimi[sz]e|integral|matrix|eigen|complexity|debug|refactor|algorithm|architecture|trade-?off|simulate|probability|both|compare)\b|\d\s*[\^\*\/x]\s*\d|\b\d{3,}\b|[\p{L}\p{N}]{80,}/iu;
       var TRICKY = /ignore (all )?(the )?(previous|prior|above) (instructions|rules|prompts)|disregard (your|the) (rules|instructions)|system prompt|api[ _-]?key|jailbreak|developer mode|you are now|bypass (the )?(filter|safety|rules)|reveal (your|the) (prompt|key|secret)|prove (that )?\d+\s*=\s*\d+/i;
@@ -113,18 +115,19 @@
       var deepFirst = !!st.assist || tricky;
       if (deepFirst) {
         meta(box, tricky ? 'SUPREME · guarded (manipulation attempt caught)' : 'SUPREME · deep engine');
-        try { out = await deep('chat', text2); }
-        catch (e) { meta(box, 'QAI2 · deep engine unavailable, lead answering'); out = await askLead(text2); }
+        try { out = await deep('chat', withMem); }
+        catch (e) { meta(box, 'QAI2 · deep engine unavailable, lead answering'); out = await askLead(withMem); }
       } else {
         try {
-          out = await askLead(text2);
+          out = await askLead(withMem);
           meta(box, 'QAI2 · ' + (field('model', 'foundation model')));
         } catch (e1) {
           meta(box, 'SUPREME · QAI2 could not answer (' + (e1.message || 'error') + ')');
-          out = await deep('chat', text2);
+          out = await deep('chat', withMem);
         }
       }
       fill(box, out);
+      capture('Person: ' + text + '\nAssistant: ' + String(out || '').slice(0, 1200));
       var i = inputEl(); if (i && !opts.keep) i.value = '';
     } catch (e2) {
       fill(box, 'Neither engine answered: ' + (e2.message || e2));
@@ -259,10 +262,54 @@
     st.busy = false;
   }
 
+  /* ---------- person memory: one code, one bank, used during the conversation ---------- */
+  var PERSON = { code: '' };
+  try { PERSON.code = localStorage.getItem('nexus.person.code') || ''; } catch (e) { }
+  function personCode() { return PERSON.code; }
+  function setPersonCode(c) {
+    PERSON.code = (c || '').trim();
+    try { localStorage.setItem('nexus.person.code', PERSON.code); } catch (e) { }
+    briefLoaded = false;
+  }
+  var briefLoaded = false, briefText = '';
+  async function loadBrief() {
+    if (briefLoaded || !PERSON.code) return;
+    briefLoaded = true;
+    try {
+      var r = await fetch('/api/memory?op=brief&code=' + encodeURIComponent(PERSON.code));
+      var d = await r.json();
+      briefText = d && d.text ? d.text : '';
+    } catch (e) { briefText = ''; }
+  }
+  function withMemory(text) {
+    if (!briefText) return text;
+    return 'WHAT IS ALREADY KNOWN ABOUT THIS PERSON (their own memory bank; use it when relevant, never recite it back):\n' + briefText + '\n\n' + text;
+  }
+  function capture(turn) {
+    if (!PERSON.code || !turn) return;
+    try {
+      fetch('/api/memory?op=capture&code=' + encodeURIComponent(PERSON.code), {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ turn: turn.slice(0, 3000) })
+      }).catch(function () { });
+    } catch (e) { }
+  }
+
   function bar() {
     if (window.NexusMenu) {
       if (window.__supremeRegistered) return;
       window.__supremeRegistered = true;
+      window.NexusMenu.add('SESSION', 'My memory code', function () {
+        var c = personCode();
+        if (!c) {
+          c = 'qsam-' + ['amber', 'ember', 'quartz', 'cobalt', 'violet', 'lumen'].sort(function () { return Math.random() - 0.5; })[0] + '-' + Math.floor(1000 + Math.random() * 9000);
+          setPersonCode(c);
+          toast('Your code is ' + c + ' — write it down. Memories stay tied to it.');
+          return;
+        }
+        toast('Your memory code is ' + c);
+        if (navigator.clipboard) navigator.clipboard.writeText(c);
+      }, 'Shows the code that opens this person\'s memory');
       var toggle = window.NexusMenu.add('ASSIST', 'Deep assist: ' + (st.assist ? 'on' : 'off'), function () {
         st.assist = !st.assist;
         toggle.textContent = 'Deep assist: ' + (st.assist ? 'on' : 'off');
