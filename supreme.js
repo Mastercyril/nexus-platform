@@ -165,6 +165,72 @@
   /* ---------- controls ---------- */
   var BTN = 'background:rgba(255,255,255,.05);border:1px solid #2e2e46;color:#cfcfe0;font:600 12px/1 inherit;padding:8px 12px;border-radius:9px;cursor:pointer;margin:0 6px 6px 0';
 
+  function loadImg(src) {
+    return new Promise(function (res, rej) {
+      var i = new Image();
+      i.onload = function () { res(i); };
+      i.onerror = function () { rej(new Error('the picture could not be loaded')); };
+      i.src = src;
+    });
+  }
+
+  /* video: a generated still, animated and recorded in the page (no paid video API) */
+  async function makeVideo(prompt) {
+    if (!prompt) { toast('Describe the video first'); return; }
+    if (st.busy) { toast('Still working'); return; }
+    st.busy = true;
+    var box = bubble('supreme', 'storyboarding');
+    try {
+      var src = await deep('image', prompt);
+      if (!/^data:image/.test(src)) throw new Error('no picture to animate');
+      var img = await loadImg(src);
+      var W = 720, H = 720, SECS = 6;
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var ctx = cv.getContext('2d');
+      var stream = cv.captureStream(30);
+      var mime = (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) ? 'video/webm;codecs=vp9' : 'video/webm';
+      var rec;
+      try { rec = new MediaRecorder(stream, { mimeType: mime }); }
+      catch (e) { rec = new MediaRecorder(stream); }
+      var chunks = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      var stopped = new Promise(function (res) { rec.onstop = res; });
+      meta(box, 'SUPREME · video (rendering)');
+      rec.start();
+      var t0 = performance.now();
+      await new Promise(function (res) {
+        (function frame() {
+          var t = (performance.now() - t0) / 1000;
+          var p = Math.min(t / SECS, 1);
+          var z = 1.05 + 0.12 * p;
+          var off = (W * (z - 1)) / 2;
+          ctx.fillStyle = '#07070d'; ctx.fillRect(0, 0, W, H);
+          ctx.drawImage(img, -off, -off, W * z, H * z);
+          var fade = p < 0.1 ? p / 0.1 : (p > 0.9 ? (1 - p) / 0.1 : 1);
+          ctx.fillStyle = 'rgba(7,7,13,' + (1 - fade) + ')'; ctx.fillRect(0, 0, W, H);
+          if (p >= 1) { res(); return; }
+          requestAnimationFrame(frame);
+        })();
+      });
+      rec.stop(); await stopped;
+      var blob = new Blob(chunks, { type: 'video/webm' });
+      if (!blob.size) throw new Error('the recorder produced nothing');
+      var url = URL.createObjectURL(blob);
+      meta(box, 'SUPREME · video ' + Math.round(blob.size / 1024) + ' KB');
+      var holder = box.querySelector('div:last-child');
+      holder.textContent = '';
+      var v = document.createElement('video');
+      v.src = url; v.controls = true; v.autoplay = true; v.loop = true; v.muted = true;
+      v.setAttribute('style', 'width:100%;max-width:420px;border-radius:10px;display:block');
+      holder.appendChild(v);
+      var a = document.createElement('a');
+      a.href = url; a.download = 'nexus-video.webm'; a.textContent = 'Download the clip';
+      a.setAttribute('style', 'display:inline-block;margin-top:8px;color:#22d3ee;font-size:12.5px');
+      holder.appendChild(a);
+    } catch (e) { fill(box, 'Video creation failed: ' + (e.message || e)); }
+    st.busy = false;
+  }
+
   function bar() {
     if (window.NexusMenu) {
       if (window.__supremeRegistered) return;
@@ -178,6 +244,7 @@
       }, 'Your model leads, deeper engine only when needed');
       window.NexusMenu.add('ASSIST', 'Analyze image', function () { var f = document.getElementById('file'); if (f) f.click(); }, 'Read an image inside Nexus');
       window.NexusMenu.add('ASSIST', 'Create image', function () { draw(value()); }, 'Generate an image inside Nexus');
+      window.NexusMenu.add('ASSIST', 'Create video', function () { makeVideo(value()); }, 'Animate a generated picture into a short clip');
       window.NexusMenu.add('ASSIST', 'Math / logic', function () { answer(value(), { wrap: 'Solve this carefully. Show each step, then the final answer:', label: 'reasoning' }); }, 'Step-by-step reasoning, lead model first');
       window.NexusMenu.add('ASSIST', 'Worker bot', function () {
         var t = value();
