@@ -47,7 +47,11 @@ export default async function handler(req, res) {
 
   if (mode === 'image') {
     try { return json(res, 200, { image: await makeImage(prompt), engine: 'image' }); }
-    catch (e) { return json(res, 503, { error: String(e.message || e) }); }
+    catch (e) {
+      const free = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 900)) +
+        '?width=768&height=768&nologo=true&seed=' + Math.floor(Math.random() * 1e6);
+      return json(res, 200, { image: free, engine: 'free', note: String(e.message || e).slice(0, 160) });
+    }
   }
 
   if (!hasKey()) return json(res, 503, { error: 'deep abilities are not configured on this deployment' });
