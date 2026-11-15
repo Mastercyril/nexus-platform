@@ -45,11 +45,13 @@ function json(res, code, obj) { res.status(code).setHeader('content-type', 'appl
 /* Two stores back each other up. The person's code bank is primary;
  * the assistant's own bank is the second copy for the owner only, because
  * one person's bank must never be readable through another person's code. */
-function mergeRecords(primary, secondary) {
+function mergeRecords(primary, extra) {
   const out = primary.map((m) => ({ ...shape(m), from: 'person' }));
-  for (const m of secondary) {
-    const dup = out.some((p) => isSameMemory(p.summary || '', m.summary || ''));
-    if (!dup) out.push({ ...shape(m), from: 'assistant' });
+  for (const [label, list] of extra) {
+    for (const m of list) {
+      const dup = out.some((p) => isSameMemory(p.summary || '', m.summary || ''));
+      if (!dup) out.push({ ...shape(m), from: label });
+    }
   }
   return out;
 }
@@ -80,6 +82,9 @@ export default async function handler(req, res) {
   if (!code && !master) return json(res, 401, { ok: false, error: 'locked', needs_code: true });
   const person = code ? 'person:' + crypto.createHash('sha256').update(code).digest('hex').slice(0, 20) : null;
   const user = String(q.user || body.user || person || USER);
+  /* Two copies, different scopes, so one bad read cannot lose a memory.
+   * The backup scope is separate from every other person's bank. */
+  const backupScope = person ? 'backup:' + person : 'backup:' + USER;
   if (op === 'capture') {
     const turn = String(body.turn || q.turn || '').slice(0, 4000);
     if (!turn) return json(res, 400, { ok: false, error: 'turn required' });
@@ -101,26 +106,30 @@ export default async function handler(req, res) {
       stored++;
     }
     let mirrored = 0;
-    if (master || user === USER) {
-      for (const it of items) {
-        if (!it || !it.summary) continue;
-        try {
-          await writeMemory(USER, { source: 'conversation', kind: it.kind || 'fact', topic: String(it.topic || 'note').slice(0, 80), summary: String(it.summary).slice(0, 600), importance: it.importance || 'medium', tags: ['auto', 'mirror'] });
-          mirrored++;
-        } catch (e) { }
-      }
+    for (const it of items) {
+      if (!it || !it.summary) continue;
+      try {
+        await writeMemory(backupScope, { source: 'conversation-mirror', kind: it.kind || 'fact', topic: String(it.topic || 'note').slice(0, 80), summary: String(it.summary).slice(0, 600), importance: it.importance || 'medium', tags: ['auto', 'mirror'] });
+        mirrored++;
+      } catch (e) { }
     }
     return json(res, 200, { ok: true, stored, mirrored });
   }
 
   if (op === 'brief') {
+    const reads = [
+      ['person', user],
+      ['backup', backupScope]
+    ];
+    if (!person && master) reads.push(['assistant', USER]);
     let items = [];
-    let backupItems = [];
-    try { items = await loadMemories(user, 200); } catch (e) { items = []; }
-    if (master || user === USER) {
-      try { backupItems = await loadMemories(USER, 200); } catch (e) { backupItems = []; }
+    let extras = [];
+    for (let i = 0; i < reads.length; i++) {
+      let got = [];
+      try { got = await loadMemories(reads[i][1], 200); } catch (e) { got = []; }
+      if (i === 0) items = got; else extras.push([reads[i][0], got]);
     }
-    const merged = mergeRecords(items, backupItems);
+    const merged = mergeRecords(items, extras);
     const count = merged.length;
     if (!count) return json(res, 200, { ok: true, text: '', count: 0, redundant: true });
     items = merged;
@@ -128,7 +137,7 @@ export default async function handler(req, res) {
     let top = recallMemories(items.map((m) => ({ ...m, summary: m.summary })), String(q.q || body.q || 'who is this person and what matters to them'), { k: 8 }).items || [];
     if (!top.length) top = items.slice().sort((x, y) => (y.strength || 0) - (x.strength || 0)).slice(0, 8);
     const text = top.map((m) => `- ${m.topic}: ${m.summary}`).join('\n');
-    return json(res, 200, { ok: true, text, count, used: top.length, redundant: true, stores: { person: items.filter((m) => m.from === 'person').length, assistant: items.filter((m) => m.from === 'assistant').length } });
+    return json(res, 200, { ok: true, text, count, used: top.length, redundant: true, stores: { person: items.filter((m) => m.from === 'person').length, backup: items.filter((m) => m.from === 'backup').length, assistant: items.filter((m) => m.from === 'assistant').length } });
   }
 
   try {
