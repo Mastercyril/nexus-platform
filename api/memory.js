@@ -5,6 +5,17 @@
  */
 import { writeMemory, loadMemories, recallMemories, deprecateWeak, effectiveStrength, RECALL_DEFAULTS } from './_lib/memory.js';
 import { generate, hasKey } from './_lib/gemini.js';
+import crypto from 'node:crypto';
+
+/* Private by default: every call needs the bank passphrase.
+ * Only its hash lives here; the phrase itself is never stored in the repo. */
+const KEY_HASH = process.env.MEMORY_BANK_HASH || '37c78c4bedbb92ea19c7405a8bea8b8adee1006f5a1d9c128d0ef7f606057c88';
+function unlocked(req, q, body) {
+  const given = String((q && q.key) || (body && body.key) || req.headers['x-bank-key'] || '');
+  if (!given) return false;
+  if (process.env.MEMORY_BANK_KEY && given === process.env.MEMORY_BANK_KEY) return true;
+  return crypto.createHash('sha256').update(given).digest('hex') === KEY_HASH;
+}
 
 const USER = process.env.NEXUS_MEM_USER || 'qai2';
 const BANK_SYS = `You are the memory bank engine. Your only job is storage and recall.
@@ -28,6 +39,7 @@ export default async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   body = body || {};
+  if (!unlocked(req, q, body)) return json(res, 401, { ok: false, error: 'locked', needs_key: true });
   const op = String(q.op || body.op || 'list');
   const user = String(q.user || body.user || USER);
 
