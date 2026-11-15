@@ -3,7 +3,7 @@
 // Gemini key the QAI2 fallback already uses; image creation needs an image model.
 import { generate, hasKey } from './_lib/gemini.js';
 
-export const config = { maxDuration: 120 };
+export const config = { maxDuration: 180 };
 
 const SYS = 'You are Nexus Supreme, the 13th Chamber LLC reasoning engine. Be exact. Show working for maths and logic, state assumptions, and never invent figures, prices, dates or results. If something is unknown, say so plainly.';
 const IMAGE_MODELS = () => (process.env.SUPREME_IMAGE_MODELS || 'gemini-3.5-flash-image,gemini-2.5-flash-image').split(',').map(s => s.trim()).filter(Boolean);
@@ -36,6 +36,39 @@ async function makeImage(prompt) {
   throw new Error(last);
 }
 
+async function fetchImage(url) {
+  const r = await fetch(url, { headers: { accept: 'image/*' } });
+  const ct = r.headers.get('content-type') || '';
+  if (r.ok && ct.startsWith('image/')) {
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 2000) return `data:${ct.split(';')[0]};base64,${buf.toString('base64')}`;
+    return null;
+  }
+  return { status: r.status, type: ct };
+}
+
+async function freeImage(prompt, budgetMs = 70000) {
+  const t0 = Date.now();
+  let last = 'image service did not answer';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 900)) +
+      '?width=768&height=768&nologo=true&seed=' + Math.floor(Math.random() * 1e6);
+    try {
+      const out = await fetchImage(url);
+      if (typeof out === 'string') return out;
+      last = `image service HTTP ${out.status}`;
+      if (out.status === 402 || out.status === 429 || out.status === 503) {
+        const wait = Math.min(50000, Math.max(0, budgetMs - (Date.now() - t0)));
+        if (wait < 5000) break;
+        await new Promise((r) => setTimeout(r, wait));
+        continue;
+      }
+      break;
+    } catch (e) { last = String(e.message || e); }
+  }
+  throw new Error(last);
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
   let body = req.body;
@@ -48,9 +81,12 @@ export default async function handler(req, res) {
   if (mode === 'image') {
     try { return json(res, 200, { image: await makeImage(prompt), engine: 'image' }); }
     catch (e) {
-      const free = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 900)) +
-        '?width=768&height=768&nologo=true&seed=' + Math.floor(Math.random() * 1e6);
-      return json(res, 200, { image: free, engine: 'free', note: String(e.message || e).slice(0, 160) });
+      try {
+        const img = await freeImage(prompt);
+        return json(res, 200, { image: img, engine: 'free', note: String(e.message || e).slice(0, 120) });
+      } catch (e2) {
+        return json(res, 503, { error: 'Image creation is busy right now. ' + String(e2.message || e2) });
+      }
     }
   }
 
