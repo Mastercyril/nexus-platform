@@ -1,5 +1,5 @@
-/* Nexus · Deep assist
- * The foundation model leads. Supreme abilities (Puter browser AI) are used only
+/* Nexus · Deep abilities
+ * The foundation model leads. Deep abilities (server-side) are used only
  * when the lead cannot answer, or when a task needs one: reading an image,
  * creating one, or working through heavy maths. Everything renders inside the
  * Nexus chat log; no button navigates anywhere.
@@ -8,7 +8,7 @@
   'use strict';
 
   var LADDER = ['claude-sonnet-4', 'gpt-5', 'gpt-4o-mini', 'deepseek-chat'];
-  var st = { assist: false, busy: false, sdk: false };
+  var st = { assist: false, busy: false };
   var SYS = 'You are Nexus Supreme, the 13th Chamber LLC reasoning engine. Be exact. Show working for maths and logic, state assumptions, and never invent figures, prices, dates or results. If something is unknown, say so plainly.';
 
   function el(tag, css, text) { var n = document.createElement(tag); if (css) n.setAttribute('style', css); if (text != null) n.textContent = text; return n; }
@@ -57,50 +57,19 @@
     return out;
   }
 
-  /* ---------- the abilities: Puter, signed-in account only ---------- */
-  function loadSdk() {
-    if (st.sdk || window.puter) { st.sdk = true; return Promise.resolve(); }
-    return new Promise(function (res, rej) {
-      var s = document.createElement('script');
-      s.src = 'https://js.puter.com/v2/';
-      s.onload = function () { st.sdk = true; res(); };
-      s.onerror = function () { rej(new Error('Puter SDK blocked')); };
-      document.head.appendChild(s);
+  /* ---------- the abilities: server-side, no third party in the browser ---------- */
+  async function deep(mode, prompt, images) {
+    var r = await fetch('/api/supreme', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: mode, prompt: prompt, images: images || [] })
     });
-  }
-  async function auth() {
-    await loadSdk();
-    try {
-      if (await puter.auth.isSignedIn()) return true;
-      await puter.auth.signIn();
-      return await puter.auth.isSignedIn();
-    } catch (e) { return false; }
-  }
-  function extract(r) {
-    if (r == null) return '';
-    if (typeof r === 'string') return r;
-    if (r.message && r.message.content != null) {
-      var c = r.message.content;
-      return typeof c === 'string' ? c : (Array.isArray(c) ? c.map(function (p) { return p.text || ''; }).join('') : JSON.stringify(c));
-    }
-    if (r.text) return r.text;
-    if (r.content) return typeof r.content === 'string' ? r.content : '';
-    if (r.result) return extract(r.result);
-    return JSON.stringify(r).slice(0, 4000);
-  }
-  async function supreme(messages) {
-    if (!(await auth())) throw new Error('not signed in to Puter');
-    var order = LADDER.concat([undefined]), last;
-    for (var i = 0; i < order.length; i++) {
-      try {
-        var args = [messages];
-        if (order[i]) args.push({ model: order[i] });
-        var r = await puter.ai.chat.apply(puter.ai, args);
-        var text = extract(r);
-        if (text) return { text: text, model: order[i] || 'default' };
-      } catch (e) { last = e; }
-    }
-    throw last || new Error('no Puter model answered');
+    var j = {};
+    try { j = await r.json(); } catch (e) { }
+    if (!r.ok) throw new Error(j.error || ('deep abilities HTTP ' + r.status));
+    if (mode === 'image') { if (!j.image) throw new Error('no image returned'); return j.image; }
+    if (!j.text) throw new Error('no answer');
+    return j.text;
   }
 
   /* ---------- rendering ---------- */
@@ -138,9 +107,8 @@
         meta(box, 'QAI2 · ' + (field('model', 'foundation model')));
       } catch (e1) {
         meta(box, 'SUPREME · QAI2 could not answer (' + (e1.message || 'error') + ')');
-        var r = await supreme([{ role: 'system', content: SYS }, { role: 'user', content: text }]);
-        out = r.text;
-        meta(box, 'SUPREME · ' + r.model);
+        out = await deep('chat', text);
+        meta(box, 'SUPREME · deep model');
       }
       fill(box, out);
       var i = inputEl(); if (i && !opts.keep) i.value = '';
@@ -156,14 +124,11 @@
     st.busy = true;
     var box = bubble('supreme', 'creating image');
     try {
-      if (!(await auth())) throw new Error('sign in to Puter to create images');
-      var r = await puter.ai.txt2img(prompt);
-      var src = (r && (r.src || r.url)) || (typeof r === 'string' ? r : null);
-      if (!src) throw new Error('no image returned');
+      var src = await deep('image', prompt);
       meta(box, 'SUPREME · image');
       image(box, src);
       var i = inputEl(); if (i) i.value = '';
-    } catch (e) { fill(box, 'Image creation failed: ' + (e.message || e)); }
+    } catch (e) { fill(box, 'Image creation is not available here: ' + (e.message || e)); }
     st.busy = false;
   }
 
@@ -173,15 +138,15 @@
     st.busy = true;
     var box = bubble('supreme', 'reading image');
     try {
-      if (!(await auth())) throw new Error('sign in to Puter to read images');
-      var target = file;
-      try { var up = await puter.fs.upload(file); if (up && up.url) target = up.url; } catch (e) { }
-      var r;
-      try { r = await puter.ai.chat(note, target); }
-      catch (e) { r = await puter.ai.chat([{ role: 'user', content: note + '\n\n(Attached image: ' + file.name + ')' }]); }
-      fill(box, extract(r) || '(no answer)');
+      var dataUrl = await new Promise(function (res, rej) {
+        var fr = new FileReader();
+        fr.onload = function () { res(String(fr.result)); };
+        fr.onerror = function () { rej(new Error('could not read the file')); };
+        fr.readAsDataURL(file);
+      });
+      fill(box, await deep('vision', note, [dataUrl]));
       meta(box, 'SUPREME · image analysis');
-    } catch (e) { fill(box, 'Image analysis failed: ' + (e.message || e)); }
+    } catch (e) { fill(box, 'Image analysis is not available here: ' + (e.message || e)); }
     st.busy = false;
   }
 
@@ -239,5 +204,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   setTimeout(boot, 1500);
 
-  window.DeepAssist = { ask: answer, draw: draw, read: readImage, lead: askLead, supreme: supreme, get on() { return st.assist; } };
+  window.DeepAssist = { ask: answer, draw: draw, read: readImage, lead: askLead, deep: deep, get on() { return st.assist; } };
 })();
