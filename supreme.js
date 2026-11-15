@@ -155,34 +155,35 @@
   var BTN = 'background:rgba(255,255,255,.05);border:1px solid #2e2e46;color:#cfcfe0;font:600 12px/1 inherit;padding:8px 12px;border-radius:9px;cursor:pointer;margin:0 6px 6px 0';
 
   function bar() {
+    if (window.NexusMenu) {
+      if (window.__supremeRegistered) return;
+      window.__supremeRegistered = true;
+      var toggle = window.NexusMenu.add('ASSIST', 'Deep assist: off', function () {
+        st.assist = !st.assist;
+        toggle.textContent = 'Deep assist: ' + (st.assist ? 'on' : 'off');
+        toggle.setAttribute('style', 'background:' + (st.assist ? 'rgba(34,211,238,.14)' : 'rgba(255,255,255,.05)') + ';border:1px solid ' + (st.assist ? '#22d3ee' : '#2e2e46') + ';color:' + (st.assist ? '#22d3ee' : '#cfcfe0') + ';font:600 12px/1 system-ui,sans-serif;padding:8px 11px;border-radius:8px;cursor:pointer');
+        toast(st.assist ? 'Your foundation model answers first; the deep engine steps in only if it cannot' : 'Nexus runs exactly as before');
+      }, 'Your model leads, deeper engine only when needed');
+      window.NexusMenu.add('ASSIST', 'Analyze image', function () { var f = document.getElementById('file'); if (f) f.click(); }, 'Read an image inside Nexus');
+      window.NexusMenu.add('ASSIST', 'Create image', function () { draw(value()); }, 'Generate an image inside Nexus');
+      window.NexusMenu.add('ASSIST', 'Math / logic', function () { answer(value(), { wrap: 'Solve this carefully. Show each step, then the final answer:', label: 'reasoning' }); }, 'Step-by-step reasoning, lead model first');
+      window.NexusMenu.add('ASSIST', 'Handle task', function () { answer(value(), { wrap: 'Handle this task end to end. If code is needed, give complete runnable code.', label: 'task' }); }, 'Anything else');
+      return;
+    }
     if (document.getElementById('supreme-bar') || !inputEl()) return;
     var host = inputEl().parentElement; if (!host) return;
     var b = el('div', 'display:flex;flex-wrap:wrap;align-items:center;margin:0 0 6px'); b.id = 'supreme-bar';
-
     var toggle = el('button', BTN + ';border-color:#7c3aed;color:#c4b5fd', 'Deep assist: off');
     toggle.type = 'button';
-    toggle.onclick = function () {
-      st.assist = !st.assist;
-      toggle.textContent = 'Deep assist: ' + (st.assist ? 'on' : 'off');
-      toggle.setAttribute('style', BTN + (st.assist ? ';border-color:#22d3ee;color:#22d3ee;background:rgba(34,211,238,.12)' : ';border-color:#7c3aed;color:#c4b5fd'));
-      toast(st.assist ? 'Your foundation model answers first; Supreme steps in only if it cannot' : 'Nexus runs exactly as before');
-    };
-
-    function mk(label, fn, title) {
-      var x = el('button', BTN, label); x.type = 'button'; x.title = title;
-      x.onclick = fn; return x;
-    }
+    toggle.onclick = function () { st.assist = !st.assist; toggle.textContent = 'Deep assist: ' + (st.assist ? 'on' : 'off'); };
     b.appendChild(toggle);
-    b.appendChild(mk('Analyze image', function () { var f = document.getElementById('file'); if (f) f.click(); }, 'Read an image inside Nexus'));
-    b.appendChild(mk('Create image', function () { draw(inputEl() ? inputEl().value.trim() : ''); }, 'Generate an image inside Nexus'));
-    b.appendChild(mk('Math / logic', function () { answer(value(), { wrap: 'Solve this carefully. Show each step, then the final answer:', label: 'reasoning' }); }, 'Step-by-step reasoning, lead model first'));
-    b.appendChild(mk('Handle task', function () { answer(value(), { wrap: 'Handle this task end to end. If code is needed, give complete runnable code.', label: 'task' }); }, 'Anything else'));
+    b.appendChild(el('button', BTN, 'Analyze image'));
     host.insertBefore(b, host.firstChild);
-
     document.addEventListener('change', function (e) {
       if (e.target && e.target.id === 'file' && e.target.files && e.target.files[0]) readImage(e.target.files[0]);
     }, true);
   }
+
   function value() { return inputEl() && inputEl().value ? inputEl().value.trim() : ''; }
 
   function intercept() {
@@ -201,7 +202,15 @@
     }, true);
   }
 
-  function boot() { bar(); intercept(); }
+  function boot() {
+    bar(); intercept();
+    if (!window.__supremeFileHook) {
+      window.__supremeFileHook = true;
+      document.addEventListener('change', function (e) {
+        if (e.target && e.target.id === 'file' && e.target.files && e.target.files[0]) readImage(e.target.files[0]);
+      }, true);
+    }
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   setTimeout(boot, 1500);
 
