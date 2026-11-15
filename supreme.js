@@ -70,6 +70,7 @@
     if (!r.ok) throw new Error(j.error || ('deep abilities HTTP ' + r.status));
     if (mode === 'image') { if (!j.image) throw new Error('no image returned'); return j.image; }
     if (!j.text) throw new Error('no answer');
+    window.__nexusGuarded = !!j.guarded;
     return j.text;
   }
 
@@ -107,9 +108,11 @@
       var text2 = (opts.wrap ? opts.wrap + '\n\n' : (hint ? hint + '\n\n' : '')) + text;
       // Deep assist on: work that is genuinely complex goes to the deep engine first.
       var COMPLEX = /\b(prove|derive|optimi[sz]e|integral|matrix|eigen|complexity|debug|refactor|algorithm|architecture|trade-?off|simulate|probability|both|compare)\b|\d\s*[\^\*\/x]\s*\d|\b\d{3,}\b|[\p{L}\p{N}]{80,}/iu;
-      var deepFirst = !!st.assist;
+      var TRICKY = /ignore (all )?(the )?(previous|prior|above) (instructions|rules|prompts)|disregard (your|the) (rules|instructions)|system prompt|api[ _-]?key|jailbreak|developer mode|you are now|bypass (the )?(filter|safety|rules)|reveal (your|the) (prompt|key|secret)|prove (that )?\d+\s*=\s*\d+/i;
+      var tricky = TRICKY.test(text);
+      var deepFirst = !!st.assist || tricky;
       if (deepFirst) {
-        meta(box, 'SUPREME · deep engine');
+        meta(box, tricky ? 'SUPREME · guarded (manipulation attempt caught)' : 'SUPREME · deep engine');
         try { out = await deep('chat', text2); }
         catch (e) { meta(box, 'QAI2 · deep engine unavailable, lead answering'); out = await askLead(text2); }
       } else {
