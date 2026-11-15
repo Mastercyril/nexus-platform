@@ -176,6 +176,11 @@
       window.NexusMenu.add('ASSIST', 'Analyze image', function () { var f = document.getElementById('file'); if (f) f.click(); }, 'Read an image inside Nexus');
       window.NexusMenu.add('ASSIST', 'Create image', function () { draw(value()); }, 'Generate an image inside Nexus');
       window.NexusMenu.add('ASSIST', 'Math / logic', function () { answer(value(), { wrap: 'Solve this carefully. Show each step, then the final answer:', label: 'reasoning' }); }, 'Step-by-step reasoning, lead model first');
+      window.NexusMenu.add('ASSIST', 'Worker bot', function () {
+        var t = value();
+        if (!t) { toast('Give the worker a job first'); return; }
+        answer(t, { wrap: 'Work as an autonomous worker bot. Break the job into steps, do each step, and return: what you did, the result, and anything still blocking. Be concrete and do not invent results.', label: 'worker bot' });
+      }, 'Hand the job to the worker and get the finished result back');
       window.NexusMenu.add('ASSIST', 'Handle task', function () { answer(value(), { wrap: 'Handle this task end to end. If code is needed, give complete runnable code.', label: 'task' }); }, 'Anything else');
       return;
     }
