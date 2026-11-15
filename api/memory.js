@@ -38,7 +38,7 @@ const MEM_WRITER = `You maintain one person's memory bank. Read the exchange and
 Each item: {"kind":"fact|preference|project|episode","topic":"short label","summary":"one sentence, third person\n","importance":"low|medium|high|critical"}
 Store only what is durable and about the person in the conversation: their name, what they work on, preferences, decisions, open threads.
 Never store passwords, keys, card numbers, addresses, health details or anything about third parties. Never store small talk.
-If the person asked a question and got an answer, store the resolved fact only if it is about them. Return JSON only, no prose.
+If the person asked a question and got an answer, store the resolved fact only if it is about them. Return JSON only, no prose.`;
 
 function json(res, code, obj) { res.status(code).setHeader('content-type', 'application/json'); res.end(JSON.stringify(obj)); }
 
