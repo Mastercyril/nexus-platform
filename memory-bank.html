@@ -43,12 +43,12 @@
 <div class="wrap">
   <div class="top"><div class="brand">NEXUS · MEMORY BANK</div><a class="back" href="/">Back to Nexus</a></div>
   <h1>Memory bank</h1>
-  <p class="lead">Storage and recall only. The bank shares its records with QAI2, so anything remembered in chat is here and anything added here is available to the assistant.</p>
+  <p class="lead">Storage and recall only, and only about you. Your code opens your own records and nothing else; one bank never mixes into another.</p>
 
   <div class="card" id="bank-lock">
-    <div style="font-weight:700;margin-bottom:6px">This bank is private</div>
-    <p class="note" style="margin:0 0 10px">Enter the bank passphrase to open it. It stays in this browser only.</p>
-    <div class="row"><input id="key" type="password" placeholder="passphrase" autocomplete="current-password"><button id="unlock" style="flex:0 0 auto">Unlock</button></div>
+    <div style="font-weight:700;margin-bottom:6px">Your code opens your memory</div>
+    <p class="note" style="margin:0 0 10px">Write your code down. The same code brings your memories back to you on any device, and lets the AI recognise you next time.</p>
+    <div class="row"><input id="key" placeholder="your code, e.g. qsam-ember-4821" autocomplete="off"><button id="unlock" style="flex:0 0 auto">Open</button><button class="ghost" id="newcode" style="flex:0 0 auto">New code</button></div>
     <div class="note" id="locknote"></div>
   </div>
   <div id="app" style="display:none">
@@ -94,11 +94,11 @@
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var KEY = ''; try { KEY = localStorage.getItem('nexus.bank.key') || ''; } catch (e) { }
+  var KEY = ''; try { KEY = localStorage.getItem('nexus.person.code') || localStorage.getItem('nexus.bank.key') || ''; } catch (e) { }
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
   function api(q, body) {
-    var withKey = 'key=' + encodeURIComponent(KEY) + (q ? '&' + q : '');
-    return fetch('/api/memory?' + withKey, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-bank-key': KEY }, body: JSON.stringify(body) } : undefined)
+    var withKey = 'code=' + encodeURIComponent(KEY) + (q ? '&' + q : '');
+    return fetch('/api/memory?' + withKey, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-person-code': KEY }, body: JSON.stringify(body) } : undefined)
       .then(function (r) { return r.json(); })
       .then(function (d) { if (d && d.needs_key) { lock(); throw new Error('locked'); } return d; });
   }
@@ -131,7 +131,7 @@
     q += '&sort=' + $('sort').value;
     api(q).then(function (d) {
       if (!d.ok) { $('list').innerHTML = '<div class="empty">' + esc(d.error || 'could not read the bank') + '</div>'; return; }
-      $('list').innerHTML = d.memories.length ? d.memories.map(card).join('') : '<div class="empty">Nothing stored yet. Anything QAI2 remembers in chat will appear here.</div>';
+      $('list').innerHTML = d.memories.length ? d.memories.map(card).join('') : '<div class="empty">Nothing stored yet. Memories about you, noted by the assistant, appear here.</div>';
     }).catch(function (e) { $('list').innerHTML = '<div class="empty">Could not reach the bank.</div>'; });
   }
 
@@ -166,17 +166,23 @@
     $('bank-lock').style.display = 'block';
   }
   function unlock() {
-    KEY = $('key').value;
-    if (!KEY) { $('locknote').textContent = 'Enter the passphrase.'; return; }
+    KEY = $('key').value.trim();
+    if (!KEY) { $('locknote').textContent = 'Enter your code, or make a new one.'; return; }
     api('op=stats').then(function (d) {
-      if (!d || !d.ok) { $('locknote').textContent = 'That passphrase did not match.'; KEY = ''; return; }
-      try { localStorage.setItem('nexus.bank.key', KEY); } catch (e) { }
+      if (!d || !d.ok) { $('locknote').textContent = 'That code could not be opened.'; KEY = ''; return; }
+      try { localStorage.setItem('nexus.person.code', KEY); localStorage.removeItem('nexus.bank.key'); } catch (e) { }
       $('bank-lock').style.display = 'none';
       $('app').style.display = 'block';
       load();
     }).catch(function () { $('locknote').textContent = 'That passphrase did not match.'; KEY = ''; });
   }
   $('unlock').onclick = unlock;
+  $('newcode').onclick = function () {
+    var w = ['amber', 'ember', 'quartz', 'cobalt', 'violet', 'lumen', 'harbor', 'orchid', 'tundra', 'zephyr'];
+    var c = 'qsam-' + w[Math.floor(Math.random() * w.length)] + '-' + Math.floor(1000 + Math.random() * 9000);
+    $('key').value = c;
+    $('locknote').textContent = 'Your new code is ' + c + '. Write it down; it is the only way back to these memories.';
+  };
   $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') unlock(); });
 
   $('filter').addEventListener('input', function () { clearTimeout(window._t); window._t = setTimeout(load, 250); });
