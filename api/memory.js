@@ -18,10 +18,12 @@ function unlocked(req, q, body) {
 }
 
 const USER = process.env.NEXUS_MEM_USER || 'qai2';
+const SCOPE_RULE = 'Records in a bank are about one person only: the holder of that code. Never mix in facts about other people, and never carry one bank into another.';
 const BANK_SYS = `You are the memory bank engine. Your only job is storage and recall.
 Answer ONLY from the memory records supplied in the request. If the records do not contain the answer, say "Not on file." in one line and stop.
 Never use outside knowledge, never guess, never fill gaps. When you use a record, name its topic in parentheses.
-Keep answers short and factual.`;
+Keep answers short and factual.
+${SCOPE_RULE}`;
 
 function json(res, code, obj) { res.status(code).setHeader('content-type', 'application/json'); res.end(JSON.stringify(obj)); }
 
@@ -39,9 +41,25 @@ export default async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   body = body || {};
-  if (!unlocked(req, q, body)) return json(res, 401, { ok: false, error: 'locked', needs_key: true });
+  const master = unlocked(req, q, body);
+  const code = String((q.code || body.code || req.headers['x-person-code'] || '')).trim();
   const op = String(q.op || body.op || 'list');
-  const user = String(q.user || body.user || USER);
+  if (op === 'whois') {
+    if (!code) return json(res, 200, { ok: true, known: false, code: '', note: 'no code yet' });
+    const scope = 'person:' + crypto.createHash('sha256').update(code).digest('hex').slice(0, 20);
+    const items = await loadMemories(scope, 500);
+    return json(res, 200, { ok: true, known: items.length > 0, count: items.length, scope });
+  }
+  if (!code && !master) return json(res, 401, { ok: false, error: 'locked', needs_code: true });
+  const person = code ? 'person:' + crypto.createHash('sha256').update(code).digest('hex').slice(0, 20) : null;
+  const user = String(q.user || body.user || person || USER);
+  if (op === 'brief') {
+    const items = await loadMemories(user, 200);
+    if (!items.length) return json(res, 200, { ok: true, text: '', count: 0 });
+    const top = recallMemories(items, String(q.q || body.q || 'who is this person and what matters to them'), { k: 8 }).items || [];
+    const text = top.map((m) => `- ${m.topic}: ${m.summary}`).join('\n');
+    return json(res, 200, { ok: true, text, count: items.length, used: top.length });
+  }
 
   try {
     if (op === 'stats') {
@@ -50,7 +68,7 @@ export default async function handler(req, res) {
       for (const m of items) by[m.kind || 'memory'] = (by[m.kind || 'memory'] || 0) + 1;
       const strengths = items.map((m) => effectiveStrength(m));
       return json(res, 200, {
-        ok: true, user, bank: 'shared with QAI2', store: 'managed',
+        ok: true, user, person: !!person, bank: person ? 'this person only' : 'shared with QAI2', store: 'managed',
         count: items.length, by_kind: by,
         strong: strengths.filter((s) => s >= 0.6).length,
         fading: strengths.filter((s) => s < 0.25).length,
@@ -63,6 +81,7 @@ export default async function handler(req, res) {
       const summary = String(body.summary || '').trim();
       if (!summary) return json(res, 400, { ok: false, error: 'summary required' });
       const out = await writeMemory(user, {
+        source: person ? 'person-bank' : 'nexus-chat',
         kind: body.kind || 'memory', topic: String(body.topic || 'note').slice(0, 80),
         summary: summary.slice(0, 600), details: String(body.details || '').slice(0, 2000),
         importance: body.importance || 'medium',
