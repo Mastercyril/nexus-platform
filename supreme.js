@@ -9,6 +9,7 @@
 
   var LADDER = ['claude-sonnet-4', 'gpt-5', 'gpt-4o-mini', 'deepseek-chat'];
   var st = { assist: false, busy: false };
+  try { st.assist = localStorage.getItem('nexus.assist') === 'on'; } catch (e) { }
   var SYS = 'You are Nexus Supreme, the 13th Chamber LLC reasoning engine. Be exact. Show working for maths and logic, state assumptions, and never invent figures, prices, dates or results. If something is unknown, say so plainly.';
 
   function el(tag, css, text) { var n = document.createElement(tag); if (css) n.setAttribute('style', css); if (text != null) n.textContent = text; return n; }
@@ -106,9 +107,9 @@
       var text2 = (opts.wrap ? opts.wrap + '\n\n' : (hint ? hint + '\n\n' : '')) + text;
       // Deep assist on: work that is genuinely complex goes to the deep engine first.
       var COMPLEX = /\b(prove|derive|optimi[sz]e|integral|matrix|eigen|complexity|debug|refactor|algorithm|architecture|trade-?off|simulate|probability|both|compare)\b|\d\s*[\^\*\/x]\s*\d|\b\d{3,}\b|[\p{L}\p{N}]{80,}/iu;
-      var deepFirst = st.assist && COMPLEX.test(text);
+      var deepFirst = !!st.assist;
       if (deepFirst) {
-        meta(box, 'SUPREME · deep engine (complex task)');
+        meta(box, 'SUPREME · deep engine');
         try { out = await deep('chat', text2); }
         catch (e) { meta(box, 'QAI2 · deep engine unavailable, lead answering'); out = await askLead(text2); }
       } else {
@@ -134,8 +135,9 @@
     st.busy = true;
     var box = bubble('supreme', 'creating image');
     try {
-      var src = await deep('image', prompt);
       meta(box, 'SUPREME · image');
+      var src = await deep('image', prompt);
+      if (!/^data:image/.test(src)) throw new Error('the image service did not return a picture');
       image(box, src);
       var i = inputEl(); if (i) i.value = '';
     } catch (e) { fill(box, 'Image creation is not available here: ' + (e.message || e)); }
@@ -167,11 +169,12 @@
     if (window.NexusMenu) {
       if (window.__supremeRegistered) return;
       window.__supremeRegistered = true;
-      var toggle = window.NexusMenu.add('ASSIST', 'Deep assist: off', function () {
+      var toggle = window.NexusMenu.add('ASSIST', 'Deep assist: ' + (st.assist ? 'on' : 'off'), function () {
         st.assist = !st.assist;
         toggle.textContent = 'Deep assist: ' + (st.assist ? 'on' : 'off');
         toggle.setAttribute('style', 'background:' + (st.assist ? 'rgba(34,211,238,.14)' : 'rgba(255,255,255,.05)') + ';border:1px solid ' + (st.assist ? '#22d3ee' : '#2e2e46') + ';color:' + (st.assist ? '#22d3ee' : '#cfcfe0') + ';font:600 12px/1 system-ui,sans-serif;padding:8px 11px;border-radius:8px;cursor:pointer');
-        toast(st.assist ? 'Your foundation model answers first; the deep engine steps in only if it cannot' : 'Nexus runs exactly as before');
+        try { localStorage.setItem('nexus.assist', st.assist ? 'on' : 'off'); } catch (e) { }
+        toast(st.assist ? 'Deep assist on: every message goes to the deep engine, with QAI2 as the safety net' : 'Deep assist off: QAI2 answers on its own');
       }, 'Your model leads, deeper engine only when needed');
       window.NexusMenu.add('ASSIST', 'Analyze image', function () { var f = document.getElementById('file'); if (f) f.click(); }, 'Read an image inside Nexus');
       window.NexusMenu.add('ASSIST', 'Create image', function () { draw(value()); }, 'Generate an image inside Nexus');
