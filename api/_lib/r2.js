@@ -132,3 +132,16 @@ export async function storeImage(dataUrl, prefix = 'nexus/images') {
   const url = await putObject(key, buf, m[1]);
   return { url, key, bytes: buf.length };
 }
+
+/* If the bucket is unreachable, the site's own Blob store keeps the picture anyway,
+ * so an image still comes back as a lasting link instead of a wall of base64. */
+export async function storeImageBlob(dataUrl, prefix = 'nexus/images') {
+  const m = /^data:(image\/[a-z+]+);base64,(.*)$/s.exec(String(dataUrl || ''));
+  if (!m) throw new Error('not an image data url');
+  const buf = Buffer.from(m[2], 'base64');
+  const ext = m[1].includes('png') ? 'png' : m[1].includes('webp') ? 'webp' : 'jpg';
+  const name = `${prefix}/${new Date().toISOString().slice(0, 10)}/${crypto.randomBytes(8).toString('hex')}.${ext}`;
+  const { put } = await import('@vercel/blob');
+  const out = await put(name, buf, { access: 'public', contentType: m[1], addRandomSuffix: false });
+  return { url: out.url, key: name, bytes: buf.length, where: 'blob' };
+}
