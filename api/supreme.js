@@ -194,6 +194,10 @@ export default async function handler(req, res) {
       await kvUpdate('puter_token', (st) => ({ ...(st || {}), token: tok, set_at: new Date().toISOString() }));
       saved.puter = true;
     }
+    if (body?.cf_worker_url) {
+      await kvUpdate('cf', (st) => ({ ...(st || {}), worker_url: String(body.cf_worker_url), worker_key: String(body.cf_worker_key || ''), set_at: new Date().toISOString() }));
+      saved.worker = true;
+    }
     if (body?.cf_account && body?.cf_token) {
       await kvUpdate('cf', (st) => ({ ...(st || {}), account: String(body.cf_account), token: String(body.cf_token), model: String(body.cf_model || ''), set_at: new Date().toISOString() }));
       saved.cloudflare = true;
