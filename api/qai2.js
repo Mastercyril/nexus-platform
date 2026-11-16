@@ -4,6 +4,7 @@ export const config = { maxDuration: 300 };
 import { CAPS, detectDegenerate, cutDegenerate } from './_lib/antiloop.js';
 import { generate as geminiGenerate, status as geminiStatus, sroute, systemPrompt, triggeredSkills, hasKey } from './_lib/gemini.js';
 import { listSkills } from './_lib/skills.js';
+import { health as qai2Health, noteFailure, noteSuccess, probeModal, backupAnswer, replyPlain, cfConfigured, colabUrl } from './_lib/engines.js';
 import { withReasoningProtocol, detectPathSearch, enforcePathSearchAnswer } from './_lib/reasoning.js';
 // Foundation model is Modal QAI2 (josephdougherty483/qai2). Gemini is the fallback when Modal fails.
 // ?engine=modal is Modal only. ?engine=gemini tries Gemini first, then Modal if Gemini fails.
@@ -140,7 +141,8 @@ export default async function handler(req, res) {
       finally { clearTimeout(t); } };
     const [gemini, modal] = await Promise.all([geminiStatus(), modalProbe()]);
     const engine = modal.ok ? 'modal' : (gemini.configured && gemini.ok ? 'gemini' : 'none');
-    return res.status(200).json({ ok: engine !== 'none', engine, gemini, modal, ms: Date.now() - t0 });
+    const h = await qai2Health();
+    return res.status(200).json({ ok: engine !== 'none', engine, gemini, modal, outage: h, backups: { cloudflare: cfConfigured(), colab: !!(await colabUrl()) }, ms: Date.now() - t0 });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
   const { messages, model, stream = true, temperature, max_tokens } = req.body || {};
@@ -166,8 +168,39 @@ export default async function handler(req, res) {
     catch (e) { return res.status(e.status || 502).json({ error: e.message || String(e) }); }
   }
 
-  // Main model is QAI2 on Modal. If it fails, surface the error — the web client then uses
-  // its own backup model (/api/chat). No silent Gemini fallback for text turns.
-  try { return await replyModal(req, res, msgs, opts); }
-  catch (e) { return res.status(e.status || 502).json({ error: e.message || String(e) }); }
+  // Main model is QAI2 on Modal. A cold start is not an outage: when the first call fails we
+  // probe with a long window and retry once before treating it as down. Only after two real
+  // failures does the chain move to the backup engines (Cloudflare, then the Colab notebook).
+  const st0 = await qai2Health();
+  const downNow = st0.down;
+  if (!downNow) {
+    try {
+      const out = await replyModal(req, res, msgs, opts);
+      await noteSuccess();
+      return out;
+    } catch (e) {
+      if (!res.headersSent) {
+        const kind = Number(e.status) === 504 || Number(e.status) === 0 || Number(e.status) >= 500;
+        if (kind) {
+          const probe = await probeModal(BASE, 35000);
+          if (probe.ok) {
+            try { const out2 = await replyModal(req, res, msgs, opts); await noteSuccess(); return out2; }
+            catch (e2) { res.setHeader('x-qai2-modal-error', headerSafe(e)); await noteFailure(e2); }
+          } else {
+            await noteFailure(e);
+          }
+        } else { await noteFailure(e); }
+      }
+    }
+  }
+  if (res.headersSent) return;
+  const t0 = Date.now();
+  try {
+    const b = await backupAnswer(msgs, { maxTokens: Math.min(CAPS.chat_max_tokens, +opts.max_tokens || CAPS.chat_max_tokens) });
+    res.setHeader('x-qai2-backup', b.engine);
+    return replyPlain(res, b.text, { stream: !!opts.stream, model: 'qai2-backup/' + b.model, engine: b.engine, ms: Date.now() - t0 });
+  } catch (e) {
+    res.setHeader('x-qai2-backups', headerSafe(e));
+    return res.status(502).json({ error: 'QAI2 is down and no backup engine answered. ' + headerSafe(e), backups: e.tried || [] });
+  }
 }
