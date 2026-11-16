@@ -55,7 +55,12 @@ async function s3(creds, { method = 'GET', key = '', query = '', body = null, co
   const signature = crypto.createHmac('sha256', k).update(stringToSign, 'utf8').digest('hex');
   headers.authorization = `AWS4-HMAC-SHA256 Credential=${creds.keyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
   for (const h of ['host', 'x-amz-content-sha256', 'x-amz-date', 'x-amz-expires']) delete headers[h];
-  return fetch(url.toString() + (query ? '?' + query : ''), { method, headers, body });
+  try {
+    return await fetch(url.toString() + (query ? '?' + query : ''), { method, headers, body });
+  } catch (e) {
+    const why = (e && e.cause && (e.cause.message || e.cause.code)) || (e && e.message) || String(e);
+    throw new Error('storage unreachable (' + url.host + '): ' + why);
+  }
 }
 
 export async function putObject(key, buffer, contentType = 'application/octet-stream') {
