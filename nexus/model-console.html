@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Model Console — 13th Chamber</title>
+<style>
+  :root{--bg:#05070f;--panel:#0a1020;--cyan:#7fe9ff;--violet:#b48cff;--line:rgba(120,200,255,.22);--text:#e8f2ff;--dim:#93a6c4;--ok:#8effc7;--warn:#ffcf8f}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1100px 640px at 10% -12%,rgba(80,220,255,.12),transparent 60%),radial-gradient(900px 600px at 108% 2%,rgba(180,140,255,.12),transparent 55%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line)}
+  .brand{font:700 13px/1 ui-monospace,monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan)}
+  .brand span{color:var(--dim);letter-spacing:.13em;margin-left:10px}
+  header a{color:var(--dim);text-decoration:none;font:600 12px/1 ui-monospace,monospace;letter-spacing:.1em}
+  header a:hover{color:var(--cyan)}
+  main{max-width:1080px;margin:0 auto;padding:18px 18px 120px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .chip{cursor:pointer;border:1px solid var(--line);background:#0b1220;border-radius:20px;padding:6px 11px;font:600 10.5px/1 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  .chip:hover{color:var(--cyan);border-color:rgba(127,233,255,.5)}
+  .feed{display:flex;flex-direction:column;gap:14px}
+  .run{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px 14px}
+  .run .head{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:8px}
+  .run .who{font:700 10.5px/1 ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--cyan)}
+  .run .meta{font:500 10.5px/1 ui-monospace,monospace;color:var(--dim)}
+  .run .body{white-space:pre-wrap;font-size:14.5px}
+  .run img,.run video{max-width:100%;border-radius:10px;margin-top:8px;display:block}
+  .run audio{width:100%;margin-top:8px}
+  .run.err{border-color:rgba(255,120,120,.4)}
+  .run.err .who{color:#ffb4b4}
+  .composer{position:fixed;left:0;right:0;bottom:0;padding:12px 18px 16px;background:linear-gradient(180deg,rgba(5,7,15,0),rgba(5,7,15,.92) 40%);backdrop-filter:blur(8px)}
+  .inner{max-width:1080px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+  textarea{flex:1;min-height:52px;max-height:180px;resize:none;background:#060a14;color:var(--text);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font:inherit}
+  button{cursor:pointer;border-radius:12px;border:1px solid var(--line);background:#0d1526;color:var(--text);padding:12px 16px;font:600 12px/1 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+  button.primary{background:linear-gradient(120deg,rgba(127,233,255,.22),rgba(180,140,255,.22));border-color:rgba(127,233,255,.5);color:#e6f9ff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .hint{max-width:1080px;margin:6px auto 0;font:500 11px/1.5 ui-monospace,monospace;color:var(--dim)}
+  .drop{border:1px dashed rgba(120,200,255,.35);border-radius:12px;padding:10px;text-align:center;font:600 11px/1 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+  .drop.on{border-color:var(--cyan);color:var(--cyan)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Model Console <span>every engine, one prompt line</span></div>
+  <a href="/nexus">← Nexus</a>
+</header>
+
+<main>
+  <div class="drop" id="drop">drop an image or audio file here, or use ⇩ to attach</div>
+  <div class="bar" id="chips"></div>
+  <div class="feed" id="feed"></div>
+</main>
+
+<div class="composer">
+  <div class="inner">
+    <button id="attach" title="Attach an image or audio file">⇩</button>
+    <textarea id="in" rows="1" placeholder="/help — or just type and your own model answers"></textarea>
+    <button class="primary" id="run">Run</button>
+  </div>
+  <div class="hint" id="hint">/whisper /say /img /vid /vision /chat /m &lt;model&gt; /fable /code /math /translate /models — Enter runs, Shift+Enter for a newline</div>
+  <input type="file" id="file" hidden accept="image/*,audio/*,video/*" />
+</div>
+
+<script src="https://js.puter.com/v2/"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const feed = $('feed'), input = $('in');
+  let attachment = null, models = [], running = false;
+
+  const log = (m) => { const d = document.createElement('div'); d.className = 'drop'; d.textContent = m; feed.appendChild(d); };
+
+  function addRun(who, meta, body, extra) {
+    const d = document.createElement('div');
+    d.className = 'run' + (extra && extra.error ? ' err' : '');
+    d.innerHTML = '<div class="head"><span class="who"></span><span class="meta"></span></div><div class="body"></div>';
+    d.querySelector('.who').textContent = who;
+    d.querySelector('.meta').textContent = meta || '';
+    d.querySelector('.body').textContent = body || '';
+    if (extra && extra.node) d.querySelector('.body').appendChild(extra.node);
+    feed.appendChild(d);
+    d.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    return d;
+  }
+
+  /* ---------------- engine catalog ---------------- */
+  const COMMANDS = [
+    { c: '/help', d: 'list every command' },
+    { c: '/whisper', d: 'transcribe an audio file' },
+    { c: '/say', d: 'text to speech' },
+    { c: '/img', d: 'image generation' },
+    { c: '/vid', d: 'video generation' },
+    { c: '/vision', d: 'read an image' },
+    { c: '/chat', d: 'your own model' },
+    { c: '/m', d: 'run any model by id' },
+    { c: '/fable', d: 'story voice' },
+    { c: '/code', d: 'code and debugging' },
+    { c: '/math', d: 'math and logic' },
+    { c: '/translate', d: 'translate text' },
+    { c: '/models', d: 'list the model catalog' }
+  ];
+  COMMANDS.forEach((x) => {
+    const b = document.createElement('span');
+    b.className = 'chip';
+    b.textContent = x.c;
+    b.title = x.d;
+    b.onclick = () => { input.value = x.c + ' '; input.focus(); };
+    $('chips').appendChild(b);
+  });
+
+  async function ensurePuter() {
+    if (!window.puter) throw new Error('the engine library did not load');
+    if (!puter.auth.isSignedIn()) await puter.auth.signIn();
+  }
+
+  async function catalog() {
+    if (models.length) return models;
+    await ensurePuter();
+    try {
+      const raw = await puter.ai.listModels();
+      const flat = [];
+      const push = (m, provider) => {
+        if (!m) return;
+        if (typeof m === 'string') flat.push({ id: m, provider });
+        else flat.push({ id: m.id || m.model || m.name, provider: m.provider || provider, name: m.name || m.id });
+      };
+      if (Array.isArray(raw)) raw.forEach((m) => push(m));
+      else Object.keys(raw || {}).forEach((k) => {
+        const v = raw[k];
+        if (Array.isArray(v)) v.forEach((m) => push(m, k));
+        else push(v, k);
+      });
+      models = flat.filter((m) => m.id);
+    } catch (e) { models = []; }
+    return models;
+  }
+
+  /* ---------------- engines ---------------- */
+  const SYS = {
+    fable: 'You are a storyteller. Write vivid narrative prose. No lists, no headings, no meta commentary.',
+    code: 'You are a senior engineer. Give working code with a short explanation. No placeholders.',
+    math: 'You are exact. Show the steps briefly, then the answer. Never guess numbers.',
+    translate: 'Translate faithfully. Preserve tone and names. Output only the translation.'
+  };
+
+  async function chatEngine(prompt, system, modelId) {
+    const full = system ? system + '\n\n' + prompt : prompt;
+    if (modelId) {
+      await ensurePuter();
+      const r = await puter.ai.chat(full, { model: modelId });
+      const a = (r && r.message && r.message.content) || r;
+      return { text: typeof a === 'string' ? a : JSON.stringify(a), engine: modelId };
+    }
+    try {
+      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: full }) });
+      const d = await r.json();
+      const a = d.reply || d.answer || d.text || d.message;
+      if (a) return { text: String(a), engine: 'your model' };
+    } catch (e) {}
+    await ensurePuter();
+    const r = await puter.ai.chat(full);
+    const a = (r && r.message && r.message.content) || r;
+    return { text: typeof a === 'string' ? a : JSON.stringify(a), engine: 'puter chat' };
+  }
+
+  async function imageEngine(prompt) {
+    try {
+      const r = await fetch('/api/supreme', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'image', prompt }) });
+      const d = await r.json();
+      const src = d.image || d.image_url || d.url;
+      if (src) return { src, engine: d.engine || 'image model' };
+    } catch (e) {}
+    await ensurePuter();
+    const out = await puter.ai.txt2img(prompt);
+    return { src: (out && (out.src || out.url)) || String(out), engine: 'puter image' };
+  }
+
+  async function videoEngine(prompt) {
+    await ensurePuter();
+    const out = await puter.ai.txt2vid(prompt, { model: 'seedance-1.0-pro-fast' });
+    if (out && out.tagName === 'VIDEO') { out.controls = true; return { node: out, engine: 'puter video' }; }
+    const v = document.createElement('video');
+    v.src = String(out); v.controls = true; v.playsInline = true;
+    return { node: v, engine: 'puter video' };
+  }
+
+  async function whisperEngine() {
+    await ensurePuter();
+    if (!attachment) throw new Error('attach an audio file with ⇩ first');
+    const r = await puter.ai.speech2txt(attachment);
+    const text = (r && (r.text || r.transcript)) || (typeof r === 'string' ? r : JSON.stringify(r));
+    return { text, engine: 'speech to text' };
+  }
+
+  async function sayEngine(text) {
+    await ensurePuter();
+    const el = await puter.ai.txt2speech(text || 'Say something worth hearing.', { provider: 'openai', model: 'gpt-4o-mini-tts', voice: 'alloy' });
+    el.controls = true;
+    return { node: el, engine: 'text to speech' };
+  }
+
+  async function visionEngine(prompt) {
+    await ensurePuter();
+    if (!attachment) throw new Error('attach an image with ⇩ first');
+    const ask = prompt || 'Describe this image precisely.';
+    const r = typeof puter.ai.img2txt === 'function'
+      ? await puter.ai.img2txt(attachment, ask)
+      : await puter.ai.chat(ask, attachment);
+    const a = (r && r.message && r.message.content) || r;
+    return { text: typeof a === 'string' ? a : JSON.stringify(a), engine: 'vision' };
+  }
+
+  /* ---------------- dispatch ---------------- */
+  async function dispatch(line) {
+    const parts = line.trim().split(/\s+/);
+    const cmd = (parts[0] || '').toLowerCase();
+    const rest = line.trim().slice(parts[0].length).trim();
+
+    if (cmd === '/help') {
+      return { text: COMMANDS.map((c) => c.c + ' — ' + c.d).join('\n'), engine: 'console' };
+    }
+    if (cmd === '/models') {
+      const list = await catalog();
+      if (!list.length) return { text: 'the catalog did not answer; sign in to the engine library and try again', engine: 'console' };
+      const q = rest.toLowerCase();
+      const rows = list.filter((m) => !q || String(m.id).toLowerCase().includes(q)).slice(0, 60);
+      return { text: rows.map((m) => m.id + (m.provider ? '  ·  ' + m.provider : '')).join('\n') + '\n\n' + list.length + ' models available', engine: 'catalog' };
+    }
+    if (cmd === '/whisper') return whisperEngine();
+    if (cmd === '/say') return sayEngine(rest);
+    if (cmd === '/img') return imageEngine(rest || 'a quantum grid over a dark ocean');
+    if (cmd === '/vid') return videoEngine(rest || 'a slow dolly through a quantum lab');
+    if (cmd === '/vision') return visionEngine(rest);
+    if (cmd === '/fable') return chatEngine(rest, SYS.fable);
+    if (cmd === '/code') return chatEngine(rest, SYS.code);
+    if (cmd === '/math') return chatEngine(rest, SYS.math);
+    if (cmd === '/translate') return chatEngine(rest, SYS.translate);
+    if (cmd === '/chat') return chatEngine(rest);
+    if (cmd === '/m') {
+      const id = parts[1];
+      const prompt = line.trim().slice(line.indexOf(id) + id.length).trim();
+      if (!id) throw new Error('/m needs a model id, see /models');
+      return chatEngine(prompt, '', id);
+    }
+    return chatEngine(line);
+  }
+
+  async function run() {
+    const line = input.value.trim();
+    if (!line || running) return;
+    running = true; $('run').disabled = true;
+    input.value = '';
+    addRun('you', '', line);
+    const started = performance.now();
+    try {
+      const r = await dispatch(line);
+      const ms = Math.round(performance.now() - started);
+      addRun(r.engine || 'engine', ms + ' ms', r.text || '', { node: r.node });
+    } catch (e) {
+      addRun('error', Math.round(performance.now() - started) + ' ms', String((e && e.message) || e), { error: true });
+    } finally { running = false; $('run').disabled = false; input.focus(); }
+  }
+
+  $('run').addEventListener('click', run);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); run(); }
+  });
+
+  $('attach').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', (e) => {
+    attachment = e.target.files[0] || null;
+    if (attachment) $('drop').textContent = 'attached: ' + attachment.name + ' (' + Math.round(attachment.size / 1024) + ' KB)';
+  });
+  const drop = $('drop');
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('on'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('on'); }));
+  drop.addEventListener('drop', (e) => {
+    attachment = (e.dataTransfer.files || [])[0] || null;
+    if (attachment) drop.textContent = 'attached: ' + attachment.name;
+  });
+  if (!window.matchMedia('(max-width: 700px)').matches) input.focus();
+})();
+</script>
+</body>
+</html>
