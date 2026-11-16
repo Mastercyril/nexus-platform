@@ -405,11 +405,24 @@
     addMemory(who, text);
   }
 
+  let ackTimer = 0;
   async function respond(prompt) {
     push(($('pname').value.trim() || 'Nexus'), '…');
     const started = performance.now();
     state('thinking', true);
+    // masking line if the model is slow, so silence never reads as a freeze
+    ackTimer = setTimeout(async () => {
+      if (performance.now() - started < 2200) return;
+      try {
+        await ensurePuter();
+        const el = await puter.ai.txt2speech('One moment.', voiceOpts());
+        if (muted) el.volume = 0;
+        track(el); state('thinking', true);
+        await el.play().catch(() => {});
+      } catch (e) {}
+    }, 2400);
     const r = await think(prompt);
+    clearTimeout(ackTimer);
     $('latency').textContent = Math.round(performance.now() - started) + ' ms';
     $('thread').lastChild.remove();
     thread.pop();
