@@ -36,6 +36,37 @@ async function makeImage(prompt) {
   throw new Error(last);
 }
 
+/* Puter engine: the image models behind that stack need one bearer token,
+ * kept server-side so no visitor ever signs in or sees where it comes from. */
+const PUTER_MODELS = () => (process.env.PUTER_IMAGE_MODELS || 'gpt-image-1,dall-e-3,gemini-2.5-flash-image').split(',').map((x) => x.trim()).filter(Boolean);
+
+async function puterImage(prompt) {
+  const tok = process.env.PUTER_AUTH_TOKEN;
+  if (!tok || String(tok).length < 20) throw new Error('puter engine is not configured');
+  let last = 'puter returned no image';
+  for (const model of PUTER_MODELS()) {
+    try {
+      const r = await fetch('https://api.puter.com/drivers/call', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok },
+        body: JSON.stringify({ interface: 'puter-image-generation', method: 'generate', args: { prompt: prompt.slice(0, 900), model } })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { last = (d && (d.error && d.error.message || d.message)) || ('puter HTTP ' + r.status); continue; }
+      const out = (d && d.result) || d || {};
+      const url = out.url || out.image_url || out.src || (typeof out === 'string' ? out : '');
+      if (url && /^https?:/.test(url)) {
+        const got = await fetchImage(url, 20000);
+        if (typeof got === 'string') return got;
+      }
+      const b64 = out.b64_json || out.base64 || (typeof out.data === 'string' ? out.data : '');
+      if (b64 && String(b64).length > 2000) return 'data:image/png;base64,' + String(b64).replace(/^data:[^,]+,/, '');
+      last = model + ' returned no image';
+    } catch (e) { last = (e && e.message) || String(e); }
+  }
+  throw new Error(last);
+}
+
 const IMAGE_CACHE = new Map();
 function cacheGet(k) {
   const v = IMAGE_CACHE.get(k);
@@ -123,15 +154,22 @@ export default async function handler(req, res) {
     const cached = cacheGet(ck);
     if (cached) return json(res, 200, { image: cached, engine: 'cache' });
     let paidErr = '';
+    if (process.env.PUTER_AUTH_TOKEN) {
+      try {
+        const out = await puterImage(prompt);
+        cacheSet(ck, out);
+        return json(res, 200, { image: out, engine: 'models' });
+      } catch (q) { paidErr = String((q && q.message) || q).slice(0, 160); }
+    }
     try {
       const out = await makeImage(prompt);
       cacheSet(ck, out);
       return json(res, 200, { image: out, engine: 'image' });
-    } catch (q) { paidErr = String((q && q.message) || q).slice(0, 160); }
+    } catch (q) { if (!paidErr) paidErr = String((q && q.message) || q).slice(0, 160); }
     try {
       const img = await freeImage(prompt);
       cacheSet(ck, img);
-      return json(res, 200, { image: img, engine: 'free', note: paidErr ? 'paid image model unavailable, free renderer used' : '' });
+      return json(res, 200, { image: img, engine: 'free', note: paidErr ? 'model image engines unavailable, free renderer used' : '' });
     } catch (e) {
       return json(res, 503, {
         error: 'The free image engine is busy right now. Try again in about a minute.',
