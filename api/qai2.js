@@ -142,7 +142,7 @@ export default async function handler(req, res) {
     const [gemini, modal] = await Promise.all([geminiStatus(), modalProbe()]);
     const engine = modal.ok ? 'modal' : (gemini.configured && gemini.ok ? 'gemini' : 'none');
     const h = await qai2Health();
-    return res.status(200).json({ ok: engine !== 'none', engine, gemini, modal, outage: h, backups: { cloudflare: cfConfigured(), colab: !!(await colabUrl()) }, ms: Date.now() - t0 });
+    return res.status(200).json({ ok: engine !== 'none', engine, gemini, modal, outage: h, backups: { cloudflare: await cfConfigured(), colab: !!(await colabUrl()) }, ms: Date.now() - t0 });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
   const { messages, model, stream = true, temperature, max_tokens } = req.body || {};
