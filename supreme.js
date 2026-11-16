@@ -127,6 +127,14 @@
         }
       }
       fill(box, out);
+      try {
+        if (/not capable of (displaying|generating|creating) (an )?image|can(no|')t (display|show|generate|create) (an )?image|display image/i.test(String(out || ''))) {
+          var holder = box.querySelector('div:last-child');
+          var btn = el('button', 'margin-top:10px;background:linear-gradient(92deg,#0891b2,#7c3aed);border:0;color:#fff;font-weight:700;padding:9px 14px;border-radius:9px;cursor:pointer;font-size:13px', 'Draw this in Nexus');
+          btn.onclick = function () { btn.disabled = true; btn.textContent = 'drawing…'; draw(text); };
+          if (holder) holder.appendChild(btn);
+        }
+      } catch (e) { }
       capture('Person: ' + text + '\nAssistant: ' + String(out || '').slice(0, 1200));
       var i = inputEl(); if (i && !opts.keep) i.value = '';
     } catch (e2) {
@@ -375,12 +383,23 @@
 
   function value() { return inputEl() && inputEl().value ? inputEl().value.trim() : ''; }
 
+  /* A plain request for a picture should draw one, not get a description of one. */
+  function isImageAsk(text) {
+    var t = String(text || '').trim();
+    if (!t || t.length > 900) return false;
+    if (/\b(image|picture|photo|illustration|artwork|wallpaper|drawing|render)\b/i.test(t) &&
+        /^(draw|paint|render|generate|create|make|show|give|imagine|produce|design|sketch)\b/i.test(t)) return true;
+    if (/^(image|picture|photo)\s*of\b/i.test(t)) return true;
+    return false;
+  }
+
   /* Typed commands work even with assist off, so a picture never depends on finding a menu. */
   function command(text) {
     var m = /^\/(?:img|image)\s+([\s\S]+)$/i.exec(text) || /^image:\s*([\s\S]+)$/i.exec(text);
     if (m) { var i = inputEl(); if (i) i.value = ''; draw(m[1].trim()); return true; }
     var v = /^\/(?:vid|video)\s+([\s\S]+)$/i.exec(text);
     if (v) { var j = inputEl(); if (j) j.value = ''; makeVideo(v[1].trim()); return true; }
+    if (isImageAsk(text)) { var k = inputEl(); if (k) k.value = ''; draw(text); return true; }
     return false;
   }
 
