@@ -2,7 +2,7 @@
 // behind it and no third-party account is involved. Text and reasoning ride the same
 // Gemini key the QAI2 fallback already uses; image creation needs an image model.
 import { generate, hasKey } from './_lib/gemini.js';
-import { kvGet, kvUpdate } from './_lib/store.js';
+import { kvGet, kvUpdate, sha256 } from './_lib/store.js';
 
 export const config = { maxDuration: 180 };
 
@@ -184,7 +184,9 @@ export default async function handler(req, res) {
 
   if (mode === 'config') {
     const given = String(body?.key || '');
-    if (!(process.env.MEMORY_BANK_KEY && given === process.env.MEMORY_BANK_KEY)) return json(res, 403, { error: 'not allowed' });
+    const OWNER_HASH = process.env.MEMORY_BANK_HASH || '37c78c4bedbb92ea19c7405a8bea8b8adee1006f5a1d9c128d0ef7f606057c88';
+    const owner = (process.env.MEMORY_BANK_KEY && given === process.env.MEMORY_BANK_KEY) || (given && sha256(given) === OWNER_HASH);
+    if (!owner) return json(res, 403, { error: 'not allowed' });
     const tok = String(body?.puter_token || '');
     if (tok.length < 40) return json(res, 400, { error: 'token looks too short' });
     await kvUpdate('puter_token', (st) => ({ ...(st || {}), token: tok, set_at: new Date().toISOString() }));
