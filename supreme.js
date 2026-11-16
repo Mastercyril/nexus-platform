@@ -375,19 +375,34 @@
 
   function value() { return inputEl() && inputEl().value ? inputEl().value.trim() : ''; }
 
+  /* Typed commands work even with assist off, so a picture never depends on finding a menu. */
+  function command(text) {
+    var m = /^\/(?:img|image)\s+([\s\S]+)$/i.exec(text) || /^image:\s*([\s\S]+)$/i.exec(text);
+    if (m) { var i = inputEl(); if (i) i.value = ''; draw(m[1].trim()); return true; }
+    var v = /^\/(?:vid|video)\s+([\s\S]+)$/i.exec(text);
+    if (v) { var j = inputEl(); if (j) j.value = ''; makeVideo(v[1].trim()); return true; }
+    return false;
+  }
+
   function intercept() {
     document.addEventListener('click', function (e) {
       var t = e.target && e.target.closest ? e.target.closest('#go') : null;
-      if (!st.assist || !t) return;
+      if (!t) return;
+      var txt = value();
+      if (txt && command(txt)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (!st.assist) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (!value()) { toast('Type a question first'); return; }
-      answer(value(), { label: 'answering' });
+      if (!txt) { toast('Type a question first'); return; }
+      answer(txt, { label: 'answering' });
     }, true);
     document.addEventListener('keydown', function (e) {
-      if (!st.assist || e.key !== 'Enter' || e.shiftKey) return;
+      if (e.key !== 'Enter' || e.shiftKey) return;
       if (!e.target || e.target.id !== 'q') return;
+      var txt = value();
+      if (txt && command(txt)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (!st.assist) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (value()) answer(value(), { label: 'answering' });
+      if (txt) answer(txt, { label: 'answering' });
     }, true);
   }
 
