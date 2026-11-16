@@ -36,39 +36,54 @@ async function makeImage(prompt) {
   throw new Error(last);
 }
 
-async function fetchImage(url) {
-  const r = await fetch(url, { headers: { accept: 'image/*' } });
-  const ct = r.headers.get('content-type') || '';
-  if (r.ok && ct.startsWith('image/')) {
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > 2000) return `data:${ct.split(';')[0]};base64,${buf.toString('base64')}`;
-    return null;
-  }
-  return { status: r.status, type: ct };
+const IMAGE_CACHE = new Map();
+function cacheGet(k) {
+  const v = IMAGE_CACHE.get(k);
+  if (v && Date.now() - v.at < 15 * 60 * 1000) return v.data;
+  IMAGE_CACHE.delete(k);
+  return null;
+}
+function cacheSet(k, d) {
+  if (IMAGE_CACHE.size > 40) IMAGE_CACHE.delete(IMAGE_CACHE.keys().next().value);
+  IMAGE_CACHE.set(k, { at: Date.now(), data: d });
 }
 
-async function freeImage(prompt, budgetMs = 70000) {
+async function fetchImage(url, ms = 18000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { headers: { accept: 'image/*' }, signal: ctl.signal });
+    const ct = r.headers.get('content-type') || '';
+    if (r.ok && ct.startsWith('image/')) {
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 2000) return `data:${ct.split(';')[0]};base64,${buf.toString('base64')}`;
+      return { status: 200, type: ct, note: 'too small' };
+    }
+    return { status: r.status, type: ct };
+  } finally { clearTimeout(timer); }
+}
+
+/* Free renderer: no key, no card. Round-robin the models and give up fast
+ * rather than sitting on one slow request, so a retry can succeed sooner. */
+async function freeImage(prompt, budgetMs = 42000) {
   const t0 = Date.now();
+  const models = ['flux', 'turbo'];
   let last = 'image service did not answer';
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 900)) +
-      '?width=768&height=768&nologo=true&seed=' + Math.floor(Math.random() * 1e6);
-    try {
-      const out = await fetchImage(url);
-      if (typeof out === 'string') return out;
-      last = `image service HTTP ${out.status}`;
-      if (out.status === 402 || out.status === 429 || out.status === 503) {
-        const wait = Math.min(50000, Math.max(0, budgetMs - (Date.now() - t0)));
-        if (wait < 5000) break;
-        await new Promise((r) => setTimeout(r, wait));
-        continue;
-      }
-      break;
-    } catch (e) { last = String(e.message || e); }
+  for (let round = 0; round < 2; round++) {
+    for (const model of models) {
+      if (Date.now() - t0 > budgetMs) break;
+      const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 900)) +
+        '?width=768&height=768&nologo=true&model=' + model + '&seed=' + Math.floor(Math.random() * 1e6);
+      try {
+        const out = await fetchImage(url, Math.min(18000, Math.max(6000, budgetMs - (Date.now() - t0))));
+        if (typeof out === 'string') return out;
+        last = 'image service HTTP ' + out.status;
+        if (out.status === 401 || out.status === 403) break;
+      } catch (e) { last = (e.name === 'AbortError' ? 'image service timed out' : (e.message || String(e))); }
+    }
   }
   throw new Error(last);
 }
-
 /* Adversarial check: prompt injection, rigged premises, secret fishing. */
 const TRICK = [
   /ignore (all )?(the )?(previous|prior|above) (instructions?|rules?|prompts?)/i,
@@ -104,18 +119,28 @@ export default async function handler(req, res) {
   if (!prompt) return json(res, 400, { error: 'prompt required' });
 
   if (mode === 'image') {
-    try { return json(res, 200, { image: await makeImage(prompt), engine: 'image' }); }
-    catch (e) {
-      try {
-        const img = await freeImage(prompt);
-        return json(res, 200, { image: img, engine: 'free', note: String(e.message || e).slice(0, 120) });
-      } catch (e2) {
-        return json(res, 503, { error: 'Image creation is busy right now. ' + String(e2.message || e2) });
-      }
+    const ck = 'img:' + prompt.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 180);
+    const cached = cacheGet(ck);
+    if (cached) return json(res, 200, { image: cached, engine: 'cache' });
+    let paidErr = '';
+    try {
+      const out = await makeImage(prompt);
+      cacheSet(ck, out);
+      return json(res, 200, { image: out, engine: 'image' });
+    } catch (q) { paidErr = String((q && q.message) || q).slice(0, 160); }
+    try {
+      const img = await freeImage(prompt);
+      cacheSet(ck, img);
+      return json(res, 200, { image: img, engine: 'free', note: paidErr ? 'paid image model unavailable, free renderer used' : '' });
+    } catch (e) {
+      return json(res, 503, {
+        error: 'The free image engine is busy right now. Try again in about a minute.',
+        detail: String((e && e.message) || e).slice(0, 160),
+        retry_after: 45
+      });
     }
   }
 
-  if (!hasKey()) return json(res, 503, { error: 'deep abilities are not configured on this deployment' });
   const messages = [{ role: 'system', content: SYS }, { role: 'user', content: prompt, ...(images.length ? { images } : {}) }];
   try {
     const out = await generate(messages, { maxTokens: 2048, timeoutMs: 45000 });
