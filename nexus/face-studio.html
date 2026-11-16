@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Face Studio — 13th Chamber</title>
+<style>
+  :root{--bg:#05070f;--panel:#0b1020;--cyan:#7fe9ff;--violet:#b48cff;--line:rgba(120,200,255,.22);--text:#e8f2ff;--dim:#93a6c4}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 700px at 20% -10%,rgba(80,220,255,.14),transparent 60%),radial-gradient(900px 600px at 110% 10%,rgba(180,140,255,.12),transparent 55%),var(--bg);
+    color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 22px;border-bottom:1px solid var(--line)}
+  .brand{font:700 13px/1 ui-monospace,monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan)}
+  .brand span{color:var(--dim);letter-spacing:.14em;margin-left:10px}
+  a.back{color:var(--dim);text-decoration:none;font:600 12px/1 ui-monospace,monospace;letter-spacing:.1em}
+  a.back:hover{color:var(--cyan)}
+  main{display:grid;grid-template-columns:minmax(320px,1fr) 380px;gap:22px;padding:22px;max-width:1240px;margin:0 auto}
+  @media(max-width:880px){main{grid-template-columns:1fr}}
+  .stage{position:relative;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#070a14;aspect-ratio:16/9;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+  canvas{width:100%;height:100%;display:block}
+  .badge{position:absolute;top:12px;left:14px;font:600 10px/1 ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);opacity:.8}
+  .hint{position:absolute;bottom:12px;left:14px;right:14px;font:500 11px/1.4 ui-monospace,monospace;color:var(--dim)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;height:fit-content}
+  h1{font-size:15px;margin:0;letter-spacing:.04em}
+  p.note{margin:0;color:var(--dim);font-size:12.5px}
+  textarea{width:100%;min-height:74px;resize:vertical;background:#060a14;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button{cursor:pointer;border-radius:11px;border:1px solid var(--line);background:#0d1526;color:var(--text);padding:9px 13px;font:600 12px/1 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+  button.primary{background:linear-gradient(120deg,rgba(127,233,255,.2),rgba(180,140,255,.2));border-color:rgba(127,233,255,.5);color:#dff6ff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  select,input[type=text]{background:#060a14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px}
+  label.field{display:flex;flex-direction:column;gap:5px;font:600 10.5px/1 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  #log{font:500 11.5px/1.5 ui-monospace,monospace;color:var(--dim);max-height:120px;overflow:auto;white-space:pre-wrap}
+  #dl{display:none;color:var(--cyan);font:600 12px/1 ui-monospace,monospace}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Face Studio <span>13th Chamber · own stack</span></div>
+  <a class="back" href="/nexus">← Nexus</a>
+</header>
+
+<main>
+  <section>
+    <div class="stage">
+      <canvas id="cv" width="1280" height="720"></canvas>
+      <div class="badge" id="state">idle</div>
+      <div class="hint" id="hint">Type something, press Speak. The face renders on canvas and the mouth follows the audio.</div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <a id="dl" href="#" download="face-studio.webm">Download the clip ↓</a>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <h1>Say it in your own face</h1>
+    <p class="note">Your model answers, Puter speaks it, this canvas animates the mouth from the real audio waveform. Nothing here is a third-party embed and nothing leaves your account.</p>
+
+    <label class="field">What should it say?
+      <textarea id="say" placeholder="Ask anything, or just type the line for the face to speak…"></textarea>
+    </label>
+
+    <div class="row">
+      <button class="primary" id="speak">Speak it</button>
+      <button id="ask">Answer with my model</button>
+      <button id="rec">Record</button>
+    </div>
+
+    <div class="row">
+      <label class="field" style="flex:1">Voice
+        <select id="voice">
+          <option value="alloy|openai|gpt-4o-mini-tts">Alloy (OpenAI)</option>
+          <option value="nova|openai|gpt-4o-mini-tts">Nova (OpenAI)</option>
+          <option value="onyx|openai|gpt-4o-mini-tts">Onyx (OpenAI)</option>
+          <option value="21m00Tcm4TlvDq8ikWAM|elevenlabs|eleven_multilingual_v2">Rachel (ElevenLabs)</option>
+          <option value="Joanna|neural|">Joanna (neural)</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row">
+      <button id="clip">Cinematic take</button>
+      <span class="note" id="clipnote">Needs video credits on your Puter account.</span>
+    </div>
+
+    <div id="log">ready</div>
+  </aside>
+</main>
+
+<script src="https://js.puter.com/v2/"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const log = (m) => { $('log').textContent = String(m).slice(0, 400); };
+  const state = (m) => { $('state').textContent = m; };
+
+  let ctxAudio = null, analyser = null, audioEl = null, dest = null, recorder = null, chunks = [];
+  let mouth = 0, mouthTarget = 0, t0 = performance.now(), speaking = false, clipEl = null;
+  let phase = 0;
+
+  /* ---------- renderer ---------- */
+  function draw() {
+    const w = cv.width, h = cv.height, cx = w / 2;
+    const t = (performance.now() - t0) / 1000;
+    phase = speaking ? phase + 0.08 : phase + 0.02;
+
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#070d1c'); g.addColorStop(0.55, '#0a1226'); g.addColorStop(1, '#080b16');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+    // ambient rings
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(cx, h * 0.52, 210 + i * 46 + Math.sin(t * 1.1 + i) * 7, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(127,233,255,${0.10 - i * 0.025})`;
+      ctx.lineWidth = 1.4; ctx.stroke();
+    }
+
+    const bob = Math.sin(t * (speaking ? 1.9 : 1.1)) * (speaking ? 7 : 4);
+    const hy = h * 0.50 + bob;
+
+    // head
+    const hg = ctx.createRadialGradient(cx - 40, hy - 70, 20, cx, hy, 250);
+    hg.addColorStop(0, 'rgba(160,235,255,.95)');
+    hg.addColorStop(0.55, 'rgba(96,150,220,.55)');
+    hg.addColorStop(1, 'rgba(30,44,84,.15)');
+    ctx.beginPath(); ctx.ellipse(cx, hy, 150, 186, 0, 0, Math.PI * 2); ctx.fillStyle = hg; ctx.fill();
+    ctx.strokeStyle = 'rgba(150,230,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
+
+    // eyes with blink
+    const blink = (Math.sin(t * 0.9) > 0.985) ? 0.12 : 1;
+    [-56, 56].forEach((dx) => {
+      ctx.beginPath();
+      ctx.ellipse(cx + dx, hy - 46, 24, 15 * blink, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(6,12,24,.88)'; ctx.fill();
+      if (blink > 0.5) {
+        ctx.beginPath(); ctx.arc(cx + dx + Math.sin(t) * 3, hy - 48, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(190,245,255,.95)'; ctx.fill();
+      }
+    });
+
+    // brows / nose
+    ctx.strokeStyle = 'rgba(190,245,255,.35)'; ctx.lineWidth = 3;
+    [-56, 56].forEach((dx) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx - 22, hy - 78 + Math.sin(phase + dx) * 3);
+      ctx.quadraticCurveTo(cx + dx, hy - 90, cx + dx + 22, hy - 78 + Math.sin(phase + dx) * 3);
+      ctx.stroke();
+    });
+
+    // mouth: height follows measured audio amplitude
+    mouth += (mouthTarget - mouth) * 0.35;
+    const mw = 58 + mouth * 16, mh = 8 + mouth * 74;
+    ctx.beginPath(); ctx.ellipse(cx, hy + 72, mw / 2, mh / 2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(8,14,28,.92)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(200,245,255,.75)'; ctx.lineWidth = 2.5; ctx.stroke();
+    if (mh > 26) {
+      ctx.beginPath(); ctx.ellipse(cx, hy + 72 + mh * 0.12, mw * 0.26, mh * 0.18, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(235,150,190,.75)'; ctx.fill();
+    }
+
+    // level bars
+    const bars = 28, bw = w * 0.5 / bars;
+    for (let i = 0; i < bars; i++) {
+      const v = speaking ? Math.abs(Math.sin(t * 6 + i * 0.6)) * mouth : 0.02;
+      ctx.fillStyle = `rgba(127,233,255,${0.10 + v * 0.7})`;
+      ctx.fillRect(cx - w * 0.25 + i * bw + 2, h - 54, bw - 3, -6 - v * 60);
+    }
+
+    if (clipEl && clipEl.readyState >= 2) {
+      ctx.drawImage(clipEl, 0, 0, w, h);
+    }
+
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  /* ---------- audio ---------- */
+  function ensureCtx() {
+    if (!ctxAudio) {
+      ctxAudio = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = ctxAudio.createAnalyser();
+      analyser.fftSize = 1024;
+      dest = ctxAudio.createMediaStreamDestination();
+      analyser.connect(dest);
+      analyser.connect(ctxAudio.destination);
+    }
+    if (ctxAudio.state === 'suspended') ctxAudio.resume();
+  }
+
+  function track(el) {
+    ensureCtx();
+    try { ctxAudio.createMediaElementSource(el).connect(analyser); }
+    catch (e) { log('this audio was already routed, continuing'); }
+    const buf = new Uint8Array(analyser.fftSize);
+    speaking = true;
+    const tick = () => {
+      if (!speaking) { mouthTarget = 0; return; }
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const d = (buf[i] - 128) / 128; sum += d * d; }
+      const rms = Math.sqrt(sum / buf.length);
+      mouthTarget = Math.min(1, rms * 6.5);
+      requestAnimationFrame(tick);
+    };
+    tick();
+    el.addEventListener('ended', () => { speaking = false; mouthTarget = 0; state('idle'); });
+  }
+
+  async function ensurePuter() {
+    if (!window.puter) throw new Error('Puter.js did not load');
+    if (!puter.auth.isSignedIn()) {
+      log('Puter sign-in is needed once, to make the voice free to you.');
+      await puter.auth.signIn();
+    }
+  }
+
+  async function speak(text, opts) {
+    await ensurePuter();
+    const [voice, provider, model] = ($('voice').value || 'alloy|openai|gpt-4o-mini-tts').split('|');
+    let audio;
+    const o = { provider, voice };
+    if (provider === 'openai') o.model = 'gpt-4o-mini-tts';
+    else if (provider === 'elevenlabs') o.model = 'eleven_multilingual_v2';
+    else o.engine = 'neural';
+    audio = await puter.ai.txt2speech(text, o);
+    audioEl = audio;
+    track(audio);
+    state('speaking');
+    await audio.play();
+    return audio;
+  }
+
+  $('speak').addEventListener('click', async () => {
+    const text = $('say').value.trim() || 'This is my own face system, running on my own stack.';
+    try { $('speak').disabled = true; await speak(text); }
+    catch (e) { log('voice failed: ' + (e && e.message ? e.message : e)); }
+    finally { $('speak').disabled = false; }
+  });
+
+  $('ask').addEventListener('click', async () => {
+    const q = $('say').value.trim();
+    if (!q) return log('type a question first');
+    $('ask').disabled = true; state('thinking');
+    let answer = '';
+    try {
+      const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: q }) });
+      const d = await r.json();
+      answer = d.reply || d.answer || d.text || d.message || '';
+    } catch (e) { /* fall through to Puter */ }
+    try {
+      if (!answer) {
+        await ensurePuter();
+        const r = await puter.ai.chat(q);
+        answer = (r && r.message && r.message.content) || r || '';
+        if (typeof answer !== 'string') answer = JSON.stringify(answer);
+      }
+      if (!answer) throw new Error('empty answer');
+      log(answer.slice(0, 320));
+      await speak(answer.slice(0, 1200));
+    } catch (e) { log('answer failed: ' + (e && e.message ? e.message : e)); }
+    finally { $('ask').disabled = false; }
+  });
+
+  /* ---------- recorder ---------- */
+  $('rec').addEventListener('click', async () => {
+    if (recorder && recorder.state === 'recording') {
+      recorder.stop(); return;
+    }
+    try {
+      const stream = cv.captureStream(30);
+      if (dest) dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr));
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
+      chunks = [];
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = $('dl'); a.href = url; a.style.display = 'inline';
+        a.textContent = 'Download the clip ↓ (' + (blob.size / 1048576).toFixed(1) + ' MB)';
+        $('rec').textContent = 'Record';
+        state('saved');
+        log('clip ready. webm now, mp4 after one ffmpeg pass.');
+      };
+      ensureCtx();
+      recorder.start();
+      $('rec').textContent = 'Stop';
+      state('recording');
+    } catch (e) { log('recorder failed: ' + (e && e.message ? e.message : e)); }
+  });
+
+  /* ---------- cinematic take (Puter video) ---------- */
+  $('clip').addEventListener('click', async () => {
+    $('clip').disabled = true; state('generating');
+    log('asking Puter for a cinematic take…');
+    try {
+      await ensurePuter();
+      const prompt = 'A calm, futuristic AI presenter speaking directly to camera, soft cyan and violet studio light, shallow depth of field, subtle head motion';
+      const vid = await puter.ai.txt2vid(prompt, { model: 'seedance-1.0-pro-fast' });
+      const el = (vid && vid.tagName === 'VIDEO') ? vid : document.createElement('video');
+      if (vid && vid.tagName !== 'VIDEO') el.src = String(vid);
+      el.muted = true; el.loop = true; el.playsInline = true;
+      await el.play();
+      clipEl = el;
+      $('clipnote').textContent = 'Cinematic layer on. Speak again to pair the voice with it.';
+      log('cinematic layer attached');
+    } catch (e) {
+      $('clipnote').textContent = 'Puter video needs credits on your account.';
+      log('video failed: ' + (e && e.message ? e.message : e));
+    } finally { $('clip').disabled = false; state('idle'); }
+  });
+
+  window.FaceStudio = { speak };
+  log('ready');
+})();
+</script>
+</body>
+</html>
