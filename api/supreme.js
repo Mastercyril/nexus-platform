@@ -187,10 +187,22 @@ export default async function handler(req, res) {
     const OWNER_HASH = process.env.MEMORY_BANK_HASH || '37c78c4bedbb92ea19c7405a8bea8b8adee1006f5a1d9c128d0ef7f606057c88';
     const owner = (process.env.MEMORY_BANK_KEY && given === process.env.MEMORY_BANK_KEY) || (given && sha256(given) === OWNER_HASH);
     if (!owner) return json(res, 403, { error: 'not allowed' });
+    const saved = {};
     const tok = String(body?.puter_token || '');
-    if (tok.length < 40) return json(res, 400, { error: 'token looks too short' });
-    await kvUpdate('puter_token', (st) => ({ ...(st || {}), token: tok, set_at: new Date().toISOString() }));
-    return json(res, 200, { ok: true, saved: true });
+    if (tok.length >= 40) {
+      await kvUpdate('puter_token', (st) => ({ ...(st || {}), token: tok, set_at: new Date().toISOString() }));
+      saved.puter = true;
+    }
+    if (body?.cf_account && body?.cf_token) {
+      await kvUpdate('cf', (st) => ({ ...(st || {}), account: String(body.cf_account), token: String(body.cf_token), model: String(body.cf_model || ''), set_at: new Date().toISOString() }));
+      saved.cloudflare = true;
+    }
+    if (body?.colab_url) {
+      await kvUpdate('colab', (st) => ({ ...(st || {}), url: String(body.colab_url), set_at: new Date().toISOString() }));
+      saved.colab = true;
+    }
+    if (!Object.keys(saved).length) return json(res, 400, { error: 'nothing to save' });
+    return json(res, 200, { ok: true, saved });
   }
 
   if (mode === 'video') {
