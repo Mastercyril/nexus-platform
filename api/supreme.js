@@ -198,7 +198,7 @@ export default async function handler(req, res) {
       await kvUpdate('cf', (st) => ({ ...(st || {}), account: String(body.cf_account), token: String(body.cf_token), model: String(body.cf_model || ''), set_at: new Date().toISOString() }));
       saved.cloudflare = true;
     }
-    if (body?.r2_endpoint && body?.r2_key_id && body?.r2_secret && body?.r2_bucket) {
+    if (body?.r2_endpoint && body?.r2_key_id && body?.r2_secret) {
       await kvUpdate('r2', (st) => ({ ...(st || {}), endpoint: String(body.r2_endpoint), key_id: String(body.r2_key_id), secret: String(body.r2_secret), bucket: String(body.r2_bucket), public_base: String(body.r2_public_base || ''), set_at: new Date().toISOString() }));
       saved.storage = true;
     }
