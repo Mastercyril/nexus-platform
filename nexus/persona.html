@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Persona — 13th Chamber</title>
+<style>
+  :root{--bg:#05070f;--panel:#0b1020;--cyan:#7fe9ff;--violet:#b48cff;--line:rgba(120,200,255,.22);--text:#e8f2ff;--dim:#93a6c4;--ok:#8effc7}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1100px 650px at 15% -10%,rgba(80,220,255,.13),transparent 60%),radial-gradient(900px 600px at 105% 5%,rgba(180,140,255,.12),transparent 55%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line)}
+  .brand{font:700 13px/1 ui-monospace,monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan)}
+  .brand span{color:var(--dim);letter-spacing:.13em;margin-left:10px}
+  .top{display:flex;gap:14px;align-items:center}
+  .top a{color:var(--dim);text-decoration:none;font:600 12px/1 ui-monospace,monospace;letter-spacing:.1em}
+  .top a:hover{color:var(--cyan)}
+  main{display:grid;grid-template-columns:340px minmax(320px,1fr);gap:20px;padding:20px;max-width:1340px;margin:0 auto}
+  @media(max-width:940px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:11px;height:fit-content}
+  .stage-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .stage{position:relative;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#070a14;aspect-ratio:16/9;box-shadow:0 26px 70px rgba(0,0,0,.55)}
+  canvas{width:100%;height:100%;display:block}
+  .tag{position:absolute;top:12px;left:14px;font:600 10px/1 ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);opacity:.85}
+  .status{position:absolute;top:12px;right:14px;display:flex;gap:6px;align-items:center;font:600 10px/1 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+  .dot.live{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .caps{position:absolute;left:5%;right:5%;bottom:14px;text-align:center;font-size:16px;line-height:1.35;color:#eaf7ff;text-shadow:0 2px 14px rgba(0,0,0,.85)}
+  .caps:empty{display:none}
+  h1{font-size:14px;margin:0;letter-spacing:.03em}
+  h2{font-size:10.5px;margin:4px 0 0;letter-spacing:.15em;text-transform:uppercase;color:var(--dim);font-family:ui-monospace,monospace}
+  p.note{margin:0;color:var(--dim);font-size:12px}
+  label.field{display:flex;flex-direction:column;gap:5px;font:600 10px/1 ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--dim)}
+  input,select,textarea{background:#060a14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;width:100%}
+  textarea{min-height:64px;resize:vertical}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#0d1526;color:var(--text);padding:9px 12px;font:600 11.5px/1 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+  button.primary{background:linear-gradient(120deg,rgba(127,233,255,.22),rgba(180,140,255,.22));border-color:rgba(127,233,255,.5);color:#e6f9ff}
+  button.live{border-color:rgba(255,110,110,.6);background:rgba(255,80,80,.16);color:#ffd9d9}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .log{font:500 11px/1.5 ui-monospace,monospace;color:var(--dim);max-height:96px;overflow:auto;white-space:pre-wrap}
+  .thread{max-height:210px;overflow:auto;display:flex;flex-direction:column;gap:7px;font-size:12.5px}
+  .thread div{padding:7px 10px;border-radius:10px;background:#070d18;border:1px solid rgba(120,200,255,.12)}
+  .thread b{color:var(--cyan);font-weight:600;font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.11em;text-transform:uppercase}
+  .composer{display:flex;gap:8px}
+  .pill{font:600 10px/1 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);border:1px solid var(--line);border-radius:20px;padding:6px 10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Persona <span>13th Chamber · your own interactive agent</span></div>
+  <div class="top"><a href="/nexus">Nexus</a><a href="/nexus/face-studio">Face Studio</a></div>
+</header>
+
+<main>
+  <aside class="panel">
+    <h1>The persona</h1>
+    <p class="note">Face, voice, knowledge, tools and memory. Nothing here is metered by a vendor.</p>
+
+    <label class="field">Name <input id="pname" value="Nexus" /></label>
+    <label class="field">Voice
+      <select id="pvoice">
+        <option value="alloy|openai|gpt-4o-mini-tts">Alloy</option>
+        <option value="nova|openai|gpt-4o-mini-tts">Nova</option>
+        <option value="onyx|openai|gpt-4o-mini-tts">Onyx</option>
+        <option value="shimmer|openai|gpt-4o-mini-tts">Shimmer</option>
+        <option value="21m00Tcm4TlvDq8ikWAM|elevenlabs|eleven_multilingual_v2">Rachel (ElevenLabs)</option>
+        <option value="Puck|gemini|gemini-3.8-flash-tts">Puck (Gemini)</option>
+      </select>
+    </label>
+    <label class="field">Who it is
+      <textarea id="psystem" placeholder="You are the 13th Chamber assistant. Warm, direct, no filler. Answer in two or three sentences unless asked for detail.">You are the 13th Chamber assistant: warm, direct, technically precise. Keep answers short and spoken-friendly, two or three sentences unless asked for detail.</textarea>
+    </label>
+
+    <h2>Face</h2>
+    <div class="row">
+      <button id="upload">Portrait</button>
+      <button id="genface">Generate portrait</button>
+    </div>
+    <input type="file" id="facefile" accept="image/*" hidden />
+    <p class="note" id="facenote">No portrait yet. The renderer draws a lit stylized face. A portrait makes it photoreal with a driven mouth.</p>
+
+    <h2>Knowledge</h2>
+    <textarea id="pknow" placeholder="Paste facts, docs or notes. The persona answers from this first."></textarea>
+
+    <h2>Memory</h2>
+    <label class="field">User code <input id="ucode" placeholder="private code" /></label>
+    <div class="row"><button id="loadpersona">Load persona</button><button id="savepersona">Save</button><button id="forget">Forget</button></div>
+
+    <h2>Tools</h2>
+    <div class="row"><span class="pill">math</span><span class="pill">clock</span><span class="pill">chain status</span><span class="pill">knowledge recall</span></div>
+
+    <div class="log" id="log">ready</div>
+  </aside>
+
+  <section class="stage-col">
+    <div class="stage">
+      <canvas id="cv" width="1280" height="720"></canvas>
+      <div class="tag" id="tag">Nexus</div>
+      <div class="status"><span class="dot" id="dot"></span><span id="state">idle</span></div>
+      <div class="caps" id="caps"></div>
+    </div>
+
+    <div class="row">
+      <button class="primary" id="talk">Talk to it</button>
+      <button class="live" id="stop">Stop</button>
+      <button id="mute">Mute</button>
+      <button id="saveTx">Save transcript</button>
+      <span class="pill" id="latency">—</span>
+    </div>
+
+    <div class="composer">
+      <input id="say" placeholder="Or type to the persona…" />
+      <button id="send">Send</button>
+    </div>
+
+    <div class="thread" id="thread"></div>
+  </section>
+</main>
+
+<script src="https://js.puter.com/v2/"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const log = (m) => { $('log').textContent = String(m).slice(0, 400); };
+  const state = (m, live) => { $('state').textContent = m; $('dot').className = 'dot' + (live ? ' live' : ''); };
+  const thread = [];
+
+  /* ---------------- audio ---------------- */
+  let actx = null, analyser = null, sink = null;
+  let mouth = 0, mouthTarget = 0, speaking = false, muted = false;
+  let visemes = [], visStart = 0, visemeOn = true;
+  let portrait = null, blinkAt = 0;
+  let busy = false, handsFree = true, listening = false, level = 0;
+  let currentSentence = '';
+
+  function audio() {
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = actx.createAnalyser(); analyser.fftSize = 1024;
+      sink = actx.createMediaStreamDestination();
+      analyser.connect(sink); analyser.connect(actx.destination);
+    }
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+
+  /* ---------------- face ---------------- */
+  const SHAPES = { A:{w:1.12,h:1.00}, E:{w:1.16,h:.60}, I:{w:1.04,h:.46}, O:{w:.76,h:.94},
+                   U:{w:.68,h:.72}, M:{w:.86,h:.14}, F:{w:.94,h:.24}, S:{w:1.00,h:.32} };
+  function shapeFor(c) {
+    if ('aA'.includes(c)) return 'A';
+    if ('eE'.includes(c)) return 'E';
+    if ('iIyY'.includes(c)) return 'I';
+    if ('oO'.includes(c)) return 'O';
+    if ('uUwW'.includes(c)) return 'U';
+    if ('mMbBpP'.includes(c)) return 'M';
+    if ('fFvV'.includes(c)) return 'F';
+    return 'S';
+  }
+  function buildVisemes(text, ms) {
+    const chars = text.split(''), w = chars.map((c) => (c === ' ' ? .22 : /[.,;:!?]/.test(c) ? .55 : 1));
+    const total = w.reduce((a, b) => a + b, 0) || 1;
+    let at = 0;
+    return chars.map((c, i) => { const v = { at, dur: (w[i] / total) * ms, s: shapeFor(c) }; at += v.dur; return v; });
+  }
+  function shapeAt(t) {
+    if (!visemes.length) return null;
+    const v = visemes.find((x) => t >= x.at && t < x.at + x.dur) || visemes[visemes.length - 1];
+    return SHAPES[v.s] || SHAPES.S;
+  }
+
+  function draw() {
+    const w = cv.width, h = cv.height, cx = w / 2, now = performance.now();
+    const t = now / 1000;
+    const open = (() => {
+      mouth += (mouthTarget - mouth) * .32;
+      const s = (visemeOn && speaking) ? shapeAt(now - visStart) : null;
+      const hh = s ? (6 + s.h * 58 * (.3 + mouth)) : (6 + mouth * 62);
+      const ww = s ? (68 * s.w + mouth * 12) : (66 + mouth * 12);
+      return { hh, ww };
+    })();
+
+    if (portrait) {
+      const pr = portrait.width / portrait.height, ar = w / h;
+      let dw = w, dh = h;
+      if (pr > ar) { dw = h * pr; } else { dh = w / pr; }
+      const breathe = 1 + Math.sin(t * 1.15) * 0.004 + (speaking ? Math.sin(t * 2.4) * 0.003 : 0);
+      ctx.save();
+      ctx.translate(cx, h / 2); ctx.scale(breathe, breathe); ctx.translate(-cx, -h / 2);
+      ctx.drawImage(portrait, (w - dw) / 2, (h - dh) / 2 + Math.sin(t * .8) * 3, dw, dh);
+      ctx.restore();
+
+      // driven mouth: a soft aperture over the mouth region
+      const my = h * 0.685, mw = Math.max(28, open.ww * .78), mh = Math.max(4, open.hh * .78);
+      const grad = ctx.createRadialGradient(cx, my, 2, cx, my, mw);
+      grad.addColorStop(0, 'rgba(24,8,14,.80)');
+      grad.addColorStop(.6, 'rgba(40,14,22,.55)');
+      grad.addColorStop(1, 'rgba(40,14,22,0)');
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(cx, my, mw / 2, mh / 2, 0, 0, Math.PI * 2); ctx.fillStyle = grad; ctx.fill();
+      ctx.restore();
+
+      // blink
+      if (now > blinkAt) {
+        blinkAt = now + 2400 + Math.random() * 3200;
+        const lid = h * 0.40;
+        ctx.save();
+        ctx.globalAlpha = .55;
+        ctx.fillStyle = 'rgba(12,16,26,.9)';
+        ctx.beginPath(); ctx.ellipse(cx - w * .055, lid, w * .05, h * .012, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(cx + w * .055, lid, w * .05, h * .012, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    } else {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#070d1c'); g.addColorStop(.55, '#0a1226'); g.addColorStop(1, '#080b16');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath(); ctx.arc(cx, h * .52, 205 + i * 48 + Math.sin(t * 1.1 + i) * 7, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(127,233,255,' + (.11 - i * .028) + ')'; ctx.lineWidth = 1.4; ctx.stroke();
+      }
+      const bob = Math.sin(t * (speaking ? 1.9 : 1.1)) * (speaking ? 7 : 4);
+      const hy = h * .5 + bob;
+      const hg = ctx.createRadialGradient(cx - 40, hy - 70, 20, cx, hy, 250);
+      hg.addColorStop(0, 'rgba(165,238,255,.95)'); hg.addColorStop(.55, 'rgba(96,150,220,.55)'); hg.addColorStop(1, 'rgba(30,44,84,.14)');
+      ctx.beginPath(); ctx.ellipse(cx, hy, 150, 186, 0, 0, Math.PI * 2); ctx.fillStyle = hg; ctx.fill();
+      ctx.strokeStyle = 'rgba(150,230,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
+      const blink = (Math.sin(t * .9) > .978) ? .1 : 1;
+      [-56, 56].forEach((dx) => {
+        ctx.beginPath(); ctx.ellipse(cx + dx, hy - 46, 24, 15 * blink, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6,12,24,.88)'; ctx.fill();
+        if (blink > .5) { ctx.beginPath(); ctx.arc(cx + dx + Math.sin(t * .42) * 5, hy - 48, 6.5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(190,245,255,.95)'; ctx.fill(); }
+      });
+      ctx.beginPath(); ctx.ellipse(cx, hy + 72, open.ww / 2, Math.max(4, open.hh / 2), 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(8,14,28,.92)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(200,245,255,.75)'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+
+    // level bars
+    const bars = 30, bw = w * .52 / bars;
+    for (let i = 0; i < bars; i++) {
+      const v = speaking ? Math.abs(Math.sin(t * 6 + i * .6)) * mouth : .02;
+      ctx.fillStyle = 'rgba(127,233,255,' + (.09 + v * .6) + ')';
+      ctx.fillRect(cx - w * .26 + i * bw + 2, h - 40, bw - 3, -5 - v * 46);
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  /* ---------------- speech out, sentence pipelined ---------------- */
+  function track(el) {
+    audio();
+    try { actx.createMediaElementSource(el).connect(analyser); } catch (e) {}
+    const buf = new Uint8Array(analyser.fftSize);
+    speaking = true;
+    const tick = () => {
+      if (!speaking) { mouthTarget = 0; return; }
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const d = (buf[i] - 128) / 128; sum += d * d; }
+      mouthTarget = Math.min(1, Math.sqrt(sum / buf.length) * 6.5);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  async function ensurePuter() {
+    if (!window.puter) throw new Error('Puter.js did not load');
+    if (!puter.auth.isSignedIn()) { log('one Puter sign-in, then speech is unmetered for you'); await puter.auth.signIn(); }
+  }
+
+  function voiceOpts() {
+    const [voice, provider, model] = ($('pvoice').value || 'alloy|openai|gpt-4o-mini-tts').split('|');
+    const o = { provider, voice };
+    if (provider === 'openai') o.model = 'gpt-4o-mini-tts';
+    else if (provider === 'elevenlabs') o.model = 'eleven_multilingual_v2';
+    else if (provider === 'gemini') o.model = model || 'gemini-3.8-flash-tts';
+    return o;
+  }
+
+  function splitSentences(text) {
+    const parts = text.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) || [text];
+    const out = [];
+    for (const p of parts) {
+      const s = p.trim();
+      if (!s) continue;
+      if (s.length < 90 && out.length && (out[out.length - 1].length + s.length) < 190) out[out.length - 1] += ' ' + s;
+      else out.push(s);
+    }
+    return out;
+  }
+
+  async function speakText(text) {
+    await ensurePuter();
+    const sentences = splitSentences(text);
+    for (const sentence of sentences) {
+      if (!speaking && !handsFree) break;
+      currentSentence = sentence;
+      $('caps').textContent = sentence;
+      const el = await puter.ai.txt2speech(sentence, voiceOpts());
+      const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration * 1000 : Math.max(900, sentence.length * 62);
+      visemes = buildVisemes(sentence, dur);
+      visStart = performance.now();
+      track(el);
+      state('speaking', true);
+      if (muted) el.volume = 0;
+      try { await el.play(); } catch (e) {}
+      await new Promise((res) => {
+        el.addEventListener('ended', res, { once: true });
+        el.addEventListener('pause', res, { once: true });
+        setTimeout(res, dur + 8000);
+      });
+    }
+    speaking = false; mouthTarget = 0; $('caps').textContent = ''; state('idle');
+  }
+
+  /* ---------------- knowledge recall + tools ---------------- */
+  function recall(query, k = 4) {
+    const docs = $('pknow').value.trim();
+    if (!docs) return '';
+    const q = new Set(query.toLowerCase().split(/\W+/).filter((w) => w.length > 3));
+    const chunks = docs.split(/\n{2,}|(?<=\.)\s+(?=[A-Z])/).map((s) => s.trim()).filter((s) => s.length > 30);
+    const scored = chunks.map((c) => {
+      const words = new Set(c.toLowerCase().split(/\W+/));
+      let hit = 0; q.forEach((w) => { if (words.has(w)) hit++; });
+      return { c, hit };
+    }).filter((x) => x.hit > 0).sort((a, b) => b.hit - a.hit).slice(0, k);
+    return scored.map((x) => x.c).join('\n');
+  }
+
+  async function tool(q) {
+    const low = q.toLowerCase();
+    const mathish = /^[\s\d+\-*/().^%]+$/.test(q.replace(/what is|calculate|equals|\?/gi, ''));
+    if (mathish && /\d/.test(q) && /[+\-*/^%]/.test(q)) {
+      const expr = q.replace(/what is|calculate|equals|\?/gi, '').replace(/\^/g, '**').trim();
+      try { const v = Function('"use strict";return (' + expr + ')')(); return { name: 'math', answer: String(v), say: 'That comes to ' + v + '.' }; } catch (e) { return null; }
+    }
+    if (/\b(time|date|today)\b/.test(low) && low.length < 60) {
+      const now = new Date();
+      return { name: 'clock', answer: now.toString(), say: 'It is ' + now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ' on ' + now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + '.' };
+    }
+    if (/\b(qsam|qchain|chain|node|block)\b/.test(low) && /\b(status|height|block|valid|up|down)\b/.test(low)) {
+      try {
+        const r = await fetch('https://qsam-qchain.onrender.com/api/status');
+        const d = await r.json();
+        return { name: 'chain', answer: JSON.stringify(d).slice(0, 600), say: 'The chain is at block ' + (d.height ?? d.blocks ?? 'an unknown height') + ' with ' + (d.transactions ?? 'an unknown number of') + ' transactions.' };
+      } catch (e) { return { name: 'chain', answer: 'offline or cold starting', say: 'The node did not answer. That is usually a cold start on the free tier.' }; }
+    }
+    return null;
+  }
+
+  /* ---------------- memory ---------------- */
+  const memKey = () => 'persona:' + ($('ucode').value.trim() || 'default') + ':turns';
+  async function loadMemory() {
+    try { const v = await puter.kv.get(memKey()); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  }
+  async function addMemory(who, text) {
+    try { const v = await loadMemory(); v.push({ who, text, at: Date.now() }); await puter.kv.set(memKey(), v.slice(-160)); } catch (e) {}
+  }
+
+  /* ---------------- brain ---------------- */
+  async function compose(prompt) {
+    const know = recall(prompt);
+    const mem = (await loadMemory()).slice(-10).map((m) => m.who + ': ' + m.text).join('\n');
+    return [
+      $('psystem').value.trim(),
+      'Your name is ' + ($('pname').value.trim() || 'Nexus') + '. Speak in plain sentences meant for the ear, no markdown, no lists.',
+      know ? 'Facts you may rely on:\n' + know : '',
+      mem ? 'Earlier in this conversation:\n' + mem : '',
+      'User: ' + prompt
+    ].filter(Boolean).join('\n\n');
+  }
+
+  async function think(prompt) {
+    const full = await compose(prompt);
+    // first tool pass, no model needed
+    const t = await tool(prompt);
+    if (t) { log('tool: ' + t.name); return { answer: t.say, tool: t }; }
+
+    try {
+      const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: full }) });
+      const d = await r.json();
+      const a = d.reply || d.answer || d.text || d.message;
+      if (a) return { answer: String(a) };
+    } catch (e) {}
+
+    await ensurePuter();
+    try {
+      const r = await puter.ai.chat(full);
+      const a = (r && r.message && r.message.content) || r;
+      return { answer: typeof a === 'string' ? a : JSON.stringify(a) };
+    } catch (e) {
+      return { answer: 'My model did not answer just then. Say that again and I will try once more.' };
+    }
+  }
+
+  /* ---------------- turn ---------------- */
+  function push(who, text) {
+    thread.push({ who, text });
+    const d = document.createElement('div');
+    d.innerHTML = '<b>' + who + '</b><br>' + text.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+    $('thread').appendChild(d);
+    $('thread').scrollTop = 1e6;
+    addMemory(who, text);
+  }
+
+  async function respond(prompt) {
+    push(($('pname').value.trim() || 'Nexus'), '…');
+    const started = performance.now();
+    state('thinking', true);
+    const r = await think(prompt);
+    $('latency').textContent = Math.round(performance.now() - started) + ' ms';
+    $('thread').lastChild.remove();
+    thread.pop();
+    push(($('pname').value.trim() || 'Nexus'), r.answer);
+    await speakText(r.answer.slice(0, 1600));
+  }
+
+  /* ---------------- listening ---------------- */
+  let mic = null, micAnalyser = null, listeningRaf = 0;
+  async function startMic() {
+    if (mic) { audio(); return mic; }
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    audio();
+    micAnalyser = actx.createAnalyser(); micAnalyser.fftSize = 512;
+    actx.createMediaStreamSource(mic).connect(micAnalyser);
+    return mic;
+  }
+  function recordTurn() {
+    return new Promise(async (resolve) => {
+      const stream = await startMic();
+      const rec = new MediaRecorder(stream, MediaRecorder.isTypeSupported('audio/webm') ? { mimeType: 'audio/webm' } : undefined);
+      const parts = []; let done = false;
+      rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+      rec.onstop = () => { if (!done) { done = true; resolve(new Blob(parts, { type: 'audio/webm' })); } };
+      rec.start();
+      state('listening', true);
+      const buf = new Uint8Array(micAnalyser.fftSize);
+      let quiet = 0;
+      listening = true;
+      const tick = () => {
+        if (!listening) return;
+        micAnalyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) { const d = (buf[i] - 128) / 128; sum += d * d; }
+        level = Math.min(1, Math.sqrt(sum / buf.length) * 7);
+        if (level < .07) quiet++; else quiet = 0;
+        if (quiet > 40) { listening = false; try { rec.stop(); } catch (e) { resolve(null); } return; }
+        listeningRaf = requestAnimationFrame(tick);
+      };
+      tick();
+      setTimeout(() => { if (!done) { listening = false; try { rec.stop(); } catch (e) {} } }, 22000);
+    });
+  }
+  async function transcribe(blob) {
+    if (!blob) return '';
+    await ensurePuter();
+    try { const r = await puter.ai.speech2txt(blob); return (r && (r.text || r.transcript)) || (typeof r === 'string' ? r : ''); }
+    catch (e) { log('transcription: ' + (e && e.message ? e.message : e)); return ''; }
+  }
+
+  async function loopTurn() {
+    if (busy) return;
+    busy = true;
+    try {
+      const blob = await recordTurn();
+      state('thinking', true);
+      const said = (await transcribe(blob)).trim();
+      if (!said) { state('idle'); return; }
+      push('You', said);
+      await respond(said);
+    } catch (e) { log('turn: ' + (e && e.message ? e.message : e)); state('idle'); }
+    finally { busy = false; if (handsFree) setTimeout(loopTurn, 700); }
+  }
+
+  // barge-in
+  setInterval(async () => {
+    if (!speaking) return;
+    try {
+      await startMic();
+      const buf = new Uint8Array(micAnalyser.fftSize);
+      micAnalyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const d = (buf[i] - 128) / 128; sum += d * d; }
+      if (Math.sqrt(sum / buf.length) * 7 > .17) { speaking = false; mouthTarget = 0; state('interrupted'); }
+    } catch (e) {}
+  }, 1300);
+
+  /* ---------------- controls ---------------- */
+  $('talk').addEventListener('click', () => { handsFree = true; if (!busy) loopTurn(); });
+  $('stop').addEventListener('click', () => { handsFree = false; listening = false; speaking = false; mouthTarget = 0; busy = false; state('stopped'); });
+  $('mute').addEventListener('click', (e) => { muted = !muted; e.target.textContent = muted ? 'Unmute' : 'Mute'; });
+  $('send').addEventListener('click', async () => {
+    const q = $('say').value.trim(); if (!q) return;
+    $('say').value = ''; push('You', q);
+    $('send').disabled = true;
+    try { await respond(q); } finally { $('send').disabled = false; }
+  });
+  $('say').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('send').click(); });
+
+  $('upload').addEventListener('click', () => $('facefile').click());
+  $('facefile').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = new Image();
+    img.onload = () => { portrait = img; $('facenote').textContent = 'Portrait loaded: photoreal mode with a driven mouth.'; };
+    img.src = URL.createObjectURL(f);
+  });
+  $('genface').addEventListener('click', async () => {
+    $('genface').disabled = true; state('generating');
+    try {
+      await ensurePuter();
+      const prompt = 'Professional portrait of a calm friendly AI presenter, head and shoulders, neutral studio background, soft cyan and violet rim light, looking at camera, high detail, photorealistic';
+      const out = await puter.ai.txt2img(prompt);
+      const url = (out && (out.src || out.url)) || String(out);
+      const img = new Image();
+      img.onload = () => { portrait = img; $('facenote').textContent = 'Generated portrait in use.'; };
+      img.src = url;
+    } catch (e) { log('portrait failed: ' + (e && e.message ? e.message : e)); }
+    finally { $('genface').disabled = false; state('idle'); }
+  });
+
+  $('savepersona').addEventListener('click', async () => {
+    try {
+      await puter.kv.set('persona:' + ($('ucode').value.trim() || 'default') + ':config',
+        { name: $('pname').value, voice: $('pvoice').value, system: $('psystem').value, know: $('pknow').value });
+      log('persona saved under your code');
+    } catch (e) { log('save failed: ' + (e && e.message ? e.message : e)); }
+  });
+  $('loadpersona').addEventListener('click', async () => {
+    try {
+      const c = await puter.kv.get('persona:' + ($('ucode').value.trim() || 'default') + ':config');
+      if (!c) return log('nothing saved for that code yet');
+      $('pname').value = c.name || 'Nexus'; $('pvoice').value = c.voice || $('pvoice').value;
+      $('psystem').value = c.system || $('psystem').value; $('pknow').value = c.know || '';
+      log('persona loaded');
+    } catch (e) { log('load failed: ' + (e && e.message ? e.message : e)); }
+  });
+  $('forget').addEventListener('click', async () => {
+    try { await puter.kv.del(memKey()); thread.length = 0; $('thread').innerHTML = ''; log('memory cleared for this code'); }
+    catch (e) { log('clear failed: ' + (e && e.message ? e.message : e)); }
+  });
+  $('saveTx').addEventListener('click', () => {
+    const txt = thread.map((t) => t.who + ': ' + t.text).join('\n\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
+    a.download = 'persona-transcript.txt'; a.click();
+  });
+
+  $('pname').addEventListener('input', (e) => { $('tag').textContent = e.target.value || 'Persona'; });
+  window.Persona = { think, respond, speakText };
+  log('ready — set a name and voice, then Talk to it');
+})();
+</script>
+</body>
+</html>
