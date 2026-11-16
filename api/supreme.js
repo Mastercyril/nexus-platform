@@ -3,6 +3,7 @@
 // Gemini key the QAI2 fallback already uses; image creation needs an image model.
 import { generate, hasKey } from './_lib/gemini.js';
 import { kvGet, kvUpdate, sha256 } from './_lib/store.js';
+import { storeImage, r2Configured } from './_lib/r2.js';
 
 export const config = { maxDuration: 180 };
 
@@ -197,6 +198,10 @@ export default async function handler(req, res) {
       await kvUpdate('cf', (st) => ({ ...(st || {}), account: String(body.cf_account), token: String(body.cf_token), model: String(body.cf_model || ''), set_at: new Date().toISOString() }));
       saved.cloudflare = true;
     }
+    if (body?.r2_endpoint && body?.r2_key_id && body?.r2_secret && body?.r2_bucket) {
+      await kvUpdate('r2', (st) => ({ ...(st || {}), endpoint: String(body.r2_endpoint), key_id: String(body.r2_key_id), secret: String(body.r2_secret), bucket: String(body.r2_bucket), public_base: String(body.r2_public_base || ''), set_at: new Date().toISOString() }));
+      saved.storage = true;
+    }
     if (body?.colab_url) {
       await kvUpdate('colab', (st) => ({ ...(st || {}), url: String(body.colab_url), set_at: new Date().toISOString() }));
       saved.colab = true;
@@ -218,24 +223,25 @@ export default async function handler(req, res) {
 
   if (mode === 'image') {
     const ck = 'img:' + prompt.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 180);
+    const finish = async (img, engine, note) => {
+      let out = img, stored = null;
+      try {
+        if (await r2Configured()) {
+          const s2 = await storeImage(img);
+          out = s2.url; stored = s2.key;
+        }
+      } catch (e) { /* storage is optional: a picture still comes back inline */ }
+      return json(res, 200, { image: out, engine, ...(stored ? { stored } : {}), ...(note ? { note } : {}) });
+    };
     const cached = cacheGet(ck);
-    if (cached) return json(res, 200, { image: cached, engine: 'cache' });
+    if (cached) return finish(cached, 'cache');
     let why = '';
-    try {
-      const out = await puterImage(prompt);
-      cacheSet(ck, out);
-      return json(res, 200, { image: out, engine: 'models' });
-    } catch (e) { why = String((e && e.message) || e).slice(0, 160); }
-    try {
-      const out = await makeImage(prompt);
-      cacheSet(ck, out);
-      return json(res, 200, { image: out, engine: 'image' });
-    } catch (e) { if (!why) why = String((e && e.message) || e).slice(0, 160); }
-    try {
-      const img = await freeImage(prompt);
-      cacheSet(ck, img);
-      return json(res, 200, { image: img, engine: 'free', note: why });
-    } catch (e) {
+    try { const out = await puterImage(prompt); cacheSet(ck, out); return finish(out, 'models'); }
+    catch (e) { why = String((e && e.message) || e).slice(0, 160); }
+    try { const out = await makeImage(prompt); cacheSet(ck, out); return finish(out, 'image'); }
+    catch (e) { if (!why) why = String((e && e.message) || e).slice(0, 160); }
+    try { const img = await freeImage(prompt); cacheSet(ck, img); return finish(img, 'free', why); }
+    catch (e) {
       return json(res, 503, {
         error: 'No image engine answered. Try again in about a minute.',
         detail: String((e && e.message) || e).slice(0, 160),
