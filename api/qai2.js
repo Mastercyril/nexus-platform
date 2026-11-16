@@ -149,6 +149,14 @@ export default async function handler(req, res) {
   if (!Array.isArray(messages) || !messages.length) return res.status(400).json({ error: 'messages required' });
   const msgs = withReasoningProtocol(messages.slice(-24).map(m => ({ role: m.role, content: String(m.content || '').slice(0, 60000), ...(m.images ? { images: m.images } : {}) })));
   const opts = { model, stream, temperature, max_tokens };
+  // ?engine=backup lets the owner exercise the failover on demand.
+  if (String(req.query?.engine || '') === 'backup') {
+    try {
+      const b = await backupAnswer(msgs, { maxTokens: Math.min(CAPS.chat_max_tokens, +max_tokens || CAPS.chat_max_tokens) });
+      if (!b) return res.status(503).json({ error: 'no backup engine answered' });
+      return replyPlain(res, msgs, b.text, b);
+    } catch (e) { return res.status(503).json({ error: 'backup failed: ' + headerSafe(e) }); }
+  }
   const want = requestedEngine(req);
   // Uploaded pictures: the QAI2 gguf build is text-only, so image turns are answered by the
   // Gemini vision path ONLY (uploads). Gemini is never used for plain text turns.
