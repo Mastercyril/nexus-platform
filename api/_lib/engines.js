@@ -42,13 +42,37 @@ export async function probeModal(base, budgetMs = 35000) {
  * so a key can be switched on without a redeploy. */
 export async function cfCreds() {
   const envAcc = process.env.CF_ACCOUNT_ID, envTok = process.env.CF_API_TOKEN;
-  if (envAcc && envTok) return { account: envAcc, token: envTok, model: process.env.CF_MODEL || '' };
+  if (envAcc && envTok) return { account: envAcc, token: envTok, model: process.env.CF_MODEL || '', worker_url: process.env.CF_WORKER_URL || '', worker_key: process.env.CF_WORKER_KEY || '' };
   const st = await kvGet('cf', {}).catch(() => ({}));
-  return { account: (st && st.account) || '', token: (st && st.token) || '', model: (st && st.model) || '' };
+  return { account: (st && st.account) || '', token: (st && st.token) || '', model: (st && st.model) || '', worker_url: (st && st.worker_url) || '', worker_key: (st && st.worker_key) || '' };
 }
-export const cfConfigured = async () => { const c = await cfCreds(); return !!(c.account && c.token); };
-export async function cfChat(messages, { maxTokens = 1200, timeoutMs = 45000 } = {}) {
-  const cred = await cfCreds();
+export const cfConfigured = async () => { const c = await cfCreds(); return !!(c.worker_url || (c.account && c.token)); };
+
+/* A deployed Worker needs no account id or token at call time: its URL is the engine.
+ * The shared key keeps it from becoming a public free-for-all. */
+export async function cfWorkerChat(messages, { maxTokens = 1200, timeoutMs = 45000 } = {}) {
+  const c = await cfCreds();
+  if (!c.worker_url) throw new Error('no worker url saved');
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const r = await fetch(c.worker_url.replace(/\/+$/, '') + '/v1/chat/completions', {
+      method: 'POST', signal: ac.signal,
+      headers: { 'content-type': 'application/json', ...(c.worker_key ? { 'x-nexus-key': c.worker_key } : {}) },
+      body: JSON.stringify({ messages, max_tokens: maxTokens, stream: false })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d && d.error) || ('worker HTTP ' + r.status));
+    const text = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+    if (!text) throw new Error('the worker returned nothing');
+    return { text, model: d.model || 'cloudflare-worker', engine: 'cloudflare' };
+  } finally { clearTimeout(t); }
+}
+export async function cfChat(messages, opts = {}) {
+  const c0 = await cfCreds();
+  if (c0.worker_url) return cfWorkerChat(messages, opts);
+  const { maxTokens = 1200, timeoutMs = 45000 } = opts;
+  const cred = c0;
   if (!cred.account || !cred.token) throw new Error('cloudflare is not configured');
   const model = cred.model || process.env.CF_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
   const ac = new AbortController();
