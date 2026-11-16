@@ -194,9 +194,9 @@
       if (!/^data:image/.test(src)) throw new Error('no picture to animate');
       var img = await loadImg(src);
       if (!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream)) {
-        meta(box, 'SUPREME · this browser cannot record a clip');
+        meta(box, 'SUPREME · still only (no recorder in this browser)');
         image(box, src);
-        fill(box, 'This browser has no video recorder, so here is the picture instead. Open Nexus in Chrome or Edge to get a clip.');
+        box.appendChild(el('div', 'font-size:12px;color:#5f5f78;margin-top:8px', 'This browser cannot record a clip, so here is the still. Open Nexus in Chrome or Edge for the video.'));
         st.busy = false;
         return;
       }
