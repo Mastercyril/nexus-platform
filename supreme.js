@@ -74,17 +74,6 @@
     return j.text;
   }
 
-  async function deepVideo(prompt) {
-    var r = await fetch('/api/supreme', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ mode: 'video', prompt: prompt })
-    });
-    var j = {};
-    try { j = await r.json(); } catch (e) { }
-    if (!r.ok || !j.video) throw new Error((j && j.error) || 'no video model');
-    return j.video;
-  }
-
   /* ---------- rendering ---------- */
   function bubble(engine, note) {
     var L = logEl(); if (!L) return null;
@@ -153,7 +142,18 @@
     var box = bubble('supreme', 'creating image');
     try {
       meta(box, 'SUPREME · image');
-      var src = await deep('image', prompt);
+      var holderA = box.querySelector('div:last-child');
+      if (holderA) holderA.textContent = 'drawing…';
+      var src = null, tries = 2, lastErr = null;
+      for (var a = 0; a < tries && !src; a++) {
+        try {
+          src = await deep('image', prompt);
+        } catch (e) {
+          lastErr = e;
+          if (a + 1 < tries) { if (holderA) holderA.textContent = 'engine busy, retrying…'; await new Promise(function (r) { setTimeout(r, 3000); }); }
+        }
+      }
+      if (!src) throw (lastErr || new Error('the image service did not return a picture'));
       if (!/^data:image/.test(src)) throw new Error('the image service did not return a picture');
       image(box, src);
       var i = inputEl(); if (i) i.value = '';
@@ -201,24 +201,6 @@
     st.busy = true;
     var box = bubble('supreme', 'storyboarding');
     try {
-      try {
-        var modelClip = await deepVideo(prompt);
-        if (/^https?:/.test(modelClip)) {
-          meta(box, 'SUPREME · video (model rendered)');
-          var holder0 = box.querySelector('div:last-child');
-          holder0.textContent = '';
-          var v0 = document.createElement('video');
-          v0.src = modelClip; v0.controls = true; v0.autoplay = true; v0.loop = true; v0.muted = true;
-          v0.setAttribute('style', 'width:100%;max-width:420px;border-radius:10px;display:block');
-          holder0.appendChild(v0);
-          var a0 = document.createElement('a');
-          a0.href = modelClip; a0.target = '_blank'; a0.rel = 'noopener'; a0.textContent = 'Open the clip';
-          a0.setAttribute('style', 'display:inline-block;margin-top:8px;color:#22d3ee;font-size:12.5px');
-          holder0.appendChild(a0);
-          st.busy = false;
-          return;
-        }
-      } catch (e) { /* no video model yet: animate a still instead */ }
       var src = await deep('image', prompt);
       if (!/^data:image/.test(src)) throw new Error('no picture to animate');
       var img = await loadImg(src);
