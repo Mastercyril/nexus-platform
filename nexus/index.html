@@ -80,6 +80,12 @@
   .dc-row{display:flex;gap:var(--s4);flex-wrap:wrap;justify-content:center;color:var(--faint);font-size:var(--text-xs)}
   .dc-row a{color:var(--muted)}
   .dc-row a:hover{color:var(--accent)}
+  .builds{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:10px;max-width:760px;margin:0 auto}
+  .builds a{display:block;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:rgba(10,16,28,.6);text-decoration:none}
+  .builds a:hover{border-color:rgba(127,233,255,.5);background:rgba(14,24,40,.75)}
+  .builds b{display:block;font-size:13px;font-weight:600;color:var(--text);margin-bottom:3px}
+  .builds span{font-size:11.5px;color:var(--muted);line-height:1.45;display:block}
+  .builds em{font-style:normal;font:600 9.5px/1 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:6px}
 
   /* thread */
   .thread-wrap{flex:1;display:flex;flex-direction:column;min-height:0}
@@ -145,6 +151,12 @@
         </div>
       </div>
       <div class="chips" id="chips"></div>
+      <div class="builds">
+        <a href="/nexus/model-console"><em>console</em><b>Model Console</b><span>/whisper, /img, /vid, /say, /vision, /m any model</span></a>
+        <a href="/nexus/persona"><em>conversation</em><b>Persona</b><span>Talks hands-free, remembers you, barge-in</span></a>
+        <a href="/nexus/video-creator"><em>video</em><b>Video Creator</b><span>Brief to script to talking video</span></a>
+        <a href="/nexus/face-studio"><em>face</em><b>Face Studio</b><span>Your renderer, voice and recordable clip</span></a>
+      </div>
       <div class="dc-row">
         <a href="/qai2/" id="dc-qai2">QAI2 Data Center</a>
         <a href="/argon/" id="dc-argon">Argon</a>
