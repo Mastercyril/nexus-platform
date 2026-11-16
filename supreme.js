@@ -393,12 +393,49 @@
     return false;
   }
 
-  /* Typed commands work even with assist off, so a picture never depends on finding a menu. */
+  /* Typed commands work even with assist off, so nothing depends on finding a menu.
+     One table, so new abilities are a one line change. */
+  var CMD = {
+    img: 'image', image: 'image', pic: 'image', picture: 'image', draw: 'image', art: 'image', photo: 'image',
+    vid: 'video', video: 'video', clip: 'video', animate: 'video',
+    fable: 'story', story: 'story', tale: 'story', write: 'story',
+    code: 'code', unity: 'code', unreal: 'unreal',
+    math: 'math', calc: 'math', prove: 'math', logic: 'math',
+    design: 'design', game: 'design', spec: 'spec',
+    memory: 'memory', mem: 'memory', mycode: 'memory',
+    help: 'help', '?': 'help', commands: 'help'
+  };
+  var CMD_LIST = '/img (picture), /vid (clip), /fable (short story), /code (Unity C#), /unreal (Unreal C++), /math (show working), /design (game one-pager), /spec (studio JSON), /memory (your code), /help';
+
+  function runCommand(name, rest) {
+    var kind = CMD[String(name || '').toLowerCase()];
+    if (!kind) { toast('No command /' + name + '. Try /help'); return false; }
+    var i = inputEl(); if (i) i.value = '';
+    var t = rest || '';
+    if (kind === 'image') { draw(t || 'a striking abstract image'); return true; }
+    if (kind === 'video') { makeVideo(t || 'slow drifting clouds'); return true; }
+    if (kind === 'story') { answer('Write a short, vivid story with a real ending. Around 250 words.\n\n' + (t || 'a wolf in a moonlit forest'), { label: 'writing' }); return true; }
+    if (kind === 'code') { gameMode('unity', t || 'a player controller with sprint and jump'); return true; }
+    if (kind === 'unreal') { gameMode('unreal', t || 'a player controller with sprint and jump'); return true; }
+    if (kind === 'design') { gameMode('design', t || 'a first playable for the studio'); return true; }
+    if (kind === 'spec') { gameMode('spec', t || 'a first playable for the studio'); return true; }
+    if (kind === 'math') { answer('Show the working step by step, state every assumption, and say plainly if something is unknown.\n\n' + t, { label: 'working it out' }); return true; }
+    if (kind === 'memory') {
+      var c = personCode();
+      if (!c) { c = 'qsam-' + ['amber','ember','quartz','cobalt','violet','lumen'].sort(function () { return Math.random() - 0.5; })[0] + '-' + Math.floor(1000 + Math.random() * 9000); setPersonCode(c); }
+      toast('Your memory code is ' + c);
+      if (navigator.clipboard) navigator.clipboard.writeText(c);
+      return true;
+    }
+    if (kind === 'help') { toast(CMD_LIST); return true; }
+    return false;
+  }
+
   function command(text) {
-    var m = /^\/(?:img|image)\s+([\s\S]+)$/i.exec(text) || /^image:\s*([\s\S]+)$/i.exec(text);
-    if (m) { var i = inputEl(); if (i) i.value = ''; draw(m[1].trim()); return true; }
-    var v = /^\/(?:vid|video)\s+([\s\S]+)$/i.exec(text);
-    if (v) { var j = inputEl(); if (j) j.value = ''; makeVideo(v[1].trim()); return true; }
+    var m = /^\/(\S+)\s*([\s\S]*)$/.exec(String(text || '').trim());
+    if (m) return runCommand(m[1], m[2].trim());
+    var legacy = /^image:\s*([\s\S]+)$/i.exec(text);
+    if (legacy) { var i = inputEl(); if (i) i.value = ''; draw(legacy[1].trim()); return true; }
     if (isImageAsk(text)) { var k = inputEl(); if (k) k.value = ''; draw(text); return true; }
     return false;
   }
