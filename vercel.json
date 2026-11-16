@@ -44,6 +44,10 @@
     },
     "api/quantum.js": {
       "maxDuration": 60
+    },
+    "api/supreme.js": {
+      "maxDuration": 60,
+      "includeFiles": "api/_lib/seed.json"
     }
   },
   "crons": [
