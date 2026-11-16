@@ -3,7 +3,7 @@
 // Gemini key the QAI2 fallback already uses; image creation needs an image model.
 import { generate, hasKey } from './_lib/gemini.js';
 import { kvGet, kvUpdate, sha256 } from './_lib/store.js';
-import { storeImage, r2Configured } from './_lib/r2.js';
+import { storeImage, r2Configured, storeImageBlob } from './_lib/r2.js';
 
 export const config = { maxDuration: 180 };
 
@@ -230,7 +230,10 @@ export default async function handler(req, res) {
           const s2 = await storeImage(img);
           out = s2.url; stored = s2.key;
         }
-      } catch (e) { /* storage is optional: a picture still comes back inline */ }
+      } catch (e) { /* bucket refused: fall through to the site's own store */ }
+      if (stored === null) {
+        try { const b = await storeImageBlob(img); out = b.url; stored = b.key; } catch (e) { /* inline is still fine */ }
+      }
       return json(res, 200, { image: out, engine, ...(stored ? { stored } : {}), ...(note ? { note } : {}) });
     };
     const cached = cacheGet(ck);
