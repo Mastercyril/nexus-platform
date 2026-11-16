@@ -73,23 +73,32 @@ export async function colabUrl() {
   const st = await kvGet('colab', {}).catch(() => ({}));
   return (st && st.url) || '';
 }
-export async function colabChat(messages, { maxTokens = 1200, timeoutMs = 60000 } = {}) {
+export async function colabChat(messages, { maxTokens = 1200, timeoutMs = 70000 } = {}) {
   const url = await colabUrl();
   if (!url) throw new Error('the colab backup is not pointed at anything');
   const base = url.replace(/\/+$/, '');
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const r = await fetch(/\/v1\/chat\/completions$/.test(base) ? base : base + '/v1/chat/completions', {
+    // The notebook serves Ollama, so its native /api/chat is the one that answers.
+    // The OpenAI shape stays as a fallback in case the runtime is swapped.
+    const r = await fetch(base + '/api/chat', {
+      method: 'POST', signal: ac.signal,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: process.env.COLAB_MODEL || 'josephdougherty483/qai2', messages, stream: false, options: { num_predict: maxTokens } })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d && d.message && d.message.content) return { text: d.message.content, model: d.model || 'qai2-colab', engine: 'colab' };
+    const r2 = await fetch(base + '/v1/chat/completions', {
       method: 'POST', signal: ac.signal,
       headers: { 'content-type': 'application/json', ...(process.env.COLAB_KEY ? { authorization: 'Bearer ' + process.env.COLAB_KEY } : {}) },
       body: JSON.stringify({ model: process.env.COLAB_MODEL || 'qai2', messages, max_tokens: maxTokens, stream: false })
     });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((d.error && (d.error.message || d.error)) || ('colab HTTP ' + r.status));
-    const text = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || d.response || '';
+    const d2 = await r2.json().catch(() => ({}));
+    if (!r2.ok) throw new Error('colab HTTP ' + r2.status);
+    const text = (d2.choices && d2.choices[0] && d2.choices[0].message && d2.choices[0].message.content) || d2.response || '';
     if (!text) throw new Error('the colab backup returned nothing');
-    return { text, model: process.env.COLAB_MODEL || 'qai2', engine: 'colab' };
+    return { text, model: 'qai2-colab', engine: 'colab' };
   } finally { clearTimeout(t); }
 }
 
