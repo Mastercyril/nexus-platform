@@ -38,16 +38,25 @@ export async function probeModal(base, budgetMs = 35000) {
 }
 
 /* ---------- Cloudflare Workers AI ---------- */
-export const cfConfigured = () => !!(process.env.CF_ACCOUNT_ID && process.env.CF_API_TOKEN);
+/* Credentials may come from the project environment or from the brain store,
+ * so a key can be switched on without a redeploy. */
+export async function cfCreds() {
+  const envAcc = process.env.CF_ACCOUNT_ID, envTok = process.env.CF_API_TOKEN;
+  if (envAcc && envTok) return { account: envAcc, token: envTok, model: process.env.CF_MODEL || '' };
+  const st = await kvGet('cf', {}).catch(() => ({}));
+  return { account: (st && st.account) || '', token: (st && st.token) || '', model: (st && st.model) || '' };
+}
+export const cfConfigured = async () => { const c = await cfCreds(); return !!(c.account && c.token); };
 export async function cfChat(messages, { maxTokens = 1200, timeoutMs = 45000 } = {}) {
-  if (!cfConfigured()) throw new Error('cloudflare is not configured');
-  const model = process.env.CF_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+  const cred = await cfCreds();
+  if (!cred.account || !cred.token) throw new Error('cloudflare is not configured');
+  const model = cred.model || process.env.CF_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const r = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/ai/run/' + model, {
+    const r = await fetch('https://api.cloudflare.com/client/v4/accounts/' + cred.account + '/ai/run/' + model, {
       method: 'POST', signal: ac.signal,
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.CF_API_TOKEN },
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cred.token },
       body: JSON.stringify({ messages, max_tokens: maxTokens })
     });
     const d = await r.json().catch(() => ({}));
@@ -87,7 +96,7 @@ export async function colabChat(messages, { maxTokens = 1200, timeoutMs = 60000 
 /* First backup that answers, with what went wrong kept for the header. */
 export async function backupAnswer(messages, opts = {}) {
   const tried = [];
-  if (cfConfigured()) {
+  if (await cfConfigured()) {
     try { return await cfChat(messages, opts); } catch (e) { tried.push('cloudflare: ' + safe(e)); }
   } else tried.push('cloudflare: not configured');
   try { return await colabChat(messages, opts); } catch (e) { tried.push('colab: ' + safe(e)); }
