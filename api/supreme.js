@@ -2,6 +2,7 @@
 // behind it and no third-party account is involved. Text and reasoning ride the same
 // Gemini key the QAI2 fallback already uses; image creation needs an image model.
 import { generate, hasKey } from './_lib/gemini.js';
+import { kvGet, kvUpdate } from './_lib/store.js';
 
 export const config = { maxDuration: 180 };
 
@@ -37,8 +38,8 @@ async function makeImage(prompt) {
 }
 
 async function puterVideo(prompt) {
-  const tok = process.env.PUTER_AUTH_TOKEN;
-  if (!tok || String(tok).length < 20) throw new Error('video models are not configured');
+  const tok = await engineToken();
+  if (!tok) throw new Error('video models are not configured');
   const model = process.env.PUTER_VIDEO_MODEL || 'wan-2.2';
   const r = await fetch('https://api.puter.com/drivers/call', {
     method: 'POST',
@@ -51,6 +52,52 @@ async function puterVideo(prompt) {
   const url = out.url || out.video_url || out.src || (typeof out === 'string' ? out : '');
   if (!url) throw new Error(model + ' returned no video');
   return url;
+}
+
+async function engineToken() {
+  if (process.env.PUTER_AUTH_TOKEN) return process.env.PUTER_AUTH_TOKEN;
+  try {
+    const saved = await kvGet('puter_token', {});
+    if (saved && saved.token && String(saved.token).length > 40) return saved.token;
+  } catch (e) { }
+  return '';
+}
+
+const PUTER_MODELS = () => (process.env.PUTER_IMAGE_MODELS || '@cf/black-forest-labs/flux-1-schnell,@cf/black-forest-labs/flux-2-klein-4b,seedream-5-0-lite-260128').split(',').map((x) => x.trim()).filter(Boolean);
+
+/* Real image models through the account token. Kept server-side: the browser
+ * never learns which model ran or whose account paid, and nothing signs in. */
+async function puterImage(prompt) {
+  const tok = await engineToken();
+  if (!tok) throw new Error('image models are not configured');
+  let last = 'no image model answered';
+  for (const model of PUTER_MODELS()) {
+    try {
+      const r = await fetch('https://api.puter.com/drivers/call', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok },
+        body: JSON.stringify({ interface: 'puter-image-generation', method: 'generate', args: { prompt: prompt.slice(0, 900), model } })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { last = (d && (d.error && d.error.message || d.message)) || ('HTTP ' + r.status + ' for ' + model); continue; }
+      const out = d && d.result !== undefined ? d.result : d;
+      if (typeof out === 'string') {
+        if (/^data:image\//.test(out)) return out;
+        if (/^https?:/.test(out)) {
+          const got = await fetchImage(out, 25000);
+          if (typeof got === 'string') return got;
+        }
+      }
+      if (out && typeof out === 'object') {
+        const url = out.url || out.image_url || out.src || '';
+        if (/^https?:/.test(url)) { const got = await fetchImage(url, 25000); if (typeof got === 'string') return got; }
+        const b64 = out.b64_json || out.base64 || '';
+        if (typeof b64 === 'string' && b64.length > 2000) return 'data:image/png;base64,' + b64.replace(/^data:[^,]+,/, '');
+      }
+      last = model + ' returned no image';
+    } catch (e) { last = (e && e.message) || String(e); }
+  }
+  throw new Error(last);
 }
 
 const IMAGE_CACHE = new Map();
@@ -135,8 +182,17 @@ export default async function handler(req, res) {
   const images = Array.isArray(body?.images) ? body.images.slice(0, 4) : [];
   if (!prompt) return json(res, 400, { error: 'prompt required' });
 
+  if (mode === 'config') {
+    const given = String(body?.key || '');
+    if (!(process.env.MEMORY_BANK_KEY && given === process.env.MEMORY_BANK_KEY)) return json(res, 403, { error: 'not allowed' });
+    const tok = String(body?.puter_token || '');
+    if (tok.length < 40) return json(res, 400, { error: 'token looks too short' });
+    await kvUpdate('puter_token', (st) => ({ ...(st || {}), token: tok, set_at: new Date().toISOString() }));
+    return json(res, 200, { ok: true, saved: true });
+  }
+
   if (mode === 'video') {
-    if (!process.env.PUTER_AUTH_TOKEN) {
+    if (!(await engineToken())) {
       return json(res, 503, { error: 'video models are not configured', detail: 'no engine token', fallback: 'clip' });
     }
     try {
@@ -150,20 +206,26 @@ export default async function handler(req, res) {
     const ck = 'img:' + prompt.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 180);
     const cached = cacheGet(ck);
     if (cached) return json(res, 200, { image: cached, engine: 'cache' });
-    let paidErr = '';
+    let why = '';
+    try {
+      const out = await puterImage(prompt);
+      cacheSet(ck, out);
+      return json(res, 200, { image: out, engine: 'models' });
+    } catch (e) { why = String((e && e.message) || e).slice(0, 160); }
     try {
       const out = await makeImage(prompt);
       cacheSet(ck, out);
       return json(res, 200, { image: out, engine: 'image' });
-    } catch (q) { paidErr = String((q && q.message) || q).slice(0, 160); }
+    } catch (e) { if (!why) why = String((e && e.message) || e).slice(0, 160); }
     try {
       const img = await freeImage(prompt);
       cacheSet(ck, img);
-      return json(res, 200, { image: img, engine: 'free', note: paidErr ? 'paid image model unavailable, free renderer used' : '' });
+      return json(res, 200, { image: img, engine: 'free', note: why });
     } catch (e) {
       return json(res, 503, {
-        error: 'The free image engine is busy right now. Try again in about a minute.',
+        error: 'No image engine answered. Try again in about a minute.',
         detail: String((e && e.message) || e).slice(0, 160),
+        model_detail: why,
         retry_after: 45
       });
     }
