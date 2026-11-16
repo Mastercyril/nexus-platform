@@ -154,7 +154,7 @@ export default async function handler(req, res) {
     try {
       const b = await backupAnswer(msgs, { maxTokens: Math.min(CAPS.chat_max_tokens, +max_tokens || CAPS.chat_max_tokens) });
       if (!b) return res.status(503).json({ error: 'no backup engine answered' });
-      return replyPlain(res, msgs, b.text, b);
+      return replyPlain(res, b.text, { stream: !!opts.stream, model: b.model || 'backup', engine: b.engine || 'cloudflare', ms: b.ms || 0 });
     } catch (e) { return res.status(503).json({ error: 'backup failed: ' + headerSafe(e) }); }
   }
   const want = requestedEngine(req);
