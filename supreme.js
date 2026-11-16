@@ -154,7 +154,7 @@
         }
       }
       if (!src) throw (lastErr || new Error('the image service did not return a picture'));
-      if (!/^data:image/.test(src)) throw new Error('the image service did not return a picture');
+      if (!/^(data:image|https?:)/.test(src)) throw new Error('the image service did not return a picture');
       image(box, src);
       var i = inputEl(); if (i) i.value = '';
     } catch (e) {
