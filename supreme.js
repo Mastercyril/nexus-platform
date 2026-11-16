@@ -146,7 +146,10 @@
       if (!/^data:image/.test(src)) throw new Error('the image service did not return a picture');
       image(box, src);
       var i = inputEl(); if (i) i.value = '';
-    } catch (e) { fill(box, 'Image creation is not available here: ' + (e.message || e)); }
+    } catch (e) {
+      var msg = (e.message || String(e));
+      fill(box, 'Image creation failed: ' + msg + (/busy|quota|429|timed out|minute/i.test(msg) ? ' Try again in about a minute.' : ''));
+    }
     st.busy = false;
   }
 
@@ -190,7 +193,14 @@
       var src = await deep('image', prompt);
       if (!/^data:image/.test(src)) throw new Error('no picture to animate');
       var img = await loadImg(src);
-      var W = 720, H = 720, SECS = 6;
+      if (!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream)) {
+        meta(box, 'SUPREME · this browser cannot record a clip');
+        image(box, src);
+        fill(box, 'This browser has no video recorder, so here is the picture instead. Open Nexus in Chrome or Edge to get a clip.');
+        st.busy = false;
+        return;
+      }
+      var W = 720, H = 720, SECS = 8;
       var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       var ctx = cv.getContext('2d');
       var stream = cv.captureStream(30);
@@ -202,6 +212,8 @@
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       var stopped = new Promise(function (res) { rec.onstop = res; });
       meta(box, 'SUPREME · video (rendering)');
+      var prog = el('div', 'font-size:12px;color:#5f5f78;margin-top:6px', '0%');
+      box.appendChild(prog);
       rec.start();
       var t0 = performance.now();
       await new Promise(function (res) {
@@ -212,6 +224,7 @@
           var off = (W * (z - 1)) / 2;
           ctx.fillStyle = '#07070d'; ctx.fillRect(0, 0, W, H);
           ctx.drawImage(img, -off, -off, W * z, H * z);
+          if (prog) prog.textContent = Math.round(p * 100) + '%';
           var fade = p < 0.1 ? p / 0.1 : (p > 0.9 ? (1 - p) / 0.1 : 1);
           ctx.fillStyle = 'rgba(7,7,13,' + (1 - fade) + ')'; ctx.fillRect(0, 0, W, H);
           if (p >= 1) { res(); return; }
@@ -233,7 +246,9 @@
       a.href = url; a.download = 'nexus-video.webm'; a.textContent = 'Download the clip';
       a.setAttribute('style', 'display:inline-block;margin-top:8px;color:#22d3ee;font-size:12.5px');
       holder.appendChild(a);
-    } catch (e) { fill(box, 'Video creation failed: ' + (e.message || e)); }
+    } catch (e) {
+      fill(box, 'Video creation failed: ' + (e.message || e) + ' — if the picture engine was busy, try again in about a minute.');
+    }
     st.busy = false;
   }
 
