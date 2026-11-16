@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Video Creator — 13th Chamber</title>
+<style>
+  :root{--bg:#05070f;--panel:#0b1020;--cyan:#7fe9ff;--violet:#b48cff;--line:rgba(120,200,255,.22);--text:#e8f2ff;--dim:#93a6c4;--ok:#8effc7}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1100px 650px at 12% -10%,rgba(80,220,255,.13),transparent 60%),radial-gradient(900px 600px at 105% 0%,rgba(180,140,255,.12),transparent 55%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid var(--line)}
+  .brand{font:700 13px/1 ui-monospace,monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan)}
+  .brand span{color:var(--dim);letter-spacing:.13em;margin-left:10px}
+  header a{color:var(--dim);text-decoration:none;font:600 12px/1 ui-monospace,monospace;letter-spacing:.1em}
+  header a:hover{color:var(--cyan)}
+  main{display:grid;grid-template-columns:400px minmax(320px,1fr);gap:20px;padding:20px;max-width:1400px;margin:0 auto}
+  @media(max-width:960px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:11px;height:fit-content}
+  .col{display:flex;flex-direction:column;gap:14px;min-width:0}
+  h1{font-size:14px;margin:0}
+  h2{font-size:10.5px;margin:4px 0 0;letter-spacing:.15em;text-transform:uppercase;color:var(--dim);font-family:ui-monospace,monospace}
+  p.note{margin:0;color:var(--dim);font-size:12px}
+  label.field{display:flex;flex-direction:column;gap:5px;font:600 10px/1 ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--dim)}
+  input,select,textarea{background:#060a14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;width:100%}
+  textarea{min-height:120px;resize:vertical}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#0d1526;color:var(--text);padding:9px 12px;font:600 11.5px/1 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+  button.primary{background:linear-gradient(120deg,rgba(127,233,255,.22),rgba(180,140,255,.22));border-color:rgba(127,233,255,.5);color:#e6f9ff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .stage{position:relative;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#070a14;aspect-ratio:16/9;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+  canvas,video{width:100%;height:100%;display:block;object-fit:cover}
+  .tag{position:absolute;top:12px;left:14px;font:600 10px/1 ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);opacity:.85}
+  .bar{height:4px;background:rgba(120,200,255,.15);border-radius:4px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--violet));transition:width .4s}
+  .log{font:500 11px/1.5 ui-monospace,monospace;color:var(--dim);max-height:110px;overflow:auto;white-space:pre-wrap}
+  .list{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+  .list a{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:9px;background:#070d18;border:1px solid rgba(120,200,255,.12);color:var(--text);text-decoration:none;font-size:12.5px}
+  .list a:hover{border-color:rgba(127,233,255,.45)}
+  .list small{color:var(--dim);font:500 10.5px/1 ui-monospace,monospace}
+  .caps{position:absolute;left:5%;right:5%;bottom:12px;text-align:center;font-size:15px;text-shadow:0 2px 12px rgba(0,0,0,.9)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Video Creator <span>script to talking video</span></div>
+  <a href="/nexus">← Nexus</a>
+</header>
+
+<main>
+  <aside class="panel">
+    <h1>Make a video</h1>
+    <p class="note">Two renderers: his Tavus replica for the photoreal take, or the local canvas face that costs nothing.</p>
+
+    <label class="field">Tavus key (stays in this browser)
+      <input type="password" id="key" placeholder="paste once, saved locally" />
+    </label>
+    <div class="row"><button id="connect">Connect</button><button id="whoami">Check</button></div>
+
+    <label class="field">Replica
+      <select id="replica"><option value="">connect the key first</option></select>
+    </label>
+
+    <label class="field">Brief (the model writes the script)
+      <input id="brief" value="Explain why the QSAM wallet is quantum-proof, in 45 seconds, spoken aloud" />
+    </label>
+    <div class="row"><button id="writeScript">Write script</button></div>
+
+    <label class="field">Script <span id="words">0 words · ~0s</span>
+      <textarea id="script" placeholder="Or paste the line to speak…"></textarea>
+    </label>
+
+    <div class="row">
+      <button class="primary" id="renderTavus">Render with Tavus</button>
+      <button id="renderLocal">Render locally (free)</button>
+    </div>
+
+    <h2>Your Tavus videos</h2>
+    <div class="list" id="vids"><p class="note">connect the key to list them</p></div>
+
+    <div class="log" id="log">ready</div>
+  </aside>
+
+  <section class="col">
+    <div class="stage">
+      <canvas id="cv" width="1280" height="720"></canvas>
+      <video id="out" style="display:none" controls playsinline></video>
+      <div class="tag" id="tag">preview</div>
+      <div class="caps" id="caps"></div>
+    </div>
+    <div class="bar"><i id="prog"></i></div>
+    <div class="row">
+      <a id="dl" style="display:none;color:var(--cyan);font:600 12px/1 ui-monospace,monospace" href="#" download>Download video ↓</a>
+      <a id="hosted" style="display:none;color:var(--dim);font:600 12px/1 ui-monospace,monospace" target="_blank" rel="noopener">Hosted page ↗</a>
+      <span class="note" id="status"></span>
+    </div>
+  </section>
+</main>
+
+<script src="https://js.puter.com/v2/"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d'), out = $('out');
+  const log = (m) => { $('log').textContent = String(m).slice(0, 420); };
+  const prog = (p) => { $('prog').style.width = Math.max(0, Math.min(100, p)) + '%'; };
+  const KEYS = 'nexus.tavus.key';
+
+  const key = () => $('key').value.trim() || localStorage.getItem(KEYS) || '';
+  async function api(body, method = 'POST') {
+    const k = key();
+    if (!k) throw new Error('no Tavus key connected');
+    const r = await fetch('/api/tavus', { method, headers: { 'content-type': 'application/json', 'x-tavus-key': k }, body: method === 'GET' ? undefined : JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw new Error((d && (d.error || d.message)) || ('http ' + r.status));
+    return d;
+  }
+
+  /* ---------- portrait + face renderer (local renderer) ---------- */
+  let portrait = null, mouth = 0, mouthTarget = 0, speaking = false, actx = null, analyser = null;
+  let visemes = [], visStart = 0;
+  const SHAPES = { A:{w:1.12,h:1}, E:{w:1.16,h:.6}, I:{w:1.04,h:.46}, O:{w:.76,h:.94}, U:{w:.68,h:.72}, M:{w:.86,h:.14}, F:{w:.94,h:.24}, S:{w:1,h:.32} };
+  const shapeFor = (c) => 'aA'.includes(c)?'A':'eE'.includes(c)?'E':'iIyY'.includes(c)?'I':'oO'.includes(c)?'O':'uUwW'.includes(c)?'U':'mMbBpP'.includes(c)?'M':'fFvV'.includes(c)?'F':'S';
+  function buildVisemes(text, ms) {
+    const chars = text.split(''), w = chars.map((c) => (c === ' ' ? .22 : /[.,;:!?]/.test(c) ? .55 : 1));
+    const total = w.reduce((a, b) => a + b, 0) || 1;
+    let at = 0;
+    return chars.map((c, i) => { const v = { at, dur: (w[i] / total) * ms, s: shapeFor(c) }; at += v.dur; return v; });
+  }
+  function draw() {
+    const w = cv.width, h = cv.height, cx = w / 2, t = performance.now() / 1000;
+    mouth += (mouthTarget - mouth) * .32;
+    const s = speaking ? (visemes.find((x) => performance.now() - visStart >= x.at && performance.now() - visStart < x.at + x.dur) || null) : null;
+    const open = s ? (SHAPES[s.s] || SHAPES.S) : SHAPES.S;
+    if (portrait) {
+      const pr = portrait.width / portrait.height, ar = w / h;
+      let dw = w, dh = h;
+      if (pr > ar) dw = h * pr; else dh = w / pr;
+      ctx.drawImage(portrait, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      const mw = 52 * open.w + mouth * 10, mh = 6 + open.h * 56 * (.3 + mouth);
+      const g = ctx.createRadialGradient(cx, h * .685, 2, cx, h * .685, Math.max(30, mw));
+      g.addColorStop(0, 'rgba(22,8,14,.8)'); g.addColorStop(.6, 'rgba(40,14,22,.5)'); g.addColorStop(1, 'rgba(40,14,22,0)');
+      ctx.beginPath(); ctx.ellipse(cx, h * .685, mw / 2, Math.max(4, mh / 2), 0, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+    } else {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#070d1c'); g.addColorStop(.55, '#0a1226'); g.addColorStop(1, '#080b16');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath(); ctx.arc(cx, h * .52, 205 + i * 48 + Math.sin(t * 1.1 + i) * 7, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(127,233,255,' + (.11 - i * .028) + ')'; ctx.lineWidth = 1.4; ctx.stroke();
+      }
+      const hy = h * .5 + Math.sin(t * (speaking ? 1.9 : 1.1)) * (speaking ? 7 : 4);
+      const hg = ctx.createRadialGradient(cx - 40, hy - 70, 20, cx, hy, 250);
+      hg.addColorStop(0, 'rgba(165,238,255,.95)'); hg.addColorStop(.55, 'rgba(96,150,220,.55)'); hg.addColorStop(1, 'rgba(30,44,84,.14)');
+      ctx.beginPath(); ctx.ellipse(cx, hy, 150, 186, 0, 0, Math.PI * 2); ctx.fillStyle = hg; ctx.fill();
+      ctx.strokeStyle = 'rgba(150,230,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
+      const blink = (Math.sin(t * .9) > .978) ? .1 : 1;
+      [-56, 56].forEach((dx) => {
+        ctx.beginPath(); ctx.ellipse(cx + dx, hy - 46, 24, 15 * blink, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6,12,24,.88)'; ctx.fill();
+        if (blink > .5) { ctx.beginPath(); ctx.arc(cx + dx, hy - 48, 6.5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(190,245,255,.95)'; ctx.fill(); }
+      });
+      const mw = 62 * open.w + mouth * 14, mh = 8 + open.h * 62 * (.3 + mouth);
+      ctx.beginPath(); ctx.ellipse(cx, hy + 72, mw / 2, Math.max(4, mh / 2), 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(8,14,28,.92)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(200,245,255,.75)'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  /* ---------- accounts ---------- */
+  $('connect').addEventListener('click', async () => {
+    localStorage.setItem(KEYS, $('key').value.trim());
+    log('key stored in this browser only');
+    await refresh();
+  });
+  $('whoami').addEventListener('click', async () => {
+    try { const d = await api({ action: 'pal' }); log('PAL: ' + d.name + ' · ' + d.status + ' · badge hidden: ' + (d.customization && d.customization.branding ? d.customization.branding.hide_tavus_badge : '?')); }
+    catch (e) { log('check failed: ' + e.message); }
+  });
+
+  async function refresh() {
+    try {
+      const r = await api({ action: 'replicas' });
+      const rows = r.data || [];
+      const sel = $('replica');
+      sel.innerHTML = '';
+      rows.forEach((x) => {
+        const o = document.createElement('option');
+        o.value = x.replica_id;
+        o.textContent = x.replica_id + ' · ' + (x.status || '');
+        sel.appendChild(o);
+      });
+      if (!rows.length) sel.innerHTML = '<option value="">no replicas</option>';
+      log(rows.length + ' replicas loaded');
+    } catch (e) { log('replicas: ' + e.message); }
+    try {
+      const r = await api({ action: 'videos' });
+      const rows = (r.data || []);
+      const box = $('vids');
+      box.innerHTML = '';
+      rows.slice(0, 20).forEach((v) => {
+        const a = document.createElement('a');
+        a.href = v.hosted_url || '#';
+        a.target = '_blank'; a.rel = 'noopener';
+        a.innerHTML = '<span>' + (v.video_name || v.video_id) + '</span><small>' + (v.status || '') + '</small>';
+        box.appendChild(a);
+      });
+      if (!rows.length) box.innerHTML = '<p class="note">nothing rendered yet</p>';
+    } catch (e) { log('videos: ' + e.message); }
+  }
+  const saved = localStorage.getItem(KEYS);
+  if (saved) { $('key').value = saved; refresh(); }
+
+  /* ---------- script ---------- */
+  function wordInfo() {
+    const words = ($('script').value.trim().match(/\S+/g) || []).length;
+    $('words').textContent = words + ' words · ~' + Math.round(words / 2.4) + 's';
+  }
+  $('script').addEventListener('input', wordInfo);
+
+  $('writeScript').addEventListener('click', async () => {
+    const brief = $('brief').value.trim();
+    if (!brief) return log('give it a brief first');
+    $('writeScript').disabled = true;
+    const prompt = 'Write a spoken script for a 45 second talking-head video. Brief: ' + brief +
+      '. Rules: plain sentences only, no headings, no bullet points, no stage directions, no emoji. ' +
+      'Open with one line that earns attention, then three short paragraphs of substance, then one closing line. ' +
+      'About 110 words. Output only the script text.';
+    try {
+      let text = '';
+      try {
+        const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: prompt }) });
+        const d = await r.json();
+        text = d.reply || d.answer || d.text || d.message || '';
+      } catch (e) {}
+      if (!text) {
+        if (!puter.auth.isSignedIn()) await puter.auth.signIn();
+        const r = await puter.ai.chat(prompt);
+        const a = (r && r.message && r.message.content) || r;
+        text = typeof a === 'string' ? a : '';
+      }
+      $('script').value = String(text).replace(/^["']|["']$/g, '').trim();
+      wordInfo();
+      log('script written');
+    } catch (e) { log('script failed: ' + e.message); }
+    finally { $('writeScript').disabled = false; }
+  });
+
+  /* ---------- Tavus render ---------- */
+  let pollTimer = 0;
+  $('renderTavus').addEventListener('click', async () => {
+    const script = $('script').value.trim();
+    const replica_id = $('replica').value;
+    if (!script) return log('write a script first');
+    if (!replica_id) return log('pick a replica first');
+    $('renderTavus').disabled = true; prog(6);
+    $('status').textContent = 'sending to Tavus…';
+    try {
+      const d = await api({ action: 'create', replica_id, script, video_name: 'Nexus — ' + new Date().toISOString().slice(0, 16).replace('T', ' '), start_with_wave: true });
+      const id = d.video_id;
+      if (!id) throw new Error('no video_id returned');
+      log('queued ' + id);
+      $('status').textContent = 'rendering ' + id;
+      pollTimer = setInterval(async () => {
+        try {
+          const v = await api({ action: 'video', video_id: id });
+          const p = parseInt(String(v.generation_progress || '0').split('/')[0], 10) || 0;
+          prog(Math.max(8, p));
+          $('status').textContent = 'rendering ' + id + ' · ' + p + '%';
+          if (v.status === 'ready') {
+            clearInterval(pollTimer); prog(100);
+            $('status').textContent = 'ready';
+            if (v.hosted_url) { const h = $('hosted'); h.href = v.hosted_url; h.style.display = 'inline'; }
+            if (v.download_url) {
+              const a = $('dl'); a.href = v.download_url; a.style.display = 'inline';
+              out.src = v.download_url; out.style.display = 'block'; cv.style.display = 'none';
+            }
+            $('renderTavus').disabled = false;
+            refresh();
+          }
+          if (v.status === 'error' || v.status === 'failed') {
+            clearInterval(pollTimer); log('render failed: ' + (v.status_details || 'unknown'));
+            $('renderTavus').disabled = false;
+          }
+        } catch (e) { log('poll: ' + e.message); }
+      }, 6000);
+    } catch (e) { log('create failed: ' + e.message); $('renderTavus').disabled = false; prog(0); }
+  });
+
+  /* ---------- local render, free ---------- */
+  function audioCtx() {
+    if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); analyser = actx.createAnalyser(); analyser.fftSize = 1024; analyser.connect(actx.destination); }
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function track(el) {
+    audioCtx();
+    try { actx.createMediaElementSource(el).connect(analyser); } catch (e) {}
+    const buf = new Uint8Array(analyser.fftSize);
+    speaking = true;
+    const tick = () => {
+      if (!speaking) { mouthTarget = 0; return; }
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const d = (buf[i] - 128) / 128; sum += d * d; }
+      mouthTarget = Math.min(1, Math.sqrt(sum / buf.length) * 6.5);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  function sentences(text) {
+    const parts = text.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) || [text];
+    const outS = [];
+    parts.forEach((p) => {
+      const s = p.trim(); if (!s) return;
+      if (s.length < 100 && outS.length && outS[outS.length - 1].length + s.length < 200) outS[outS.length - 1] += ' ' + s;
+      else outS.push(s);
+    });
+    return outS;
+  }
+
+  $('renderLocal').addEventListener('click', async () => {
+    const script = $('script').value.trim();
+    if (!script) return log('write a script first');
+    $('renderLocal').disabled = true; prog(4);
+    out.style.display = 'none'; cv.style.display = 'block';
+    try {
+      if (!puter.auth.isSignedIn()) await puter.auth.signIn();
+      audioCtx();
+      const stream = cv.captureStream(30);
+      const sink = actx.createMediaStreamDestination();
+      analyser.connect(sink);
+      sink.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
+      const chunks = [];
+      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4e6 });
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      const finished = new Promise((res) => {
+        rec.onstop = () => {
+          const blob = new Blob(chunks, { type: 'video/webm' });
+          const a = $('dl'); a.href = URL.createObjectURL(blob); a.style.display = 'inline';
+          a.textContent = 'Download video ↓ (' + (blob.size / 1048576).toFixed(1) + ' MB)';
+          prog(100); $('status').textContent = 'local render ready';
+          res();
+        };
+      });
+      rec.start();
+      const list = sentences(script);
+      for (let i = 0; i < list.length; i++) {
+        const line = list[i];
+        $('caps').textContent = line;
+        prog(6 + (i / list.length) * 90);
+        const el = await puter.ai.txt2speech(line, { provider: 'openai', model: 'gpt-4o-mini-tts', voice: 'alloy' });
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration * 1000 : Math.max(900, line.length * 62);
+        visemes = buildVisemes(line, dur); visStart = performance.now();
+        track(el);
+        await el.play().catch(() => {});
+        await new Promise((r) => { el.addEventListener('ended', r, { once: true }); setTimeout(r, dur + 7000); });
+      }
+      speaking = false; mouthTarget = 0; $('caps').textContent = '';
+      rec.stop();
+      await finished;
+    } catch (e) { log('local render failed: ' + e.message); }
+    finally { $('renderLocal').disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>
