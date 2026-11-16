@@ -97,6 +97,15 @@ export async function presign(key, expires = 3600) {
   return url.toString() + '?' + q.toString();
 }
 
+export async function listBuckets() {
+  const creds = await r2Creds();
+  if (!creds.endpoint || !creds.keyId || !creds.secret) throw new Error('storage is not configured');
+  const res = await s3(creds, { method: 'GET', key: '' });
+  const text = await res.text();
+  if (!res.ok) throw new Error('R2 ' + res.status + ': ' + text.slice(0, 200));
+  return [...text.matchAll(/<Name>([^<]+)<\/Name>/g)].map((m) => m[1]);
+}
+
 export async function listObjects(prefix = '', limit = 20) {
   const creds = await r2Creds();
   const query = `list-type=2&max-keys=${limit}${prefix ? '&prefix=' + encodeURIComponent(prefix) : ''}`;
