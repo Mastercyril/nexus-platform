@@ -8,11 +8,13 @@
 //   POST ?op=generate {instruction, deep, save}  QAI2 (Gemini fallback) returns ops/spec -> validate -> save
 //   GET  ?op=cron                                server-side auto-build cycle. OFF unless GAME_AUTOBUILD_CRON=1, and
 //                                                then only for CRON_SECRET / admin key. Not scheduled in vercel.json.
+// Writes and the cron route require header x-game-key or body.key matching GAME_EDIT_KEY (constant-time).
+// If GAME_EDIT_KEY is unset, those ops fail closed with 401. Reads (get, versions, schema) stay public.
 // Storage: the Nexus store (Vercel Blob, failing over to private WordPress pages on the cinlt site when Blob is down).
 export const config = { maxDuration: 300 };
 import { backend, update } from './_lib/store.js';
 import { complete, parseJsonLoose } from './_lib/llm.js';
-import { guard, body, fail, isAdmin } from './_lib/http.js';
+import { guard, body, fail, isAdmin, safeEqual } from './_lib/http.js';
 import { defaultSpec, normalizeSpec, validateSpec, applyOps, SCHEMA_BRIEF, buildJsonSchema } from './_lib/game-spec.js';
 
 const ROOT = 'nexus/game/destiny';
@@ -95,6 +97,28 @@ const AUTO_GOALS = [
 ];
 export const autoGoal = (cycle, goal) => (goal ? `${goal} (cycle ${cycle + 1}: pick ONE focused improvement not already in the spec)` : AUTO_GOALS[cycle % AUTO_GOALS.length]);
 
+const WRITE_OPS = new Set(['put', 'generate', 'rollback', 'cron']);
+
+function presentedEditKey(req, b) {
+  const raw = req.headers?.['x-game-key'];
+  const header = typeof raw === 'string' ? raw : (Array.isArray(raw) && typeof raw[0] === 'string' ? raw[0] : '');
+  const fromBody = b && typeof b.key === 'string' ? b.key : '';
+  return { header, fromBody };
+}
+
+// Fail closed when GAME_EDIT_KEY is unset. Both presentations are hashed and compared in constant time.
+function editKeyOk(req, b) {
+  const expected = process.env.GAME_EDIT_KEY;
+  if (typeof expected !== 'string' || expected.length === 0) return false;
+  const { header, fromBody } = presentedEditKey(req, b);
+  const headerOk = safeEqual(header, expected);
+  const bodyOk = safeEqual(fromBody, expected);
+  return headerOk || bodyOk;
+}
+
+function locked(res) {
+  return res.status(401).json({ ok: false, error: 'Locked: enter editor key' });
+}
 
 export default async function handler(req, res) {
   const op = req.query?.op || 'get';
@@ -109,6 +133,17 @@ export default async function handler(req, res) {
   try {
     if (op === 'versions') { const idx = await readIndex(); return res.status(200).json({ ok: true, current: idx.current, versions: idx.versions, store: backend().kind }); }
     if (op === 'schema') return res.status(200).json({ ok: true, schema: buildJsonSchema(), brief: SCHEMA_BRIEF });
+    let b = {};
+    if (WRITE_OPS.has(op)) {
+      if (req.method === 'POST') {
+        try { b = body(req); }
+        catch (e) {
+          if (!editKeyOk(req, {})) return locked(res);
+          return fail(res, e);
+        }
+      }
+      if (!editKeyOk(req, b)) return locked(res);
+    }
     if (op === 'cron') {
       if (process.env.GAME_AUTOBUILD_CRON !== '1') return res.status(200).json({ ok: true, skipped: 'GAME_AUTOBUILD_CRON is not 1 (disabled by default)' });
       if (!isAdmin(req)) return res.status(401).json({ ok: false, error: 'admin key required' });
@@ -119,7 +154,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, version: saved.version, summary: g.summary, via: g.via });
     }
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'use POST for ' + op });
-    const b = body(req);
     if (op === 'put') {
       let spec = b.spec;
       if (!spec && Array.isArray(b.ops)) spec = applyOps((await readIndex()).spec, b.ops).spec;

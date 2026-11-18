@@ -5,6 +5,8 @@ import fs from 'node:fs';
 delete process.env.BLOB_READ_WRITE_TOKEN;
 process.env.NEXUS_STORE = 'memory';
 delete process.env.GAME_AUTOBUILD_CRON;
+process.env.GAME_EDIT_KEY = 'test-edit-key';
+const EDIT = { 'x-game-key': 'test-edit-key' };
 
 const spec = await import('../api/_lib/game-spec.js');
 const llm = await import('../api/_lib/llm.js');
@@ -73,18 +75,18 @@ test('GET op=get serves the default spec with CORS * before anything is saved', 
 });
 test('put validates, versions, and rollback re-saves an old version', async () => {
   store._memoryBackend._reset();
-  const bad = await call('POST', { op: 'put' }, { spec: { props: [{ type: 'ufo' }] } });
+  const bad = await call('POST', { op: 'put' }, { spec: { props: [{ type: 'ufo' }] } }, EDIT);
   assert.equal(bad.status, 400);
-  const a = await call('POST', { op: 'put' }, { spec: { ...spec.defaultSpec(), props: [{ id: 'lamp_a', type: 'lamp', position: [2, 2] }] }, note: 'one lamp' });
+  const a = await call('POST', { op: 'put' }, { spec: { ...spec.defaultSpec(), props: [{ id: 'lamp_a', type: 'lamp', position: [2, 2] }] }, note: 'one lamp' }, EDIT);
   assert.equal(a.body.version, 1);
-  const b = await call('POST', { op: 'put' }, { ops: [{ op: 'add', path: 'props', value: { id: 'lamp_b', type: 'lamp', position: [3, 3] } }], note: 'two lamps' });
+  const b = await call('POST', { op: 'put' }, { ops: [{ op: 'add', path: 'props', value: { id: 'lamp_b', type: 'lamp', position: [3, 3] } }], note: 'two lamps' }, EDIT);
   assert.equal(b.body.version, 2);
   assert.equal(b.body.spec.props.length, 2);
   const cur = await call('GET', { op: 'get' });
   assert.equal(cur.body.version, 2);
   const v1 = await call('GET', { op: 'get', v: '1' });
   assert.equal(v1.body.spec.props.length, 1);
-  const rb = await call('POST', { op: 'rollback' }, { version: 1 });
+  const rb = await call('POST', { op: 'rollback' }, { version: 1 }, EDIT);
   assert.equal(rb.body.version, 3);
   const list = await call('GET', { op: 'versions' });
   assert.deepEqual(list.body.versions.map((v) => v.v), [3, 2, 1, 0].slice(0, list.body.versions.length).filter((v) => v > 0));
@@ -97,7 +99,7 @@ test('generate: QAI2 ops are validated and saved as a new version', async () => 
     { op: 'add', path: 'props', value: { id: 'gate_lamp', type: 'lamp', position: [4, 28] } },
     { op: 'add', path: 'props', value: { id: 'bad', type: 'teleporter', position: [0, 0] } },
   ] };
-  const r = await call('POST', { op: 'generate' }, { instruction: 'add three gaunt creatures near the asylum and a lamp' });
+  const r = await call('POST', { op: 'generate' }, { instruction: 'add three gaunt creatures near the asylum and a lamp' }, EDIT);
   assert.equal(r.status, 200);
   assert.equal(r.body.via, 'qai2');
   assert.equal(r.body.saved, true);
@@ -110,7 +112,7 @@ test('generate: QAI2 ops are validated and saved as a new version', async () => 
 test('generate deep mode plans first, then builds; auto mode uses capped goals', async () => {
   store._memoryBackend._reset(); llm._resetBreaker(); prompts.length = 0;
   reply = (messages) => (/deep Game Maker mode/.test(messages[0].content) ? '- add a fire barrel at the gate' : { summary: 'Fire at the gate.', ops: [{ op: 'add', path: 'props', value: { id: 'fire1', type: 'fire', position: [5, 26] } }] });
-  const r = await call('POST', { op: 'generate' }, { auto: true, cycle: 0, deep: true });
+  const r = await call('POST', { op: 'generate' }, { auto: true, cycle: 0, deep: true }, EDIT);
   assert.equal(r.body.saved, true);
   assert.equal(prompts.length, 2);
   assert.match(r.body.plan, /fire barrel/);
@@ -120,8 +122,60 @@ test('generate deep mode plans first, then builds; auto mode uses capped goals',
 test('generate with no change does not save; cron is off by default', async () => {
   store._memoryBackend._reset(); llm._resetBreaker();
   reply = { summary: 'nothing', ops: [] };
-  const r = await call('POST', { op: 'generate' }, { instruction: 'do nothing' });
+  const r = await call('POST', { op: 'generate' }, { instruction: 'do nothing' }, EDIT);
   assert.equal(r.body.saved, false);
-  const c = await call('GET', { op: 'cron' });
+  const lockedCron = await call('GET', { op: 'cron' });
+  assert.equal(lockedCron.status, 401);
+  const c = await call('GET', { op: 'cron' }, undefined, EDIT);
   assert.match(c.body.skipped, /disabled by default/);
+});
+
+test('writes and cron require the editor key; reads stay public; unset key fails closed', async () => {
+  store._memoryBackend._reset(); llm._resetBreaker(); prompts.length = 0;
+  const saved = process.env.GAME_EDIT_KEY;
+  process.env.GAME_EDIT_KEY = 'test-edit-key';
+  const pub = await call('GET', { op: 'get' });
+  assert.equal(pub.status, 200);
+  assert.equal(pub.body.spec.schema, 'destiny-world-spec');
+  const vers = await call('GET', { op: 'versions' });
+  assert.equal(vers.status, 200);
+  const schema = await call('GET', { op: 'schema' });
+  assert.equal(schema.status, 200);
+
+  const missing = await call('POST', { op: 'put' }, { spec: spec.defaultSpec() });
+  assert.equal(missing.status, 401);
+  assert.equal(missing.body.error, 'Locked: enter editor key');
+  const wrong = await call('POST', { op: 'generate' }, { instruction: 'add a lamp' }, { 'x-game-key': 'wrong-key' });
+  assert.equal(wrong.status, 401);
+  assert.equal(prompts.length, 0);
+  const rollback = await call('POST', { op: 'rollback' }, { version: 1 });
+  assert.equal(rollback.status, 401);
+  const cron = await call('GET', { op: 'cron' }, undefined, { 'x-game-key': 'wrong-key' });
+  assert.equal(cron.status, 401);
+
+  const byHeader = await call('POST', { op: 'put' }, { spec: spec.defaultSpec(), note: 'with header' }, EDIT);
+  assert.equal(byHeader.status, 200);
+  assert.equal(byHeader.body.version, 1);
+  const byBody = await call('POST', { op: 'rollback' }, { version: 1, key: 'test-edit-key' });
+  assert.equal(byBody.status, 200);
+  assert.equal(byBody.body.version, 2);
+  assert.equal(JSON.stringify(byBody.body).includes('test-edit-key'), false);
+
+  delete process.env.GAME_EDIT_KEY;
+  const closed = await call('POST', { op: 'put' }, { spec: spec.defaultSpec() }, EDIT);
+  assert.equal(closed.status, 401);
+  assert.equal(closed.body.error, 'Locked: enter editor key');
+  const closedCron = await call('GET', { op: 'cron' }, undefined, EDIT);
+  assert.equal(closedCron.status, 401);
+  const stillPublic = await call('GET', { op: 'get' });
+  assert.equal(stillPublic.status, 200);
+  process.env.GAME_EDIT_KEY = saved;
+});
+
+test('game maker page keeps an editor key and explains a 401', () => {
+  const html = fs.readFileSync(new URL('../game-maker/index.html', import.meta.url), 'utf8');
+  assert.match(html, /Editor key/);
+  assert.match(html, /x-game-key/);
+  assert.match(html, /localStorage/);
+  assert.match(html, /Locked: enter editor key/);
 });

@@ -38,6 +38,8 @@
   .msg .meta{display:block;color:var(--muted);font:11px var(--mono);margin-top:4px}
   form{display:flex;flex-direction:column;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
   textarea,input[type=text],input[type=number]{width:100%;background:#0e1314;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}
+  .keylab{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+  .keylab input{width:9.5rem;background:#0e1314;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font:12px var(--mono)}
   textarea{resize:vertical;min-height:64px}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px}
@@ -60,6 +62,10 @@
   <h1>Game Maker</h1>
   <span class="sub">Destiny's World · built live by QAI2</span>
   <span style="flex:1"></span>
+  <label class="keylab">Editor key
+    <input id="edit-key" type="password" autocomplete="off" spellcheck="false" placeholder="required to edit" />
+  </label>
+  <span class="pill bad" id="lock-pill" hidden>Locked: enter editor key</span>
   <span class="pill" id="qai2-pill">QAI2: checking…</span>
   <span class="pill" id="store-pill">store: …</span>
 </header>
@@ -119,13 +125,27 @@
   const gameSrc = GAME + '?spec=' + encodeURIComponent(SPEC_URL) + '&live=1';
   game.src = gameSrc; $('btn-newtab').href = gameSrc; $('spec-url').textContent = SPEC_URL;
   let current = null, busy = false, history = [];
+  const KEY_LS = 'nexus-game-edit-key';
+  function editorKey(){ return ($('edit-key').value || '').trim(); }
+  function showLocked(){ const p=$('lock-pill'); p.hidden=false; p.textContent='Locked: enter editor key'; p.className='pill bad'; }
+  $('edit-key').value = localStorage.getItem(KEY_LS) || '';
+  $('edit-key').addEventListener('input', () => {
+    const k = editorKey();
+    if (k) localStorage.setItem(KEY_LS, k); else localStorage.removeItem(KEY_LS);
+    $('lock-pill').hidden = true;
+  });
 
   function log(text, cls, meta){ const d=document.createElement('div'); d.className='msg '+cls; d.textContent=text; if(meta){const m=document.createElement('span');m.className='meta';m.textContent=meta;d.appendChild(m);} $('log').appendChild(d); $('log').scrollTop=1e9; return d; }
   function pill(id, text, cls){ const p=$(id); p.textContent=text; p.className='pill '+(cls||''); }
   async function api(op, body, opts={}){
-    const r = await fetch(API+'?op='+op, body ? {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:opts.signal} : {signal:opts.signal});
+    const headers = {};
+    const key = editorKey();
+    if (key) headers['x-game-key'] = key;
+    if (body) headers['content-type'] = 'application/json';
+    const r = await fetch(API+'?op='+op, body ? {method:'POST',headers,body:JSON.stringify(body),signal:opts.signal} : {headers, signal:opts.signal});
     let j; try{ j = await r.json(); }catch(_){ j = {ok:false,error:'HTTP '+r.status}; }
-    if(!r.ok && j.ok!==false) j.ok=false;
+    if(!r.ok) j.ok=false;
+    if(r.status===401){ j.error='Locked: enter editor key'; showLocked(); }
     return j;
   }
   function reloadWorld(){ try{ game.contentWindow.postMessage({type:'reloadWorld'}, '*'); }catch(_){} }
@@ -158,7 +178,7 @@
         const pv=document.createElement('button'); pv.textContent='preview'; pv.title='Show this version in the game without saving';
         pv.onclick=async()=>{ const r=await fetch(API+'?op=get&v='+v.v).then(r=>r.json()).catch(()=>null); if(r&&r.spec){ previewSpec(r.spec); log('Previewing v'+v.v+' in the game (not saved). Reload world to go back.','sys'); } };
         const rb=document.createElement('button'); rb.textContent='rollback';
-        rb.onclick=async()=>{ if(busy) return; if(!confirm('Make v'+v.v+' the current world? (history is kept)')) return; const r=await api('rollback',{version:v.v}); if(r.ok){ log('Rolled back to v'+v.v+' → saved as v'+r.version+'.','sys'); reloadWorld(); loadVersions(); } else log('Rollback failed: '+(r.error||'?'),'sys'); };
+        rb.onclick=async()=>{ if(busy) return; if(!confirm('Make v'+v.v+' the current world? (history is kept)')) return; const r=await api('rollback',{version:v.v}); if(r.ok){ log('Rolled back to v'+v.v+' → saved as v'+r.version+'.','sys'); reloadWorld(); loadVersions(); } else log(r.error==='Locked: enter editor key' ? 'Locked: enter editor key' : ('Rollback failed: '+(r.error||'?')),'sys'); };
         row.appendChild(pv); row.appendChild(rb);
       }
       box.appendChild(row);
@@ -174,7 +194,7 @@
     try{
       const j = await api('generate', auto ? {auto:true, cycle, goal, deep:true, history} : {instruction, deep, history});
       clearInterval(tick); wait.remove();
-      if(!j.ok){ log('Could not build that: '+(j.error||'unknown error'), 'ai'); return j; }
+      if(!j.ok){ log(j.error==='Locked: enter editor key' ? 'Locked: enter editor key' : ('Could not build that: '+(j.error||'unknown error')), 'ai'); return j; }
       const lines = [];
       lines.push(j.summary || 'Change generated.');
       if(j.plan) lines.push('\nPlan:\n'+j.plan);
