@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Game Maker — Destiny's World · NEXUS</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%2307080c'/><path d='M26 74V26h14l20 32V26h14v48H60L40 42v32z' fill='%239ec4c8'/></svg>">
+<style>
+  :root{--bg:#0b0e0f;--bg2:#0f1314;--surface:#151b1c;--line:#243032;--text:#dfe9e6;--muted:#8fa3a0;--accent:#3fb0a0;--accent2:#6fd6c4;--warn:#d9a441;--bad:#d96060;--good:#5cc98a;
+    --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;--body:Inter,system-ui,-apple-system,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#12302b 0,transparent 60%),var(--bg);color:var(--text);font:15px/1.5 var(--body);min-height:100dvh}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,14,15,.9);backdrop-filter:blur(8px);z-index:5}
+  header a{color:var(--muted);text-decoration:none}header a:hover{color:var(--accent2)}
+  header h1{font-size:16px;margin:0;letter-spacing:.02em}header .sub{color:var(--muted);font-size:13px}
+  .pill{font:12px var(--mono);padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+  .pill.ok{color:var(--good);border-color:#285c40}.pill.busy{color:var(--warn);border-color:#5c4a28}.pill.bad{color:var(--bad);border-color:#5c2828}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;padding:14px;max-width:1700px;margin:0 auto}
+  @media (max-width:1100px){main{grid-template-columns:1fr}}
+  section{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  section h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0;padding:10px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  section h2 .grow{flex:1}
+  #game-wrap{position:relative;aspect-ratio:16/9;background:#000}
+  #game{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
+  #game-wrap:fullscreen{aspect-ratio:auto}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+  .bar .status{font:12px var(--mono);color:var(--muted);flex:1;min-width:200px}
+  button,.btn{background:#1d2a2b;color:var(--text);border:1px solid #2c3d3f;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none}
+  button:hover,.btn:hover{border-color:var(--accent)}button.primary{background:var(--accent);border-color:var(--accent);color:#06100e;font-weight:600}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .hint{color:var(--muted);font-size:12px;padding:0 14px 12px}
+  .side{display:flex;flex-direction:column;gap:14px;min-width:0}
+  #log{height:340px;overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+  .msg{padding:8px 10px;border-radius:10px;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
+  .msg.user{background:#1b3330;align-self:flex-end;max-width:90%}
+  .msg.ai{background:#161f20;border:1px solid var(--line)}
+  .msg.sys{color:var(--muted);font:12px var(--mono)}
+  .msg .meta{display:block;color:var(--muted);font:11px var(--mono);margin-top:4px}
+  form{display:flex;flex-direction:column;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+  textarea,input[type=text],input[type=number]{width:100%;background:#0e1314;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}
+  textarea{resize:vertical;min-height:64px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px}
+  .grid2 label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px}
+  #versions{max-height:260px;overflow:auto}
+  .ver{display:flex;gap:8px;align-items:flex-start;padding:8px 14px;border-bottom:1px solid #1c2526;font-size:13px}
+  .ver .v{font:12px var(--mono);color:var(--accent2);min-width:34px}.ver .n{flex:1;min-width:0}.ver .n small{display:block;color:var(--muted);font:11px var(--mono)}
+  .ver.cur{background:#132422}
+  .ver button{padding:3px 8px;font-size:12px}
+  .switch{position:relative;width:40px;height:22px;flex:none}.switch input{opacity:0;width:0;height:0}
+  .switch span{position:absolute;inset:0;background:#2a3536;border-radius:99px;transition:.2s;cursor:pointer}
+  .switch span:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#cfe;border-radius:50%;transition:.2s}
+  .switch input:checked+span{background:var(--accent)}.switch input:checked+span:before{transform:translateX(18px)}
+  code{font-family:var(--mono);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <a href="/" title="Back to Nexus">← NEXUS</a>
+  <h1>Game Maker</h1>
+  <span class="sub">Destiny's World · built live by QAI2</span>
+  <span style="flex:1"></span>
+  <span class="pill" id="qai2-pill">QAI2: checking…</span>
+  <span class="pill" id="store-pill">store: …</span>
+</header>
+<main>
+  <section aria-label="Playable game">
+    <h2>Play Destiny's World <span class="grow"></span><span class="pill" id="world-pill">world: loading…</span></h2>
+    <div id="game-wrap">
+      <iframe id="game" title="Destiny's World (Unity WebGL)" allow="fullscreen; autoplay; gamepad; pointer-lock" allowfullscreen></iframe>
+    </div>
+    <div class="bar">
+      <button class="primary" id="btn-full">⛶ Fullscreen</button>
+      <button id="btn-reload-world" title="Re-fetch the current spec inside the running game">↻ Reload world</button>
+      <button id="btn-restart" title="Restart the whole game">Restart game</button>
+      <a class="btn" id="btn-newtab" target="_blank" rel="noopener">Open in new tab ↗</a>
+      <span class="status" id="game-status">Click the game to play. WASD move · mouse look · Shift sprint · E interact · Tab journal · B build · L flashlight · Esc release mouse.</span>
+    </div>
+    <p class="hint">The game reads its world from <code id="spec-url"></code>. Every saved version reloads here in place, and the game also checks for changes every 15 s.</p>
+  </section>
+
+  <div class="side">
+    <section aria-label="QAI2 chat">
+      <h2>Tell QAI2 what to build</h2>
+      <div id="log" aria-live="polite"></div>
+      <form id="chat">
+        <textarea id="instruction" placeholder="e.g. Add three gaunt creatures near the asylum gate and two flickering lamps by the precinct" required></textarea>
+        <div class="row">
+          <label><input type="checkbox" id="deep" /> Deep mode (plan first, slower)</label>
+          <span style="flex:1"></span>
+          <button class="primary" id="send" type="submit">Build it</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-label="Auto-build">
+      <h2>Auto-build <span class="grow"></span><label class="switch" title="Run deep-mode improvement cycles while this page is open"><input type="checkbox" id="auto" /><span></span></label></h2>
+      <div class="grid2">
+        <label>Every (minutes)<input type="number" id="auto-every" min="2" max="120" value="10" /></label>
+        <label>Max cycles<input type="number" id="auto-max" min="1" max="24" value="6" /></label>
+      </div>
+      <div style="padding:0 14px 10px"><input type="text" id="auto-goal" placeholder="Optional goal, e.g. build out the asylum grounds" /></div>
+      <p class="hint" id="auto-status">Off. Each cycle: plan → generate change → validate → save version → reload game. Stops after the max cycles or when you close this page, so QAI2 is only used while you're here.</p>
+    </section>
+
+    <section aria-label="Versions">
+      <h2>Versions <span class="grow"></span><button id="btn-refresh" style="padding:3px 8px;font-size:12px">refresh</button></h2>
+      <div id="versions"></div>
+    </section>
+  </div>
+</main>
+<script>
+(function(){
+  const GAME = 'https://destinys-world-unity.vercel.app/';
+  const API = '/api/game';
+  const SPEC_URL = location.origin + API + '?op=get'; // wrapper {version, spec}: the game shows the saved version number
+  const $ = (id) => document.getElementById(id);
+  const game = $('game');
+  const gameSrc = GAME + '?spec=' + encodeURIComponent(SPEC_URL) + '&live=1';
+  game.src = gameSrc; $('btn-newtab').href = gameSrc; $('spec-url').textContent = SPEC_URL;
+  let current = null, busy = false, history = [];
+
+  function log(text, cls, meta){ const d=document.createElement('div'); d.className='msg '+cls; d.textContent=text; if(meta){const m=document.createElement('span');m.className='meta';m.textContent=meta;d.appendChild(m);} $('log').appendChild(d); $('log').scrollTop=1e9; return d; }
+  function pill(id, text, cls){ const p=$(id); p.textContent=text; p.className='pill '+(cls||''); }
+  async function api(op, body, opts={}){
+    const r = await fetch(API+'?op='+op, body ? {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:opts.signal} : {signal:opts.signal});
+    let j; try{ j = await r.json(); }catch(_){ j = {ok:false,error:'HTTP '+r.status}; }
+    if(!r.ok && j.ok!==false) j.ok=false;
+    return j;
+  }
+  function reloadWorld(){ try{ game.contentWindow.postMessage({type:'reloadWorld'}, '*'); }catch(_){} }
+  function previewSpec(spec){ try{ game.contentWindow.postMessage({type:'setSpec', spec}, '*'); }catch(_){} }
+
+  // game -> page status
+  window.addEventListener('message', (e) => {
+    const d = e.data; if(!d || typeof d!=='object') return;
+    if(d.type==='worldLoaded') pill('world-pill', 'world: '+d.detail+' · lamps+'+d.lamps+' · creatures+'+d.creatures, 'ok');
+    if(d.type==='worldError') pill('world-pill', 'world error: '+String(d.detail||'').slice(0,60), 'bad');
+  });
+
+  $('btn-full').onclick = () => { const w=$('game-wrap'); (w.requestFullscreen||w.webkitRequestFullscreen||function(){}).call(w); setTimeout(()=>game.focus(),200); };
+  $('btn-reload-world').onclick = reloadWorld;
+  $('btn-restart').onclick = () => { game.src = gameSrc + '&r=' + Date.now(); pill('world-pill','world: loading…'); };
+
+  async function loadVersions(){
+    const j = await api('versions').catch(()=>({ok:false}));
+    if(!j.ok){ $('versions').innerHTML='<div class="ver">Could not load versions.</div>'; return; }
+    current = j.current; pill('store-pill', 'store: '+(j.store||'?'), /wordpress|blob/.test(j.store||'')?'ok':'');
+    const box = $('versions'); box.innerHTML='';
+    for(const v of j.versions){
+      const row=document.createElement('div'); row.className='ver'+(v.v===j.current?' cur':'');
+      const c=v.counts||{};
+      row.innerHTML='<span class="v">v'+v.v+'</span><span class="n"></span>';
+      row.querySelector('.n').textContent = v.note || v.source;
+      const small=document.createElement('small'); small.textContent=(v.at?new Date(v.at).toLocaleString():'built-in')+' · '+v.source+(v.via?' · '+v.via:'')+' · '+(c.props||0)+' props, '+(c.creatures||0)+' creatures, '+(c.buildings||0)+' buildings';
+      row.querySelector('.n').appendChild(small);
+      if(v.v!==j.current){
+        const pv=document.createElement('button'); pv.textContent='preview'; pv.title='Show this version in the game without saving';
+        pv.onclick=async()=>{ const r=await fetch(API+'?op=get&v='+v.v).then(r=>r.json()).catch(()=>null); if(r&&r.spec){ previewSpec(r.spec); log('Previewing v'+v.v+' in the game (not saved). Reload world to go back.','sys'); } };
+        const rb=document.createElement('button'); rb.textContent='rollback';
+        rb.onclick=async()=>{ if(busy) return; if(!confirm('Make v'+v.v+' the current world? (history is kept)')) return; const r=await api('rollback',{version:v.v}); if(r.ok){ log('Rolled back to v'+v.v+' → saved as v'+r.version+'.','sys'); reloadWorld(); loadVersions(); } else log('Rollback failed: '+(r.error||'?'),'sys'); };
+        row.appendChild(pv); row.appendChild(rb);
+      }
+      box.appendChild(row);
+    }
+  }
+  $('btn-refresh').onclick = loadVersions;
+
+  async function build(instruction, {deep=false, auto=false, cycle=0, goal=''}={}){
+    busy = true; $('send').disabled = true;
+    const t0 = Date.now();
+    const wait = log('QAI2 is building… 0s', 'sys');
+    const tick = setInterval(()=>{ wait.textContent='QAI2 is building'+(deep?' (deep: plan → generate)':'')+'… '+Math.round((Date.now()-t0)/1000)+'s (a cold QAI2 can take 1–2 min)'; }, 1000);
+    try{
+      const j = await api('generate', auto ? {auto:true, cycle, goal, deep:true, history} : {instruction, deep, history});
+      clearInterval(tick); wait.remove();
+      if(!j.ok){ log('Could not build that: '+(j.error||'unknown error'), 'ai'); return j; }
+      const lines = [];
+      lines.push(j.summary || 'Change generated.');
+      if(j.plan) lines.push('\nPlan:\n'+j.plan);
+      if(j.applied && j.applied.length) lines.push('\nApplied: '+j.applied.join(', '));
+      if(j.rejected && j.rejected.length) lines.push('Skipped '+j.rejected.length+' invalid op(s).');
+      if(j.errors && j.errors.length) lines.push('Fixed by validator: '+j.errors.slice(0,3).join('; '));
+      if(j.warnings && j.warnings.length) lines.push('Notes: '+j.warnings.slice(0,3).join('; '));
+      if(!j.changed) lines.push('Nothing changed in the world, so no new version was saved.');
+      log(lines.join('\n'), 'ai', (j.saved?'saved v'+j.version+' · ':'')+'via '+(j.via||'?')+' · '+Math.round((j.ms||0)/1000)+'s');
+      history.push({role:'user',content:auto?('[auto] '+j.instruction):instruction},{role:'assistant',content:j.summary||''}); history=history.slice(-8);
+      if(j.saved){ reloadWorld(); loadVersions(); }
+      pill('qai2-pill', 'QAI2: '+(j.via==='qai2'?'answered':'fallback ('+j.via+')'), j.via==='qai2'?'ok':'busy');
+      return j;
+    }catch(e){ clearInterval(tick); wait.remove(); log('Request failed: '+e.message,'sys'); return {ok:false}; }
+    finally{ busy=false; $('send').disabled=false; }
+  }
+
+  $('chat').onsubmit = async (e) => {
+    e.preventDefault(); if(busy) return;
+    const text = $('instruction').value.trim(); if(!text) return;
+    log(text, 'user'); $('instruction').value='';
+    await build(text, {deep: $('deep').checked});
+  };
+  $('instruction').addEventListener('keydown', (e)=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) $('chat').requestSubmit(); });
+
+  // Auto-build: deep-mode cycles while this page is open, capped.
+  let autoTimer=null, autoCycle=0, autoNext=0, autoCount=null;
+  function autoStatus(t){ $('auto-status').textContent=t; }
+  async function autoRun(){
+    if(!$('auto').checked) return;
+    const max = Math.max(1, Math.min(24, +$('auto-max').value||6));
+    if(autoCycle>=max){ $('auto').checked=false; stopAuto('Done: '+max+' cycle(s) finished. Turn it on again for more.'); return; }
+    if(busy){ autoTimer=setTimeout(autoRun, 5000); return; }
+    autoStatus('Cycle '+(autoCycle+1)+' of '+max+': QAI2 is planning and building…');
+    const j = await build('', {auto:true, cycle:autoCycle, goal:$('auto-goal').value.trim()});
+    autoCycle++;
+    if(!$('auto').checked) return;
+    if(autoCycle>=max){ $('auto').checked=false; stopAuto('Done: '+max+' cycle(s) finished'+(j&&j.saved?' (last saved v'+j.version+')':'')+'.'); return; }
+    const every = Math.max(2, Math.min(120, +$('auto-every').value||10))*60e3;
+    autoNext = Date.now()+every;
+    clearInterval(autoCount); autoCount=setInterval(()=>{ const s=Math.max(0,Math.round((autoNext-Date.now())/1000)); autoStatus('Cycle '+autoCycle+' of '+max+' done'+(j&&j.saved?' (saved v'+j.version+')':'')+'. Next cycle in '+Math.floor(s/60)+'m '+(s%60)+'s.'); }, 1000);
+    autoTimer=setTimeout(autoRun, every);
+  }
+  function stopAuto(msg){ clearTimeout(autoTimer); clearInterval(autoCount); autoTimer=null; autoStatus(msg||'Off.'); }
+  $('auto').onchange = () => { if($('auto').checked){ autoCycle=0; log('Auto-build on: up to '+($('auto-max').value||6)+' deep cycles, every '+($('auto-every').value||10)+' min, while this page is open.','sys'); autoRun(); } else stopAuto('Off (stopped by you after '+autoCycle+' cycle(s)).'); };
+
+  // wake QAI2 on demand (only because someone opened the Game Maker)
+  fetch('/api/runner?op=warm').then(r=>r.json()).then(j=>pill('qai2-pill','QAI2: '+(j.ok&&(j.warm||j.ready||j.ok)?'awake':'waking'), j.ok?'ok':'busy')).catch(()=>pill('qai2-pill','QAI2: waking (Gemini covers)','busy'));
+  pill('qai2-pill','QAI2: waking…','busy');
+  log('Describe what to add or change in Destiny\'s World. QAI2 edits the world spec, the server checks it, and the game reloads right here.', 'sys');
+  loadVersions();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,401 @@
+{
+  "schema": "destiny-world-spec",
+  "version": 1,
+  "name": "Thornhaven — Asylum Road (sample)",
+  "notes": "Sample spec used to verify the Unity loader: extra lamps, gaunt creatures, an asylum at the north end.",
+  "seed": 4242,
+  "base": {
+    "keepDefaultBlock": true,
+    "keepDefaultEnemy": true
+  },
+  "atmosphere": {
+    "timeOfDay": 2,
+    "fogDensity": 0.045,
+    "fogColor": "#0b1f1c",
+    "ambient": "#0c1a17",
+    "rain": 1,
+    "moonIntensity": 0.35,
+    "grade": {
+      "filter": "#bfeee0",
+      "saturation": -30,
+      "contrast": 22,
+      "exposure": -0.1,
+      "grain": 0.45,
+      "vignette": 0.42
+    }
+  },
+  "buildings": [
+    {
+      "id": "st_dymphna_asylum",
+      "type": "asylum",
+      "position": [
+        0,
+        33
+      ],
+      "size": [
+        24,
+        13,
+        7
+      ],
+      "rotation": 0,
+      "style": "stone",
+      "decay": 0.85,
+      "windowsLit": 0.12
+    },
+    {
+      "id": "chapel_ruin",
+      "type": "ruin",
+      "position": [
+        -27,
+        8
+      ],
+      "size": [
+        9,
+        9,
+        10
+      ],
+      "rotation": 0,
+      "style": "gothic",
+      "decay": 1,
+      "windowsLit": 0.15
+    },
+    {
+      "id": "pawn_shop",
+      "type": "shop",
+      "position": [
+        27,
+        -6
+      ],
+      "size": [
+        9,
+        7,
+        9
+      ],
+      "rotation": 270,
+      "style": "brick",
+      "decay": 0.5,
+      "windowsLit": 0.4
+    }
+  ],
+  "props": [
+    {
+      "id": "extra_lamp_1",
+      "type": "lamp",
+      "position": [
+        -4,
+        -16
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "color": "#ffd08a",
+      "flicker": true,
+      "intensity": 3.2
+    },
+    {
+      "id": "extra_lamp_2",
+      "type": "lamp",
+      "position": [
+        4,
+        -9
+      ],
+      "rotation": 180,
+      "scale": 1,
+      "color": "#9ff5e0",
+      "flicker": true,
+      "intensity": 3.2
+    },
+    {
+      "id": "extra_lamp_3",
+      "type": "lamp",
+      "position": [
+        -4,
+        -1
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "color": "#ffd08a",
+      "flicker": true,
+      "intensity": 3.2
+    },
+    {
+      "id": "extra_lamp_4",
+      "type": "lamp",
+      "position": [
+        4,
+        7
+      ],
+      "rotation": 180,
+      "scale": 1,
+      "color": "#9ff5e0",
+      "flicker": true,
+      "intensity": 3.2
+    },
+    {
+      "id": "extra_lamp_5",
+      "type": "lamp",
+      "position": [
+        -4,
+        15
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "color": "#ffd08a",
+      "flicker": true,
+      "intensity": 3.2
+    },
+    {
+      "id": "extra_lamp_6",
+      "type": "lamp",
+      "position": [
+        4,
+        23
+      ],
+      "rotation": 180,
+      "scale": 1,
+      "color": "#9ff5e0",
+      "flicker": true,
+      "intensity": 3.2
+    },
+    {
+      "id": "gate_barricade_l",
+      "type": "barricade",
+      "position": [
+        -3,
+        27
+      ],
+      "rotation": 8,
+      "scale": 1,
+      "color": "",
+      "flicker": true,
+      "intensity": 2.6
+    },
+    {
+      "id": "gate_barricade_r",
+      "type": "barricade",
+      "position": [
+        3,
+        27.5
+      ],
+      "rotation": -6,
+      "scale": 1,
+      "color": "",
+      "flicker": true,
+      "intensity": 2.6
+    },
+    {
+      "id": "drum_fire",
+      "type": "fire",
+      "position": [
+        5.5,
+        26
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "color": "",
+      "flicker": true,
+      "intensity": 3
+    },
+    {
+      "id": "rubble_1",
+      "type": "debris",
+      "position": [
+        -1.5,
+        12
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "color": "",
+      "flicker": true,
+      "intensity": 2.6
+    },
+    {
+      "id": "rubble_2",
+      "type": "debris",
+      "position": [
+        2,
+        -4
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "color": "",
+      "flicker": true,
+      "intensity": 2.6
+    },
+    {
+      "id": "abandoned_gurney",
+      "type": "gurney",
+      "position": [
+        -5,
+        29
+      ],
+      "rotation": 30,
+      "scale": 1,
+      "color": "",
+      "flicker": true,
+      "intensity": 2.6
+    },
+    {
+      "id": "wheelchair_1",
+      "type": "wheelchair",
+      "position": [
+        6.5,
+        30
+      ],
+      "rotation": 200,
+      "scale": 1,
+      "color": "",
+      "flicker": true,
+      "intensity": 2.6
+    },
+    {
+      "id": "bodybag_1",
+      "type": "bodybag",
+      "position": [
+        -6,
+        21
+      ],
+      "rotation": 75,
+      "scale": 1,
+      "color": "",
+      "flicker": true,
+      "intensity": 2.6
+    },
+    {
+      "id": "warning_sign",
+      "type": "sign",
+      "position": [
+        -7.5,
+        25
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "color": "#c43b2a",
+      "flicker": true,
+      "intensity": 2.6
+    }
+  ],
+  "creatures": [
+    {
+      "id": "asylum_gaunts",
+      "type": "gaunt",
+      "count": 3,
+      "spawn": {
+        "center": [
+          0,
+          29
+        ],
+        "radius": 4
+      },
+      "aggression": 0.7,
+      "speed": 3,
+      "health": 70,
+      "damage": 14,
+      "patrol": [
+        [
+          -5,
+          28
+        ],
+        [
+          5,
+          28
+        ],
+        [
+          0,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "drain_crawlers",
+      "type": "crawler",
+      "count": 2,
+      "spawn": {
+        "center": [
+          6,
+          2
+        ],
+        "radius": 3
+      },
+      "aggression": 0.5,
+      "speed": 4.2,
+      "health": 40,
+      "damage": 10,
+      "patrol": []
+    }
+  ],
+  "npcs": [
+    {
+      "id": "sister_maren",
+      "name": "Sister Maren",
+      "outfit": "priest",
+      "position": [
+        -7.5,
+        -12
+      ],
+      "rotation": 90,
+      "dialogue": [
+        "They took the patients north, to St. Dymphna.",
+        "Do not follow the humming.",
+        "The lamps keep them back. Mostly."
+      ]
+    }
+  ],
+  "pickups": [
+    {
+      "id": "intake_ledger",
+      "kind": "fragment",
+      "fragmentId": "F03",
+      "title": "Fragment 03 — Intake Ledger",
+      "text": "Every patient was admitted tomorrow.",
+      "position": [
+        -5,
+        29.5
+      ]
+    },
+    {
+      "id": "orderly_note",
+      "kind": "note",
+      "fragmentId": "",
+      "title": "Orderly's Note",
+      "text": "Lock the east ward. The thin ones can hear heartbeats.",
+      "position": [
+        6.5,
+        29
+      ]
+    },
+    {
+      "id": "med_kit",
+      "kind": "health",
+      "fragmentId": "",
+      "title": "Field Med Kit",
+      "text": "",
+      "position": [
+        -7,
+        -12.5
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "reach_asylum",
+      "title": "Search the asylum gate",
+      "description": "Find what the orderlies left behind at St. Dymphna.",
+      "requires": [
+        "intake_ledger",
+        "orderly_note"
+      ]
+    }
+  ],
+  "player": {
+    "spawn": [
+      -6.5,
+      -24
+    ],
+    "yaw": 18,
+    "maxHealth": 120,
+    "walkSpeed": 4.2,
+    "sprintSpeed": 7.2,
+    "flashlight": true,
+    "maxPlacements": 8
+  }
+}

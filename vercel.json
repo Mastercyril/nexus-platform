@@ -42,6 +42,9 @@
       "maxDuration": 300,
       "includeFiles": "api/_lib/seed.json"
     },
+    "api/game.js": {
+      "maxDuration": 300
+    },
     "api/quantum.js": {
       "maxDuration": 60
     },

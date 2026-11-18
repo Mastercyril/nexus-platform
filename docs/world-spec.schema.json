@@ -1,0 +1,548 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/docs/world-spec.schema.json",
+  "title": "Destiny's World — world spec",
+  "description": "Data file QAI2 edits; the Unity WebGL build loads it at startup / on reload. Server normalizes (clamps, caps, drops unknown keys) before saving.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "destiny-world-spec"
+    },
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 600
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keepDefaultBlock": {
+          "type": "boolean",
+          "default": true
+        },
+        "keepDefaultEnemy": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "atmosphere": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeOfDay": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24,
+          "default": 23.5
+        },
+        "fogDensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.15,
+          "default": 0.032
+        },
+        "fogColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "ambient": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "rain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.8
+        },
+        "moonIntensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 0.25
+        },
+        "grade": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "filter": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "saturation": {
+              "type": "number",
+              "minimum": -100,
+              "maximum": 50,
+              "default": -18
+            },
+            "contrast": {
+              "type": "number",
+              "minimum": -50,
+              "maximum": 60,
+              "default": 14
+            },
+            "exposure": {
+              "type": "number",
+              "minimum": -3,
+              "maximum": 2,
+              "default": -0.15
+            },
+            "grain": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.28
+            },
+            "vignette": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.32
+            }
+          }
+        }
+      }
+    },
+    "buildings": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "position"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,40}$"
+          },
+          "type": {
+            "enum": [
+              "rowhouse",
+              "tower",
+              "asylum",
+              "church",
+              "warehouse",
+              "ruin",
+              "shop"
+            ]
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -38,
+              "maximum": 38
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, z] metres"
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "[width 2-30, height 2-40, depth 2-30]"
+          },
+          "rotation": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "default": 0
+          },
+          "style": {
+            "enum": [
+              "gothic",
+              "brick",
+              "concrete",
+              "wood",
+              "stone"
+            ]
+          },
+          "decay": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.6
+          },
+          "windowsLit": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.15
+          }
+        }
+      }
+    },
+    "props": {
+      "type": "array",
+      "maxItems": 120,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "position"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,40}$"
+          },
+          "type": {
+            "enum": [
+              "lamp",
+              "barricade",
+              "debris",
+              "car",
+              "crate",
+              "barrel",
+              "fence",
+              "bench",
+              "bodybag",
+              "gurney",
+              "wheelchair",
+              "sign",
+              "fire"
+            ]
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -38,
+              "maximum": 38
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, z] metres"
+          },
+          "rotation": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "default": 0
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4,
+            "default": 1
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              {
+                "const": ""
+              }
+            ]
+          },
+          "flicker": {
+            "type": "boolean",
+            "default": true
+          },
+          "intensity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 8,
+            "default": 2.6,
+            "description": "light intensity for lamp/fire"
+          }
+        }
+      }
+    },
+    "creatures": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "at most 16 creatures in total",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,40}$"
+          },
+          "type": {
+            "enum": [
+              "ancient_one",
+              "gaunt",
+              "crawler",
+              "wraith"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8,
+            "default": 1
+          },
+          "spawn": {
+            "type": "object",
+            "properties": {
+              "center": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -38,
+                  "maximum": 38
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[x, z] metres"
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20,
+                "default": 4
+              }
+            }
+          },
+          "aggression": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.6,
+            "description": "scales detection range/FOV"
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 8,
+            "default": 3.4
+          },
+          "health": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 500,
+            "default": 80
+          },
+          "damage": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 60,
+            "default": 18
+          },
+          "patrol": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -38,
+                "maximum": 38
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[x, z] metres"
+            }
+          }
+        }
+      }
+    },
+    "npcs": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,40}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "outfit": {
+            "enum": [
+              "civilian",
+              "police",
+              "patient",
+              "doctor",
+              "priest"
+            ]
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -38,
+              "maximum": 38
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, z] metres"
+          },
+          "rotation": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "default": 0
+          },
+          "dialogue": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "maxLength": 600
+            }
+          }
+        }
+      }
+    },
+    "pickups": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,40}$"
+          },
+          "kind": {
+            "enum": [
+              "fragment",
+              "note",
+              "health",
+              "battery"
+            ]
+          },
+          "fragmentId": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -38,
+              "maximum": 38
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, z] metres"
+          }
+        }
+      }
+    },
+    "objectives": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,40}$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "requires": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{1,40}$"
+            },
+            "description": "pickup ids"
+          }
+        }
+      }
+    },
+    "player": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spawn": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -38,
+            "maximum": 38
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[x, z] metres"
+        },
+        "yaw": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360,
+          "default": 18
+        },
+        "maxHealth": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 500,
+          "default": 100
+        },
+        "walkSpeed": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 4.2
+        },
+        "sprintSpeed": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 14,
+          "default": 7
+        },
+        "flashlight": {
+          "type": "boolean",
+          "default": true
+        },
+        "maxPlacements": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20,
+          "default": 6
+        }
+      }
+    }
+  }
+}
