@@ -99,6 +99,7 @@
 
   /* ---------- live face panel (only when a replica is configured) ---------- */
   async function face() {
+    if (window.NexusFace && typeof window.NexusFace.open === 'function') { var oldp = document.getElementById('presence-face'); if (oldp) oldp.remove(); window.NexusFace.open(); return; }
     var old = document.getElementById('presence-face'); if (old) { old.remove(); return; }
     var panel = el('div', 'position:fixed;right:16px;bottom:16px;width:360px;background:#0f0f18;border:1px solid #2b2b44;border-radius:14px;padding:12px;z-index:9999;color:#e8e8f2;font:13px/1.5 system-ui,sans-serif');
     panel.id = 'presence-face';
@@ -149,7 +150,7 @@
       }, 'Speak answers out loud');
       window.NexusMenu.add('VOICE', 'Talk', function () { talk(); }, 'Dictate your question');
       window.NexusMenu.add('SESSION', 'Archive', function () { archivePanel(); }, 'Saved sessions');
-      window.NexusMenu.add('SESSION', 'Face', function () { face(); }, 'Live face panel');
+      window.NexusMenu.add('SESSION', 'Face to face with Q', function () { face(); }, 'Live face panel');
       var mode = window.NexusMenu.add('ROUTE', 'Route: ' + (cfg.mode || 'fast'), function () {
         var order = ['fast', 'deep', 'math', 'research'];
         var next = order[(order.indexOf(cfg.mode || 'fast') + 1) % order.length];
