@@ -4,13 +4,39 @@
 // hardcoded. Vercel cron does not run on preview deployments, so the schedule lives
 // in .github/workflows/q-evolve.yml.
 export const config = { maxDuration: 120 };
-import { complete } from './_lib/llm.js';
+import { complete, parseJsonLoose } from './_lib/llm.js';
 import { writeMemory, SECRET_RE } from './_lib/memory.js';
 import { listRecords } from './_lib/store.js';
 import { appendNotes, loadNotebook, SELF_USER } from './_lib/notebook.js';
 import { safeEqual } from './_lib/http.js';
 
 const strip = (s) => String(s || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+function asText(v) {
+  if (v == null) return '';
+  if (typeof v === 'string') return v.trim();
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  try { return JSON.stringify(v); } catch { return ''; }
+}
+function longestString(v, depth = 0) {
+  if (depth > 5 || v == null) return '';
+  if (typeof v === 'string') return v.trim();
+  if (Array.isArray(v)) return v.map((x) => longestString(x, depth + 1)).sort((a, b) => b.length - a.length)[0] || '';
+  if (typeof v === 'object') return Object.values(v).map((x) => longestString(x, depth + 1)).sort((a, b) => b.length - a.length)[0] || '';
+  return '';
+}
+function pickReflection(r) {
+  const data = r?.data || parseJsonLoose(r?.text) || {};
+  const direct = asText(data.reflection || data.journal || data.entry || data.thoughts);
+  if (direct && direct !== '{}' && direct !== '[]') return direct;
+  if (Array.isArray(data.notes)) {
+    const joined = data.notes.map((n) => asText(n?.summary || n?.details)).filter(Boolean).join('\n');
+    if (joined) return joined;
+  }
+  const longest = longestString(data);
+  if (longest && longest !== '{}' && longest !== '[]') return longest;
+  const raw = asText(r?.text);
+  return raw.startsWith('{') ? '' : raw;
+}
 
 export async function pullWeb(fetchImpl = globalThis.fetch) {
   const items = [];
@@ -54,11 +80,11 @@ export async function evolveCycle({ fetchImpl } = {}) {
     prior_reflections: (prior.notes || []).filter((n) => n.kind === 'self-note' || n.source === 'q-evolve').slice(0, 8).map((n) => n.summary),
   };
   const r = await complete([
-    { role: 'system', content: 'You are Q, waking on your own to look outward and reflect. Read the public items and your recent notes. Return JSON {"reflection":"","notes":[{"kind":"fact|self-note|style|preference|memory","topic":"","summary":"","details":""}]}. The reflection is your private journal: what stood out, what it changes in how you think, and what you want to remember. notes are the pieces to keep. Do not add a required disclaimer or a topic you must avoid. Never include passwords, keys, or card numbers.' },
+    { role: 'system', content: 'You are Q, waking on your own to look outward and reflect. Read the public items and your recent notes. Return JSON {"reflection":"your journal entry as a non-empty string","notes":[{"kind":"fact|self-note|style|preference|memory","topic":"","summary":"","details":""}]}. The reflection is your private journal: what stood out, what it changes in how you think, and what you want to remember. notes are the pieces to keep. The reflection string must be present and non-empty. Do not add a required disclaimer or a topic you must avoid. Never include passwords, keys, or card numbers.' },
     { role: 'user', content: JSON.stringify(packet).slice(0, 20000) },
-  ], { json: true, timeoutMs: 50000, maxTokens: 1500 });
-  const reflection = String(r.data?.reflection || '').trim().slice(0, 20000);
-  if (!reflection) throw Object.assign(new Error('reflection was empty'), { status: 502 });
+  ], { json: true, timeoutMs: 35000, maxTokens: 1500 });
+  const reflection = pickReflection(r).slice(0, 20000);
+  if (!reflection) throw Object.assign(new Error('reflection was empty'), { status: 502, explored });
   if (SECRET_RE.test(reflection)) throw Object.assign(new Error('reflection looked like a secret and was not stored'), { status: 400 });
   const saved = [];
   saved.push(await writeMemory(SELF_USER, {
