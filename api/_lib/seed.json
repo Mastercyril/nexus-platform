@@ -212,7 +212,9 @@
         "preference",
         "profile",
         "episode",
-        "project"
+        "project",
+        "style",
+        "self-note"
       ],
       "importance": [
         "low",

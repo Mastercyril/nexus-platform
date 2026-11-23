@@ -4,7 +4,8 @@
  * photo-real frames (base + viseme/blink patches), the brain is Nexus itself
  * (window.NexusSend → QAI2 on Modal, backup model if QAI2 is down), voice is the
  * browser's speech recognition + speech synthesis.
- * Nothing in the existing chat, settings, memory or upload code is changed. */
+ * Learned context is read from /api/memory and passed into the system prompt.
+ * The face mode does not add answer limits of its own. */
 (function () {
   'use strict';
   if (window.__nexusOwnQ) return;
@@ -23,7 +24,7 @@
     oo: { x: 530, y: 290, w: 260, h: 260 },
     blink: { x: 520, y: 190, w: 260, h: 110 }
   };
-  var VOICE_HINT = '\n\n(Live voice call: answer in 1-3 short, natural spoken sentences. No markdown, lists or code.)';
+  var learnedSys = '';
 
   var overlay = null, canvas = null, ctx = null, raf = 0, imgs = null, imgsReady = null;
   var rec = null, micOn = false, busy = false, ac = null, prevSpeak, lastT = 0, t0 = 0;
@@ -107,10 +108,12 @@
         if (v) { tgt[v[0]] = v[1] * jit; amp = v[1]; }
       }
     }
-    var tau = 0.045;
-    weights.open = ease(weights.open, tgt.open, dt, tau);
-    weights.ee = ease(weights.ee, tgt.ee, dt, tau);
-    weights.oo = ease(weights.oo, tgt.oo, dt, tau);
+    // Attack was 0.045s, release was 0.045s. Both are the same exponential ease, only slower.
+    var tauOpen = 0.110, tauClose = 0.135;
+    function stepMouth(cur, tgt) { return ease(cur, tgt, dt, tgt >= cur ? tauOpen : tauClose); }
+    weights.open = stepMouth(weights.open, tgt.open);
+    weights.ee = stepMouth(weights.ee, tgt.ee);
+    weights.oo = stepMouth(weights.oo, tgt.oo);
 
     // blinks every 2.5-6s
     if (now > nextBlink && blinkStart < 0) { blinkStart = now; }
@@ -260,6 +263,21 @@
     speakNext();
   }
 
+  // ---------- what Q has learned ----------
+  function uid() { return (window.NexusUID && /^[a-z0-9-]{3,64}$/.test(window.NexusUID)) ? window.NexusUID : 'q-self'; }
+  function refreshLearned() {
+    return fetch('/api/memory?action=notebook&user=' + encodeURIComponent(uid()))
+      .then(function (r) { return r.json(); })
+      .then(function (j) { learnedSys = (j && j.system) || ''; })
+      .catch(function () {});
+  }
+  function remember(q, answer) {
+    fetch('/api/memory?action=learn', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ user: uid(), source: 'own-q', turn: { user: q, assistant: answer } })
+    }).then(function () { return refreshLearned(); }).catch(function () {});
+  }
+
   // ---------- brain ----------
   function ask(q) {
     q = String(q || '').trim();
@@ -275,18 +293,22 @@
       setMeta: function (m) { if (busy && !finalText && m && /Waking|Deep/.test(m)) status(m); },
       setMarkdown: function (t) { if (!ac || ac.signal.aborted) return; if (finalText && t.indexOf(finalText.slice(0, 40)) !== 0) { spokenUpTo = 0; queue = []; } feed(t); }
     };
-    var p;
-    if (typeof window.NexusSend === 'function') {
-      p = window.NexusSend(q + VOICE_HINT, [], false, ui, ac.signal);
-    } else {
-      p = fetch('/api/chat', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: [{ role: 'user', content: q + VOICE_HINT }] }) })
+    var send = refreshLearned().then(function () {
+      if (typeof window.NexusSend === 'function') {
+        return window.NexusSend(q, [], false, ui, ac.signal, learnedSys);
+      }
+      var msgs = [];
+      if (learnedSys) msgs.push({ role: 'system', content: learnedSys });
+      msgs.push({ role: 'user', content: q });
+      return fetch('/api/chat', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ messages: msgs }) })
         .then(function (r) { return r.json(); }).then(function (j) { ui.setMarkdown(j.content || ''); });
-    }
-    Promise.resolve(p).then(function () {
+    });
+    Promise.resolve(send).then(function () {
       clearTimeout(slow); busy = false;
       if (!finalText) feed('I didn\u2019t get an answer back just then. Please try again.');
       flush();
+      remember(q, finalText);
     }, function (e) {
       clearTimeout(slow); busy = false;
       if (ac && ac.signal.aborted) return;
@@ -361,6 +383,7 @@
     try { if (window.NEXUS_SETTINGS) { prevSpeak = window.NEXUS_SETTINGS.speak; window.NEXUS_SETTINGS.speak = false; } } catch (e) {}
     t0 = performance.now(); lastT = 0; nextBlink = t0 + 1500;
     VOICE = pickVoice();
+    refreshLearned();
     loadAll().then(function () {
       if (!overlay) return;
       status('Your turn — tap the mic or type');

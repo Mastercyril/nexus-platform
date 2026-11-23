@@ -82,6 +82,25 @@ export async function getPage(slug) {
   const raw = page.content?.raw ?? page.content?.rendered ?? '';
   return { id: page.id, slug: page.slug, status: page.status, raw, state: readBlock(raw) || {}, modified: page.modified };
 }
+export function privatePageBody({ slug, title, parent, content }) {
+  return { status: 'private', slug, title: title || slug, parent: parent || 0, content };
+}
+const EMPTY_NOTES = { v: 1, notes: [] };
+function emptyNotebookHtml() {
+  return writeBlock('', EMPTY_NOTES);
+}
+// Create or reuse a PRIVATE page. Every write forces status private.
+export async function ensurePrivatePage(slug, { title, parent } = {}) {
+  const found = await wp(`/pages?slug=${encodeURIComponent(slug)}&status=private,draft,publish&context=edit&_fields=id,slug,status,content`);
+  const page = Array.isArray(found) ? found[0] : null;
+  if (!page) {
+    const created = await wp('/pages', { method: 'POST', body: privatePageBody({ slug, title, parent, content: emptyNotebookHtml() }) });
+    return { id: created.id, slug: created.slug || slug, status: 'private', state: { ...EMPTY_NOTES }, raw: emptyNotebookHtml() };
+  }
+  const raw = page.content?.raw ?? page.content?.rendered ?? '';
+  if (page.status !== 'private') await wp(`/pages/${page.id}`, { method: 'POST', body: { status: 'private' } });
+  return { id: page.id, slug: page.slug, status: 'private', state: readBlock(raw) || { ...EMPTY_NOTES }, raw };
+}
 export async function putPageState(page, state) {
   state.updated = new Date().toISOString();
   let json = JSON.stringify(state);

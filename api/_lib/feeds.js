@@ -37,5 +37,5 @@ export const FEEDS = [
   { from: 'vitals',    to: 'control',   trigger: 'cron',      what: 'lane health + last run summary' },
 ];
 
-export const KINDS = ['memory', 'fact', 'preference', 'profile', 'episode', 'project'];
+export const KINDS = ['memory', 'fact', 'preference', 'profile', 'episode', 'project', 'style', 'self-note'];
 export const IMPORTANCE = ['low', 'medium', 'high', 'critical'];

@@ -13,11 +13,11 @@ export const DEPRECATE_BELOW = 0.08;
 export function normalizeMemory(m = {}) {
   const kind = KINDS.includes(m.kind) ? m.kind : 'memory';
   const importance = IMPORTANCE.includes(m.importance) ? m.importance : 'medium';
-  const tags = (Array.isArray(m.tags) ? m.tags : []).map((t) => clip(t, 40)).filter(Boolean).slice(0, 8);
-  const next = (Array.isArray(m.next_actions) ? m.next_actions : []).map((t) => clip(t, 200)).filter(Boolean).slice(0, 5);
-  const summary = clip(m.summary || m.text, 600).trim();
+  const tags = (Array.isArray(m.tags) ? m.tags : []).map((t) => clip(t, 40)).filter(Boolean).slice(0, 24);
+  const next = (Array.isArray(m.next_actions) ? m.next_actions : []).map((t) => clip(t, 500)).filter(Boolean);
+  const summary = clip(m.summary || m.text, 8000).trim();
   if (!summary) return null;
-  return { kind, topic: clip(m.topic || 'general', 80), source: clip(m.source || 'nexus-chat', 60), summary, details: clip(m.details, 3000), importance, tags, next_actions: next };
+  return { kind, topic: clip(m.topic || 'general', 160), source: clip(m.source || 'nexus-chat', 80), summary, details: clip(m.details, 20000), importance, tags, next_actions: next };
 }
 const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || []);
 function wordJaccard(a, b) { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let i = 0; for (const x of A) if (B.has(x)) i++; return i / (A.size + B.size - i); }
@@ -26,6 +26,7 @@ const core = (s) => new Set([...words(s)].filter((w) => !STOP.has(w)));
 // share of the shorter summary's key words found in the longer one ("Joseph builds quantum AI" vs "Joseph builds quantum AI and explores ...")
 function containment(a, b) { const A = core(a), B = core(b); const [s, l] = A.size <= B.size ? [A, B] : [B, A]; if (s.size < 2) return 0; let i = 0; for (const x of s) if (l.has(x)) i++; return i / s.size; }
 export const isSameMemory = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase() || wordJaccard(a, b) >= 0.6 || similarity(a, b) >= 0.55 || containment(a, b) >= 0.8;
+export const SECRET_RE = /(sk-|hf_|AIza|xai-|gsk_|ghp_|pplx-)[A-Za-z0-9_-]{12,}|\b\d{13,19}\b|password\s*[:=]/i;
 
 // Effective strength now: strength x 2^(-age/halfLife), age measured from the last reinforcement.
 export function effectiveStrength(m, nowMs = Date.now()) {

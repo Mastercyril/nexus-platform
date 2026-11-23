@@ -1,0 +1,32 @@
+# Wakes Q every 3 hours on the old Nexus preview (nexusxo alias).
+# GitHub only runs `schedule` from the repository default branch. This file lives on
+# old-nexus-own-q so the preview can call /api/q-evolve; the schedule starts firing
+# once this workflow file is what the default branch runs. workflow_dispatch works
+# from this branch immediately: gh workflow run q-evolve.yml --ref old-nexus-own-q
+name: Q self evolve
+
+on:
+  schedule:
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+
+jobs:
+  evolve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask Q to look outward and reflect
+        env:
+          Q_EVOLVE_SECRET: ${{ secrets.Q_EVOLVE_SECRET }}
+        run: |
+          if [ -z "$Q_EVOLVE_SECRET" ]; then
+            echo "Q_EVOLVE_SECRET is not set on this repository" >&2
+            exit 1
+          fi
+          curl -fsS -X POST \
+            -H "content-type: application/json" \
+            -H "x-q-evolve-secret: $Q_EVOLVE_SECRET" \
+            --data '{}' \
+            --max-time 150 \
+            https://nexusxo-josephdougherty483-7465s-projects.vercel.app/api/q-evolve \
+            -o "$RUNNER_TEMP/q-evolve.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("ok", d.get("ok")); print("explored", len(d.get("explored") or [])); print("stored", d.get("stored_as")); print((d.get("reflection") or "")[:500])' "$RUNNER_TEMP/q-evolve.json"

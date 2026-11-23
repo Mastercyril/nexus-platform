@@ -47,6 +47,8 @@ async function brain(op,payload,ms=6000){const ac=new AbortController();const t=
 const tri=s=>{const w=String(s).toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean);const o=new Set();for(let i=0;i+3<=w.length;i++)o.add(w.slice(i,i+3).join(' '));return o};
 function simil(a,b){const A=tri(a),B=tri(b);if(!A.size||!B.size)return 0;let i=0;for(const x of A)if(B.has(x))i++;return i/(A.size+B.size-i)}
 function nearDup(t,prev){let best=0;for(const p of prev.slice(-4)){const s=simil(t,p);if(s>best)best=s;const n=Math.min(200,t.length,p.length);if(n>=120&&t.slice(0,n)===p.slice(0,n))best=Math.max(best,0.9)}return best}
+function fitHist(maxChars){const out=[];let n=0;for(let i=hist.length-1;i>=0;i--){const c=hist[i].content||'';if(out.length&&n+c.length>maxChars)break;out.unshift(hist[i]);n+=c.length;if(n>=maxChars)break}return out}
+function trimHist(maxChars){let n=0;for(let i=hist.length-1;i>=0;i--){n+=(hist[i].content||'').length;if(n>maxChars){hist.splice(0,i);return}}}
 function cutLoop(t){const s=String(t);const tail=s.slice(-2400);for(let L=8;L<=Math.min(400,Math.floor(tail.length/3));L++){const u=tail.slice(-L);if(!/[a-z]/i.test(u)||new Set(u.replace(/\s/g,'')).size<4)continue;let k=1,pos=tail.length-L;while(pos-L>=0&&tail.slice(pos-L,pos)===u){k++;pos-=L}if(k>=3&&L*k>=48)return{text:s.slice(0,s.length-tail.length+pos+L).trimEnd()+' …',cut:true}}return{text:s,cut:false}}
 const NO_REPEAT='LOOP GUARD: your previous draft repeated an earlier answer. Do NOT repeat earlier wording. If the user asks the same thing again, briefly acknowledge it, then add new detail, a different angle, or ask what is missing.';
 window.NexusFeedback=(rating)=>brain('feedback',{rating});window.NexusUID=UID;
@@ -57,19 +59,19 @@ async function deep(q,extra,ui,signal){const steps=['delegate','research','reaso
   last=await chat([{role:'system',content:'You are Argon ('+k+' skill) inside Nexus. '+ARG[k]},{role:'user',content:('TASK: '+q+extra+'\n\nPRIOR STEPS:\n'+acc).slice(0,24000)}],{signal,ui,onChunk:final?t=>{ui.setTyping(false);ui.setMarkdown(t)}:null});
   acc+='\n['+k+']\n'+last.text}
  return{text:last.text,via:'Deep · '+steps.join('→')+' · '+last.via,secs:(performance.now()-t0)/1000}}
-window.NexusSend=async function(q,files,deepOn,ui,signal){const K=window.NexusKernel;const t0=performance.now();files=files||[];
+window.NexusSend=async function(q,files,deepOn,ui,signal,extraSys){const K=window.NexusKernel;const t0=performance.now();files=files||[];
  const route=typeof classify==='function'?classify(q):'qai2';
  if(K&&K.isAnalog(q)){const out=K.analog(q);ui.setTyping(false);ui.setMarkdown('```\n'+out+'\n```');ui.setMeta('XO analog kernel (local)');return}
  if(route==='scientist'&&!files.length){const p=q.replace(/^\/?encode\s*/i,'').trim().split(/\s+/).pop();ui.setTyping(false);ui.setMarkdown('```\n'+encode(p)+'\n```');ui.setMeta('QSAM/Codex encoder (local)');return}
  if(route==='cyril'&&!files.length){ui.setTyping(false);ui.setMarkdown(cyril(q));ui.setMeta('Cyril-QAI engine (local analog)');return}
  const ctx=retrieveKB(q);const ctxTxt=ctx.length?'\n\nNEXUS KNOWLEDGE (13th Chamber pages):\n'+ctx.map(n=>'['+n.title+'] '+n.url+'\n'+String(n.text).slice(0,1000)).join('\n---\n'):'';
  const fileTxt=files.filter(f=>f.text).map(f=>'\n\nUPLOADED FILE '+f.name+':\n'+f.text).join('');const images=files.filter(f=>f.img).map(f=>f.img.split(',')[1]);
- const user=(q||'Please review the attached file(s).');const mem=await brain('context',{text:user.slice(0,4000)},5000);
+ const user=(q||'Please review the attached file(s).');const mem=await brain('context',{text:user.slice(0,20000)},20000);
  const extra=fileTxt+ctxTxt+(deepOn&&mem&&mem.recalled_summaries&&mem.recalled_summaries.length?'\n\nRECALLED MEMORIES ABOUT THIS USER:\n- '+mem.recalled_summaries.join('\n- '):'');
  const slow=setTimeout(()=>ui.setMeta('Waking QAI2 on Modal… a cold start can take a minute or two'),8000);
  let res;try{
   if(deepOn||(user.length>600&&!images.length)){res=await deep(user,extra,ui,signal)}
-  else{const sys=SYS+(mem&&mem.system?'\n\n'+mem.system:'');const msgs=[{role:'system',content:sys},...hist.slice(-10),{role:'user',content:user+extra}];
+  else{const sys=SYS+(extraSys?'\n\n'+String(extraSys).slice(0,48000):'')+(mem&&mem.system?'\n\n'+mem.system:'');const msgs=[{role:'system',content:sys},...fitHist(48000),{role:'user',content:user+extra}];
    const onChunk=t=>{clearTimeout(slow);ui.setTyping(false);ui.setMarkdown(t)};
    res=await chat(msgs,{signal,ui,images,onChunk});
    const prev=[...hist.filter(h=>h.role==='assistant').map(h=>h.content),...((mem&&mem.avoid)||[])];const d=nearDup(res.text,prev);
@@ -78,7 +80,7 @@ window.NexusSend=async function(q,files,deepOn,ui,signal){const K=window.NexusKe
  }finally{clearTimeout(slow)}
  {const c=cutLoop(res.text);if(c.cut){res.text=c.text;res.cut=true}}
  ui.setTyping(false);ui.setMarkdown(res.text);
- brain('ingest',{mind:(mem&&mem.mind)||'qgenesis',turn:{user:user.slice(0,4000),assistant:res.text.slice(0,4000)},via:/backup/.test(res.via)?'backup':'qai2',ms:Math.round(performance.now()-t0),regenerated:!!res.regenerated,cut:!!res.cut},20000);hist.push({role:'user',content:user+fileTxt.slice(0,4000)},{role:'assistant',content:res.text});while(hist.length>20)hist.shift();
+ brain('ingest',{mind:(mem&&mem.mind)||'qgenesis',turn:{user:user.slice(0,20000),assistant:res.text.slice(0,20000)},via:/backup/.test(res.via)?'backup':'qai2',ms:Math.round(performance.now()-t0),regenerated:!!res.regenerated,cut:!!res.cut},20000);hist.push({role:'user',content:user+fileTxt.slice(0,20000)},{role:'assistant',content:res.text});trimHist(200000);
  const secs=((performance.now()-t0)/1000).toFixed(1);let g='';try{const G=K.score(q,res.text,ctx);g=' · SCORE '+G.gate}catch(_){}
  ui.setMeta(res.via+(mem&&mem.mind?' · mind '+mem.mind:'')+(mem&&mem.recalled&&mem.recalled.length?' · '+mem.recalled.length+' memories':'')+(res.cut?' · loop cut':'')+' · '+secs+'s'+(res.tps?' · '+res.tps.toFixed(1)+' tok/s':'')+g+(ctx.length?' · sources: '+ctx.map(n=>n.title).join(', '):''));
  try{if(window.NEXUS_SETTINGS?.speak&&typeof speak==='function')speak(res.text)}catch(_){}};

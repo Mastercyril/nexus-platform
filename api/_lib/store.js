@@ -107,7 +107,7 @@ function mirrorPage(slug, state) {
 }
 
 // ---------------- records ----------------
-const CAP = { memory: 500, profile: 5, vitals: 300, evolution: 200, dreams: 100, research: 200, code: 200 };
+const CAP = { memory: 8000, profile: 5, vitals: 300, evolution: 200, dreams: 100, research: 200, code: 200 };
 const recPath = (region, user) => `nexus/rec/${region}/${user || '_sys'}.json`;
 const recentPath = (region) => `nexus/rec/${region}/_recent.json`;
 const newId = (region) => `${region.slice(0, 3)}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
@@ -117,7 +117,7 @@ export async function createRecord(region, record, { user } = {}) {
   const rec = { id: newId(region), v: 1, type: `nexus.${region}`, ...record, ts, date: ts, ...(user ? { user } : {}) };
   const cap = CAP[region] || 200;
   await update(recPath(region, user), (arr) => [...arr, rec].slice(-cap), { init: [] });
-  if (user) await update(recentPath(region), (arr) => [...arr, rec].slice(-150), { init: [] }).catch(() => {});
+  if (user) await update(recentPath(region), (arr) => [...arr, rec].slice(-2000), { init: [] }).catch(() => {});
   return rec;
 }
 // newest first, like WP ?orderby=date&order=desc

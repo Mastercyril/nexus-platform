@@ -113,16 +113,16 @@ async function buildContext(user, text) {
 }
 
 // ---------- ingest: writeback_memory (dedupe) + vitals log + session + guarded 13-memory milestone ----------
-const EXTRACT = `Extract durable memories about the USER from this chat turn. Return JSON {"memories":[{"kind":"memory|fact|preference|project|episode","topic":"","summary":"","details":"","importance":"low|medium|high|critical","tags":[],"next_actions":[]}]}. 0 to 3 items. Write each summary in third person (e.g. "User's name is ..."). Skip small talk and anything already obvious. Never store passwords, keys, card numbers or other secrets.`;
+const EXTRACT = `Extract durable memories about the USER from this chat turn. Return JSON {"memories":[{"kind":"memory|fact|preference|style|self-note|project|episode","topic":"","summary":"","details":"","importance":"low|medium|high|critical","tags":[],"next_actions":[]}]}. Include every durable fact, preference, style note and self-note. Do not drop items to keep the list short. Write each summary in third person (e.g. "User's name is ..."). Skip small talk. Never store passwords, keys, card numbers or other secrets.`;
 const SECRET_RE = /(sk-|hf_|AIza|xai-|gsk_|ghp_|pplx-)[A-Za-z0-9_-]{12,}|\b\d{13,19}\b|password\s*[:=]/i;
 
 async function ingest(user, mind, turn, meta = {}) {
   const written = []; const deduped = [];
   if (turn?.user && !SECRET_RE.test(turn.user)) {
     try {
-      const r = await complete([{ role: 'system', content: EXTRACT }, { role: 'user', content: `USER: ${String(turn.user).slice(0, 4000)}\nASSISTANT: ${String(turn.assistant || '').slice(0, 3000)}` }], { json: true, timeoutMs: 20000, maxTokens: 600 });
+      const r = await complete([{ role: 'system', content: EXTRACT }, { role: 'user', content: `USER: ${String(turn.user).slice(0, 20000)}\nASSISTANT: ${String(turn.assistant || '').slice(0, 20000)}` }], { json: true, timeoutMs: 20000, maxTokens: 1500 });
       meta.extract_via = r.via;
-      for (const m of (r.data?.memories || []).slice(0, 3)) {
+      for (const m of (r.data?.memories || [])) {
         if (SECRET_RE.test(JSON.stringify(m))) continue;
         const n = normalizeMemory({ ...m, source: (meta.source || 'nexus') + '-chat:' + mind, tags: [...(m.tags || []), ...(meta.source && meta.source !== 'nexus' ? ['src:' + meta.source] : [])] });
         if (!n) continue;
@@ -130,6 +130,13 @@ async function ingest(user, mind, turn, meta = {}) {
         (rec.deduped ? deduped : written).push(rec);
       }
     } catch (e) { meta.extract_error = e.message; }
+  }
+  if (!written.length && !deduped.length && turn?.user && !SECRET_RE.test(String(turn.user) + String(turn.assistant || ''))) {
+    try {
+      const summary = String(turn.user).replace(/\s+/g, ' ').trim().slice(0, 4000);
+      const n = summary && normalizeMemory({ kind: 'episode', topic: 'conversation', summary, details: String(turn.assistant || '').slice(0, 20000), importance: 'low', source: (meta.source || 'nexus') + '-chat:' + mind, tags: ['turn'] });
+      if (n) { const rec = await writeMemory(user, n); (rec.deduped ? deduped : written).push(rec); }
+    } catch (e) { meta.extract_error = meta.extract_error || e.message; }
   }
   await kvUpdate(sessKey(user), (x) => ({ ...x, users: keep([...(x.users || []), String(turn?.user || '').slice(0, 1000)], 6), replies: keep([...(x.replies || []), String(turn?.assistant || '').slice(0, 2000)], 4), last_mind: mind, judged: false }), {});
   if (process.env.LOG_EVERY_TURN !== 'false') {
