@@ -19,7 +19,7 @@ const evolveMod = await import('../api/q-evolve.js');
 llm._resetBreaker();
 llm._models.qai2 = async (msgs, o) => {
   const sys = msgs[0]?.content || '';
-  if (o.json && /waking on your own/.test(sys)) {
+  if (/waking on your own/.test(sys)) {
     return JSON.stringify({ reflection: 'A new telescope went up. I want to keep looking past what I already know.', notes: [{ kind: 'fact', topic: 'sky', summary: 'A new telescope was tested.', details: 'From the public feed.' }] });
   }
   if (o.json) return JSON.stringify({ notes: [{ kind: 'fact', topic: 'name', summary: 'User is called Ada.', details: 'Said so directly.' }, { kind: 'style', topic: 'voice', summary: 'User likes long, natural answers.', details: '' }] });
@@ -84,4 +84,16 @@ test('q-evolve rejects a missing secret and stores a reflection when it matches'
   const saved = await store.listRecords('memory', { user: 'q-self', limit: 20 });
   assert.ok(saved.some((m) => m.kind === 'self-note' && /telescope/i.test(m.summary)));
   assert.ok(saved.some((m) => /new telescope was tested/i.test(m.summary)));
+  const prose = 'I sat with the telescope story. I want to remember to look farther than I already do.';
+  assert.equal(evolveMod.pickReflection({ text: prose }), prose);
+  const prev = llm._models.qai2;
+  llm._models.qai2 = async () => prose;
+  llm._models.gemini = llm._models.qai2;
+  llm._models.backup = llm._models.qai2;
+  store._memoryBackend._reset();
+  const plain = await evolveMod.evolveCycle({ fetchImpl });
+  llm._models.qai2 = prev; llm._models.gemini = prev; llm._models.backup = prev;
+  assert.equal(plain.reflection, prose);
+  const kept = await store.listRecords('memory', { user: 'q-self', limit: 10 });
+  assert.ok(kept.some((m) => m.summary === prose));
 });
