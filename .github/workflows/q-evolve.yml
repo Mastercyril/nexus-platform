@@ -1,32 +1,49 @@
-# Wakes Q every 3 hours on the old Nexus preview (nexusxo alias).
-# GitHub only runs `schedule` from the repository default branch. This file lives on
-# old-nexus-own-q so the preview can call /api/q-evolve; the schedule starts firing
-# once this workflow file is what the default branch runs. workflow_dispatch works
-# from this branch immediately: gh workflow run q-evolve.yml --ref old-nexus-own-q
+# Wakes old Nexus Q (nexusxo alias, branch old-nexus-own-q) once a day.
+# GitHub only runs `schedule` from the repository default branch. This file is the
+# only change on master: it calls the old-Nexus preview, never production.
+# workflow_dispatch works immediately: gh workflow run q-evolve.yml --ref master
 name: Q self evolve
 
 on:
   schedule:
-    - cron: '0 */3 * * *'
+    - cron: '0 14 * * *'
   workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
   evolve:
     runs-on: ubuntu-latest
     steps:
-      - name: Ask Q to look outward and reflect
+      - name: Ask Q to look outward, learn, and advance
         env:
           Q_EVOLVE_SECRET: ${{ secrets.Q_EVOLVE_SECRET }}
         run: |
-          if [ -z "$Q_EVOLVE_SECRET" ]; then
-            echo "Q_EVOLVE_SECRET is not set on this repository" >&2
+          set -euo pipefail
+          TOKEN=""
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            TOKEN=$(curl -fsSL -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=q-evolve-old-nexus" \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
+          fi
+          AUTH=()
+          if [ -n "${Q_EVOLVE_SECRET:-}" ]; then
+            AUTH+=(-H "x-q-evolve-secret: $Q_EVOLVE_SECRET")
+          fi
+          if [ -n "$TOKEN" ]; then
+            AUTH+=(-H "Authorization: Bearer $TOKEN")
+          fi
+          if [ ${#AUTH[@]} -eq 0 ]; then
+            echo "Need a GitHub OIDC token or repo secret Q_EVOLVE_SECRET" >&2
             exit 1
           fi
           curl -fsS -X POST \
             -H "content-type: application/json" \
-            -H "x-q-evolve-secret: $Q_EVOLVE_SECRET" \
+            "${AUTH[@]}" \
             --data '{}' \
             --max-time 150 \
             https://nexusxo-josephdougherty483-7465s-projects.vercel.app/api/q-evolve \
             -o "$RUNNER_TEMP/q-evolve.json"
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("ok", d.get("ok")); print("explored", len(d.get("explored") or [])); print("stored", d.get("stored_as")); print((d.get("reflection") or "")[:500])' "$RUNNER_TEMP/q-evolve.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("ok", d.get("ok")); print("explored", len(d.get("explored") or [])); print("stored", d.get("stored_as")); print("prompt_updated", d.get("prompt_updated")); print((d.get("persona_prompt") or d.get("reflection") or "")[:500])' "$RUNNER_TEMP/q-evolve.json"

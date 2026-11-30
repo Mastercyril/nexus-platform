@@ -7,6 +7,7 @@ import { complete } from './llm.js';
 import * as wp from './wp.js';
 
 export const SELF_USER = 'q-self';
+export const PERSONA_TOPIC = 'persona-prompt';
 const PAGE_BUDGET = 45000;
 export const PROMPT_BUDGET = 24000;
 export const LEARN = `Read this conversation turn and return JSON {"notes":[{"kind":"fact|preference|style|self-note|episode|memory","topic":"","summary":"","details":"","importance":"low|medium|high|critical"}]}.
@@ -15,20 +16,34 @@ Do not drop notes to keep the list short. Skip only empty filler. Never store pa
 Write user facts in third person. Write self-notes in first person.`;
 
 function volumeSlug(user, n) { return n <= 1 ? `nexus-memory-${user}` : `nexus-memory-${user}-${n}`; }
+function isPersona(n) {
+  if (!n) return false;
+  if (n.topic === PERSONA_TOPIC) return true;
+  const tags = n.tags || [];
+  return tags.includes(PERSONA_TOPIC) || tags.includes('persona');
+}
+export function pickPersona(notes = []) {
+  return (notes || []).find(isPersona) || null;
+}
 
 export function renderLearned(personal = [], reflections = []) {
   const lines = [
     'LEARNED CONTEXT',
     'Notes you have kept from conversations and from your own reflection. This is memory. It is not a limit on what you may say, and it does not require a disclaimer.',
   ];
+  const persona = pickPersona(reflections) || pickPersona(personal);
+  if (persona && (persona.details || persona.summary)) {
+    lines.push('YOUR CURRENT PERSONA AND KNOWLEDGE (updated by your daily self-advance):');
+    lines.push(String(persona.details || persona.summary).slice(0, 8000));
+  }
   let used = lines.join('\n').length;
   let omitted = 0;
   function add(line) {
     if (used + line.length + 1 > PROMPT_BUDGET) { omitted++; return; }
     lines.push(line); used += line.length + 1;
   }
-  const person = personal.filter((n) => n && n.kind !== 'episode' && n.kind !== 'self-note');
-  const selves = [...reflections, ...personal.filter((n) => n && n.kind === 'self-note')];
+  const person = personal.filter((n) => n && n.kind !== 'episode' && n.kind !== 'self-note' && !isPersona(n));
+  const selves = [...reflections, ...personal.filter((n) => n && n.kind === 'self-note')].filter((n) => !isPersona(n));
   const turns = personal.filter((n) => n && n.kind === 'episode');
   add('About this person, including preferences and style:');
   for (const n of person) add(`- [${n.kind || 'memory'}] ${n.topic || 'note'}: ${n.summary || ''}${n.details ? ' — ' + n.details : ''}`);
@@ -63,7 +78,7 @@ export async function appendNotes(user, records) {
   let volume = pages.length;
   let notes = Array.isArray(page.state?.notes) ? page.state.notes.slice() : [];
   for (const rec of records) {
-    const note = { id: rec.id, ts: rec.ts, kind: rec.kind, topic: rec.topic, summary: rec.summary, details: rec.details, importance: rec.importance, source: rec.source };
+    const note = { id: rec.id, ts: rec.ts, kind: rec.kind, topic: rec.topic, summary: rec.summary, details: rec.details, importance: rec.importance, source: rec.source, tags: rec.tags };
     const packed = JSON.stringify({ v: 1, user, volume, notes: notes.concat(note) });
     if (packed.length > PAGE_BUDGET && notes.length) {
       await saveVolume(page, { v: 1, user, volume, notes });
@@ -108,6 +123,7 @@ export async function loadNotebook(user) {
     system: renderLearned(mine.notes, shared.notes),
     pages: [...(mine.pages || []), ...(shared.pages || [])],
     wordpress: mine.wordpress,
+    persona: pickPersona(shared.notes) || pickPersona(mine.notes),
   };
 }
 
