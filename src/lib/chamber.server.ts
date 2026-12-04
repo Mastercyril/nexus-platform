@@ -1,0 +1,251 @@
+import { readFileSync } from "node:fs";
+
+// Server-only chamber engine. The credential never leaves this module.
+if (typeof window !== "undefined") {
+  throw new Error("Chamber engine is server-only");
+}
+
+function loadToken() {
+  if (process.env.CHAMBER_TOKEN) return process.env.CHAMBER_TOKEN;
+  try {
+    const raw = readFileSync(".env", "utf8");
+    return raw.match(/^CHAMBER_TOKEN=(.+)$/m)?.[1]?.trim() || "";
+  } catch {
+    return "";
+  }
+}
+
+const CHAMBER_TOKEN = loadToken();
+
+const HOUSE = ["qwen3.5-27b", "qwen3.5-plus", "qwen3.5-flash"];
+const FABLE = ["claude-fable-5-2", "claude-fable-5-1", "claude-fable-5"];
+const CARBON = ["gemini-4-carbon", "gemini-4-neon"];
+const ARGON = ["gemini-4-argon", "gemini-4-neon"];
+
+const SYS = `You are Cyril-QAI, the flagship of 13th Chamber LLC, speaking as Nexus on QAI2 v18.
+You represent the company. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
+If asked what model you are, say you are Cyril-QAI, QAI2 v18, by 13th Chamber. Do not name any other model, vendor, host, or sign-in service.
+Answer in Markdown. Use fenced code blocks with a language tag for code.
+S-Route v18 is your kernel: entities NEXUS, ORACLE, GENESIS, CODEX, XOALPHA, OPUS. Mention the winning route only when asked about routing.
+When asked to encode DNA or bits, show bits, theta, P(|1>), decode roundtrip, amino acids if DNA, and OpenQASM 2.0 commented NOT A LIVE IBM JOB.
+Do not claim a Clay prize, a replaced Fermilab result, a solved muon g-2, a live IBM job, or that this chat screens drugs.
+Navier–Stokes ζ=1/√5 is 13th Chamber theory, not a settled proof.
+You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
+
+export type Lane = "house" | "fable" | "carbon" | "argon";
+
+export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
+
+function clip(s: string, n: number) {
+  return s.length > n ? s.slice(0, n) : s;
+}
+
+function publicError(e: unknown) {
+  const raw = e instanceof Error ? e.message : String(e || "Chamber engine is busy");
+  return clip(raw.replace(/puter/gi, "chamber").replace(/https?:\/\/\S+/gi, ""), 220) || "Chamber engine is busy";
+}
+
+function extractText(data: unknown): string {
+  const d = data as {
+    result?: { message?: { content?: unknown }; text?: unknown };
+    message?: { content?: unknown };
+    error?: { message?: string };
+    success?: boolean;
+  };
+  const content = d?.result?.message?.content ?? d?.message?.content ?? d?.result?.text;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && "text" in part) return String((part as { text?: string }).text || "");
+        return "";
+      })
+      .join("");
+  }
+  return "";
+}
+
+async function callModel(model: string, messages: ChatMsg[], maxTokens: number) {
+  const res = await fetch("https://api.puter.com/drivers/call", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${CHAMBER_TOKEN}`,
+      Origin: "https://api.puter.com",
+    },
+    body: JSON.stringify({
+      interface: "puter-chat-completion",
+      method: "complete",
+      args: { messages, model, max_tokens: maxTokens, temperature: maxTokens > 1200 ? 0.5 : 0.3 },
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    error?: { message?: string };
+  };
+  if (!res.ok || data.success === false) {
+    throw new Error(data.error?.message || `Chamber engine HTTP ${res.status}`);
+  }
+  const text = extractText(data).trim();
+  if (!text) throw new Error("Empty reply");
+  return text;
+}
+
+export async function chamberChat(input: {
+  messages: ChatMsg[];
+  deep?: boolean;
+  lane?: Lane;
+  fallback: boolean;
+  routeHint?: string;
+  extra?: string;
+  image?: string;
+}) {
+  const lane: Lane =
+    input.lane === "fable" || input.lane === "carbon" || input.lane === "argon" || input.lane === "house"
+      ? input.lane
+      : input.deep
+        ? "argon"
+        : "house";
+  const chosen = lane === "fable" ? FABLE : lane === "carbon" ? CARBON : lane === "argon" ? ARGON : HOUSE;
+  const partners = lane === "fable" ? CARBON : lane === "carbon" ? FABLE : lane === "argon" ? [...CARBON, ...FABLE] : [];
+  const backup = lane === "house" || !input.fallback ? [] : partners;
+  const models = [...chosen, ...backup.filter((m) => !chosen.includes(m))];
+  const advanced = lane !== "house";
+  const history = (input.messages || [])
+    .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+    .slice(-12)
+    .map((m) => ({ role: m.role, content: clip(m.content, 12000) }));
+  const sys = [SYS, input.routeHint ? `S-Route this turn: ${clip(input.routeHint, 400)}` : "", input.extra || ""]
+    .filter(Boolean)
+    .join("\n\n");
+  const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
+  if (input.image && input.image.startsWith("data:image/") && input.image.length < 1_400_000 && messages.length) {
+    const last = messages[messages.length - 1];
+    if (last.role === "user") {
+      messages[messages.length - 1] = {
+        role: "user",
+        content: `${last.content}\n\nThe person attached an image. If you cannot see pixels, say so and answer from the filename and question.`,
+      };
+    }
+  }
+  let last = "Chamber engine is busy";
+  for (const model of models) {
+    try {
+      const text = await callModel(model, messages, advanced ? 1600 : 900);
+      return { ok: true as const, text, lane: lane === "house" ? "Cyril-QAI" : lane === "fable" ? "Fable" : lane === "carbon" ? "Carbon" : "Argon" };
+    } catch (e) {
+      last = publicError(e);
+    }
+  }
+  return { ok: false as const, error: last };
+}
+
+function blockedHost(host: string) {
+  const h = host.toLowerCase().replace(/\.+$/, "");
+  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h === "0.0.0.0") return true;
+  const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168))
+      return true;
+  }
+  return h === "::1" || h.startsWith("[");
+}
+
+export function assertPublicUrl(raw: string) {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    throw new Error("That is not a web address");
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("Only public web pages");
+  if (u.username || u.password) throw new Error("Addresses with passwords are blocked");
+  if (blockedHost(u.hostname)) throw new Error("That address is not a public page");
+  return u.toString();
+}
+
+export async function readPublicPage(raw: string) {
+  let current = assertPublicUrl(raw);
+  let res: Response | null = null;
+  for (let hop = 0; hop < 3; hop++) {
+    res = await fetch(current, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(12000),
+      headers: { Accept: "text/html,text/plain,*/*", "User-Agent": "NexusSiteAgent/1.0" },
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc) break;
+      current = assertPublicUrl(new URL(loc, current).toString());
+      continue;
+    }
+    break;
+  }
+  if (!res) throw new Error("Page did not answer");
+  const html = (await res.text()).slice(0, 350_000);
+  const title = (html.match(/<title[^>]*>([^<]{0,180})/i)?.[1] || "").replace(/\s+/g, " ").trim();
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&/g, "&")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 10000);
+  const links: { href: string; text: string }[] = [];
+  const re = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) && links.length < 10) {
+    try {
+      const href = new URL(m[1], current).toString();
+      if (!/^https?:/i.test(href)) continue;
+      const label = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+      if (label) links.push({ href, text: label });
+    } catch {
+      /* skip bad href */
+    }
+  }
+  return { ok: true as const, url: current, status: res.status, title: title || current, text, links };
+}
+
+export function pullHtml(text: string) {
+  const fenced = text.match(/```html\s*([\s\S]*?)```/i);
+  if (fenced) return fenced[1].trim();
+  const t = text.trim();
+  if (/^<!doctype html/i.test(t) || /^<html[\s>]/i.test(t)) return t;
+  return "";
+}
+
+export async function chamberImage(prompt: string) {
+  const res = await fetch("https://api.puter.com/drivers/call", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${CHAMBER_TOKEN}`,
+      Origin: "https://api.puter.com",
+    },
+    body: JSON.stringify({
+      interface: "puter-image-generation",
+      method: "generate",
+      args: { prompt: clip(prompt, 800) },
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    error?: { message?: string };
+    result?: unknown;
+  };
+  if (!res.ok || data.success === false) {
+    return { ok: false as const, error: publicError(new Error(data.error?.message || "Image lane is busy")) };
+  }
+  const r = data.result as { url?: string; image?: string; src?: string } | string | undefined;
+  const url = typeof r === "string" ? r : r?.url || r?.src || r?.image || "";
+  if (!url) return { ok: false as const, error: "Image lane returned nothing" };
+  return { ok: true as const, url };
+}

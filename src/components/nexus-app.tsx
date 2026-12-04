@@ -1,0 +1,1041 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
+import { askChamber, makeImage, readSite, workSite } from "@/lib/chamber.functions";
+import { renderMarkdown } from "@/lib/markdown";
+import { scoreText, tryAnalog } from "@/lib/analog";
+import { QFace, speakAsQ, stopQ } from "@/components/q-face";
+import { ENTITIES, sroute, type SRoute } from "@/lib/sroute";
+import { firstDelay, pickIndex, SUBJECTS, twoHourDelay, unitInterval, wakeQuestion, wikiUrl } from "@/lib/wakeup";
+
+type Role = "user" | "assistant";
+type Msg = { id: string; role: Role; content: string; meta?: string; image?: string };
+type FileChip = { name: string; text?: string; img?: string };
+type RouteMode = "fast" | "deep" | "math" | "research";
+type Lane = "house" | "fable" | "carbon" | "argon";
+type Session = { id: number; title: string; turns: { role: Role; text: string }[] };
+
+const QUANTUM = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/quantum/";
+const GAMES = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/game-maker/";
+const PREFS = "nexus.v18.prefs";
+const FACTS = "nexus.v18.facts";
+const HISTORY = "nexus.v18.history";
+const SESSIONS = "nexus.v18.sessions";
+const PERSON = "nexus.person.code";
+const WAKE_NEXT = "nexus.v18.wake.next";
+const WAKE_SEEN = "nexus.v18.wake.seen";
+
+const MODE_HINT: Record<RouteMode, string> = {
+  fast: "",
+  deep: "Think carefully. Short answer first, then the reasoning.",
+  math: "Show every step, then the final answer with units.",
+  research: "Give findings, what to check, and what is unverified.",
+};
+
+function uid() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function NexusApp() {
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<FileChip[]>([]);
+  const [deep, setDeep] = useState(false);
+  const [assist, setAssist] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [speakOn, setSpeakOn] = useState(false);
+  const [fallback, setFallback] = useState(true);
+  const [voice, setVoice] = useState("");
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [facts, setFacts] = useState<string[]>([]);
+  const [mode, setMode] = useState<RouteMode>("fast");
+  const [route, setRoute] = useState<SRoute>(() => sroute("QAI2 v18 Nexus"));
+  const [menu, setMenu] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [toast, setToast] = useState("");
+  const [face, setFace] = useState(false);
+  const [wakeLeft, setWakeLeft] = useState(0);
+  const [faceStatus, setFaceStatus] = useState("Q-Link · hear, route, speak");
+  const [faceLog, setFaceLog] = useState("Idle.");
+  const [archive, setArchive] = useState(false);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [siteOpen, setSiteOpen] = useState(false);
+  const [siteUrl, setSiteUrl] = useState("");
+  const [siteTask, setSiteTask] = useState("");
+  const [siteSteps, setSiteSteps] = useState<string[]>([]);
+  const [siteAnswer, setSiteAnswer] = useState("");
+  const [siteHtml, setSiteHtml] = useState("");
+  const [siteBusy, setSiteBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const liveRef = useRef<Session | null>(null);
+
+  useEffect(() => {
+    const p = load(PREFS, { speak: false, fallback: true, voice: "", assist: false, mode: "fast" as RouteMode });
+    setSpeakOn(!!p.speak);
+    setFallback(p.fallback !== false);
+    setVoice(p.voice || "");
+    setAssist(!!p.assist);
+    setMode(p.mode || "fast");
+    setFacts(load(FACTS, [] as string[]));
+    const hist = load(HISTORY, [] as Msg[]);
+    if (hist.length) setMessages(hist.slice(-30));
+    setSessions(load(SESSIONS, [] as Session[]));
+    const fill = () => setVoices(window.speechSynthesis?.getVoices?.() || []);
+    fill();
+    window.speechSynthesis?.addEventListener?.("voiceschanged", fill);
+    return () => window.speechSynthesis?.removeEventListener?.("voiceschanged", fill);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(PREFS, JSON.stringify({ speak: speakOn, fallback, voice, assist, mode }));
+  }, [speakOn, fallback, voice, assist, mode]);
+  useEffect(() => {
+    localStorage.setItem(FACTS, JSON.stringify(facts.slice(-50)));
+  }, [facts]);
+  useEffect(() => {
+    localStorage.setItem(HISTORY, JSON.stringify(messages.slice(-30).map(({ image, ...m }) => (image ? m : m))));
+  }, [messages]);
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, busy]);
+
+  const voiceRef = useRef("");
+  voiceRef.current = voice;
+
+  useEffect(() => {
+    type SpeechRec = {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    let timer = 0;
+    let tick = 0;
+    let alive = true;
+    let rec: SpeechRec | null = null;
+    let listening = false;
+
+    function say(line: string) {
+      speakAsQ(line);
+    }
+
+    function listenFor(ms: number, onHeard: (text: string) => void, onDone: () => void) {
+      const w = window as Window & {
+        SpeechRecognition?: new () => SpeechRec;
+        webkitSpeechRecognition?: new () => SpeechRec;
+      };
+      const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+      const deadline = Date.now() + ms;
+      let settled = false;
+      const finish = (heard?: string) => {
+        if (settled) return;
+        settled = true;
+        listening = false;
+        window.clearInterval(tick);
+        setWakeLeft(0);
+        try {
+          rec?.stop();
+        } catch {
+          /* already stopped */
+        }
+        rec = null;
+        if (heard) onHeard(heard);
+        else onDone();
+      };
+      const arm = () => {
+        if (!alive || settled) return;
+        if (Date.now() >= deadline) {
+          finish();
+          return;
+        }
+        if (!Rec) {
+          setFaceStatus("Voice input is not in this browser. Type an answer in the chat.");
+          return;
+        }
+        const r = new Rec();
+        r.lang = "en-US";
+        r.continuous = true;
+        r.interimResults = false;
+        r.onresult = (ev) => {
+          const heard = ev.results[ev.results.length - 1]?.[0]?.transcript?.trim() || "";
+          if (heard.length > 1) finish(heard);
+        };
+        r.onerror = () => {
+          if (!settled) setFaceStatus("Mic needs a tap. I am still waiting.");
+        };
+        r.onend = () => {
+          if (!settled && alive) window.setTimeout(arm, 400);
+        };
+        rec = r;
+        try {
+          r.start();
+          listening = true;
+          setListening(true);
+        } catch {
+          setFaceStatus("Tap the mic, then answer out loud.");
+        }
+      };
+      window.clearInterval(tick);
+      tick = window.setInterval(() => {
+        const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        setWakeLeft(left);
+        if (left <= 0) finish();
+      }, 1000);
+      setWakeLeft(Math.ceil(ms / 1000));
+      arm();
+    }
+
+    async function rise() {
+      if (!alive || listening) return;
+      localStorage.setItem(WAKE_SEEN, "1");
+      const subject = SUBJECTS[pickIndex(SUBJECTS.length)];
+      const roll = unitInterval();
+      setFace(true);
+      setFaceStatus("Q-Link is waking up");
+      setFaceLog(`Wake roll ${roll.toFixed(4)}\nLooking up ${subject}`);
+      let blurb = subject;
+      try {
+        const page = await readSite({ data: { url: wikiUrl(subject) } });
+        if (page.ok && page.text) {
+          const sentence = page.text.split(/(?<=\.)\s/).find((s) => s.length > 40 && s.length < 240) || page.text.slice(0, 180);
+          blurb = sentence.trim();
+        }
+      } catch {
+        blurb = subject;
+      }
+      const question = wakeQuestion(subject, blurb);
+      const saved = `Evolved ${new Date().toLocaleString()}: ${subject}. ${blurb.slice(0, 160)}`;
+      setFacts((f) => [...f, saved].slice(-50));
+      setRoute(sroute(subject + " " + blurb));
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: question, meta: "QAI2 v18 · Q-Link wake · saved" }]);
+      setFaceLog(`Q-Link\n${subject}\nSaved. Listening for five minutes.`);
+      setFaceStatus("Asking out loud");
+      say(question);
+      listenFor(
+        5 * 60 * 1000,
+        (heard) => {
+          setFacts((f) => [...f, `Your wake answer on ${subject}: ${heard}`].slice(-50));
+          setMessages((m) => [
+            ...m,
+            { id: uid(), role: "user", content: heard },
+            {
+              id: uid(),
+              role: "assistant",
+              content: `Kept. I will carry your answer on ${subject} into the next turn.`,
+              meta: "QAI2 v18 · Q-Link wake · evolved",
+            },
+          ]);
+          setFaceStatus("Heard you");
+          say(`Kept. I saved what you said about ${subject}.`);
+          setListening(false);
+          schedule(twoHourDelay());
+        },
+        () => {
+          setFaceStatus("Five minutes passed. I kept the note.");
+          setListening(false);
+          schedule(twoHourDelay());
+        },
+      );
+    }
+
+    function schedule(ms: number) {
+      const when = Date.now() + ms;
+      localStorage.setItem(WAKE_NEXT, String(when));
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void rise(), ms);
+    }
+
+    const seen = localStorage.getItem(WAKE_SEEN) === "1";
+    const saved = Number(localStorage.getItem(WAKE_NEXT) || 0);
+    if (!seen) schedule(firstDelay());
+    else if (!saved || saved <= Date.now()) schedule(twoHourDelay());
+    else timer = window.setTimeout(() => void rise(), Math.max(1000, saved - Date.now()));
+
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      window.clearInterval(tick);
+      try {
+        rec?.stop();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, []);
+
+  function ping(msg: string) {
+    setToast(msg);
+    window.setTimeout(() => setToast(""), 3200);
+  }
+
+  function rememberTurn(role: Role, content: string) {
+    const live = liveRef.current || {
+      id: Date.now(),
+      title: "session · " + new Date().toLocaleString(),
+      turns: [],
+    };
+    live.turns.push({ role, text: content.slice(0, 4000) });
+    liveRef.current = live;
+    const next = [...sessions.filter((s) => s.id !== live.id), live].slice(-40);
+    setSessions(next);
+    localStorage.setItem(SESSIONS, JSON.stringify(next));
+  }
+
+  function speak(value: string) {
+    if (!speakOn || !window.speechSynthesis || !value) return;
+    const clean = value.replace(/```[\s\S]*?```/g, " code ").replace(/[#*_`>/[\]]/g, " ").slice(0, 1600);
+    const u = new SpeechSynthesisUtterance(clean);
+    const v = window.speechSynthesis.getVoices().find((x) => x.name === voice);
+    if (v) u.voice = v;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+
+  function memoryCommand(q: string): string | null {
+    const m = q.trim().match(/^(?:please\s+)?remember(?:\s+that)?\s+(.+)$/i);
+    if (m) {
+      setFacts((f) => [...f, m[1].trim()]);
+      return `Saved to your long-term memory: **${m[1].trim()}**`;
+    }
+    if (/what do you (?:remember|know) about me/i.test(q)) {
+      return facts.length
+        ? "Here is what I remember about you:\n\n" + facts.map((f) => "- " + f).join("\n")
+        : 'I don\'t have anything saved yet. Say "remember that …" and I will keep it.';
+    }
+    if (/^forget (?:everything|all)/i.test(q)) {
+      setFacts([]);
+      return "Done. I cleared your saved memory.";
+    }
+    return null;
+  }
+
+  function pickLane(opts?: { lane?: Lane; deep?: boolean }): Lane {
+    if (opts?.lane) return opts.lane;
+    if (assist) return "fable";
+    if (opts?.deep || deep || mode === "deep") return "argon";
+    return "house";
+  }
+
+  async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string }) {
+    const q = raw.trim();
+    if (!q && !attached.length) return;
+    if (busy) return;
+    const lane = pickLane(opts);
+    const display = [attached.map((f) => `[${f.name}]`).join(" "), q].filter(Boolean).join("\n");
+    const userMsg: Msg = { id: uid(), role: "user", content: display };
+    setMessages((m) => [...m, userMsg]);
+    rememberTurn("user", display);
+    setText("");
+    setFiles([]);
+    const sr = sroute(q || attached.map((f) => f.name).join(" "));
+    setRoute(sr);
+
+    const mem = memoryCommand(q);
+    if (mem) {
+      const reply: Msg = { id: uid(), role: "assistant", content: mem, meta: "QAI2 v18 · memory" };
+      setMessages((m) => [...m, reply]);
+      rememberTurn("assistant", mem);
+      speak(mem);
+      return;
+    }
+    const analog = !attached.length ? tryAnalog(q) : null;
+    if (analog) {
+      const gate = scoreText(q, analog);
+      const meta = `QAI2 v18 · S-Route ${sr.winner} · SCORE ${gate.gate} · local analog`;
+      const reply: Msg = { id: uid(), role: "assistant", content: "```\n" + analog + "\n```", meta };
+      setMessages((m) => [...m, reply]);
+      rememberTurn("assistant", analog);
+      return;
+    }
+
+    setBusy(true);
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const image = attached.find((f) => f.img)?.img;
+    const fileTxt = attached
+      .filter((f) => f.text)
+      .map((f) => `\n\nFILE ${f.name}:\n${f.text}`)
+      .join("")
+      .slice(0, 14000);
+    const factBlock = facts.length ? `\n\nKnown facts about this person:\n${facts.map((f) => "- " + f).join("\n")}` : "";
+    const hint = [MODE_HINT[mode], opts?.extra || "", factBlock].filter(Boolean).join("\n");
+    const history = [...messages, userMsg]
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .slice(-10)
+      .map((m) => ({ role: m.role, content: m.content }));
+    if (fileTxt && history.length) history[history.length - 1] = { role: "user", content: q + fileTxt };
+    try {
+      const out = await askChamber({
+        data: {
+          messages: history,
+          lane,
+          fallback,
+          routeHint: `${sr.qlink} ${sr.winner} p=${sr.pWin.toFixed(3)} QAS=${sr.qas.toFixed(3)} R18=${sr.r18.toFixed(3)} Q-Token ${sr.tokens}`,
+          extra: hint,
+          image,
+        },
+      });
+      if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
+      if (!out.ok) throw new Error(out.error);
+      const gate = scoreText(q, out.text);
+      const meta = `QAI2 v18 · ${lane === "house" ? "Cyril-QAI" : lane === "argon" ? "Deep · Argon" : "Deep assist · " + out.lane} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
+      const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
+      setMessages((m) => [...m, reply]);
+      rememberTurn("assistant", out.text);
+      if (face) speakAsQ(out.text);
+      else speak(out.text);
+    } catch (e) {
+      const stopped = e instanceof DOMException && e.name === "AbortError";
+      const msg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v18" }]);
+    } finally {
+      setBusy(false);
+      abortRef.current = null;
+    }
+  }
+
+  function onSend() {
+    if (busy && abortRef.current) {
+      abortRef.current.abort();
+      return;
+    }
+    void runTurn(text, files);
+  }
+
+  function listen(into: "composer" | "face") {
+    const w = window as Window & {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+      };
+    };
+    const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Rec) {
+      ping("Voice input is not supported in this browser");
+      return;
+    }
+    const r = new Rec();
+    r.lang = "en-US";
+    r.interimResults = false;
+    setListening(true);
+    if (into === "face") setFaceStatus("Listening…");
+    r.onresult = (ev) => {
+      const heard = ev.results[0][0].transcript;
+      setListening(false);
+      if (into === "composer") {
+        setText(heard);
+        void runTurn(heard, files);
+      } else {
+        setFaceStatus("Heard: " + heard);
+        void (async () => {
+          const sr = sroute(heard);
+          setRoute(sr);
+          setFaceLog(`Q-Link\nS-Route ${sr.winner} · R18 ${sr.r18.toFixed(3)} · Q-Token ${sr.tokens}`);
+          const lane = pickLane();
+          const out = await askChamber({
+            data: {
+              messages: [{ role: "user", content: heard }],
+              lane: "fable",
+              fallback,
+              routeHint: sr.winner,
+              extra: "You are speaking face to face. Keep the spoken answer under 90 words unless asked for detail.",
+            },
+          });
+          const said = out.ok ? out.text : "I am here. Ask again in a moment.";
+          setFaceLog(`${sr.winner}\n${said}`);
+          setFaceStatus("Speaking · Q-Link");
+          speakAsQ(said);
+          setMessages((m) => [
+            ...m,
+            { id: uid(), role: "user", content: heard },
+            { id: uid(), role: "assistant", content: said, meta: `QAI2 v18 · Q-Link · S-Route ${sr.winner} · Q-Token ${sr.tokens}` },
+          ]);
+        })();
+      }
+    };
+    r.onerror = () => {
+      setListening(false);
+      if (into === "face") setFaceStatus("Mic blocked");
+      else ping("Mic blocked");
+    };
+    r.onend = () => setListening(false);
+    try {
+      r.start();
+    } catch {
+      setListening(false);
+    }
+  }
+
+  async function onFiles(list: FileList | null) {
+    if (!list) return;
+    const next: FileChip[] = [];
+    for (const file of Array.from(list)) {
+      if (file.size > 1_200_000) {
+        ping(`${file.name} is over the 1.2 MB limit`);
+        continue;
+      }
+      if (file.type.startsWith("image/")) {
+        const img = await file.arrayBuffer().then((b) => {
+          const bytes = new Uint8Array(b);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+          return `data:${file.type};base64,${btoa(binary)}`;
+        });
+        next.push({ name: file.name, img });
+      } else {
+        next.push({ name: file.name, text: (await file.text()).slice(0, 16000) });
+      }
+    }
+    setFiles((f) => [...f, ...next].slice(0, 6));
+  }
+
+  async function draw(prompt: string) {
+    const p = prompt.trim() || "Dark chamber emblem, teal light on black, no letters";
+    setBusy(true);
+    setMessages((m) => [...m, { id: uid(), role: "user", content: `Create image: ${p}` }]);
+    const out = await makeImage({ data: { prompt: p } });
+    setBusy(false);
+    if (!out.ok) {
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: out.error, meta: "QAI2 v18" }]);
+      return;
+    }
+    setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Image ready.", image: out.url, meta: "QAI2 v18 · image" }]);
+  }
+
+  async function runSite(kind: "read" | "do" | "build") {
+    setSiteBusy(true);
+    setSiteSteps(kind === "read" ? ["Opening the page…"] : ["Opening the page…", "Planning the task…"]);
+    setSiteAnswer("");
+    setSiteHtml("");
+    try {
+      if (kind === "read") {
+        const page = await readSite({ data: { url: siteUrl } });
+        if (!page.ok) {
+          setSiteSteps([page.error]);
+          return;
+        }
+        setSiteSteps([`Opened ${page.title}`, `Status ${page.status}`, `${page.links.length} links kept`]);
+        setSiteAnswer(page.text.slice(0, 2500) || "The page had no readable text.");
+        return;
+      }
+      const lane = pickLane(kind === "build" ? { lane: "fable" } : undefined);
+      const out = await workSite({ data: { url: siteUrl, task: siteTask, mode: kind, lane } });
+      if (!out.ok) {
+        setSiteSteps(out.steps || ["The task stopped"]);
+        setSiteAnswer(out.error);
+        return;
+      }
+      setSiteSteps(out.steps);
+      setSiteAnswer(out.answer);
+      setSiteHtml(out.html || "");
+      setMessages((m) => [
+        ...m,
+        { id: uid(), role: "user", content: `${kind === "build" ? "Rebuild" : "Do"} · ${siteUrl || "no url"}\n${siteTask}` },
+        { id: uid(), role: "assistant", content: out.answer, meta: `QAI2 v18 · site · ${out.lane}` },
+      ]);
+    } finally {
+      setSiteBusy(false);
+    }
+  }
+
+  function personCode() {
+    let c = localStorage.getItem(PERSON) || "";
+    if (!c) {
+      const word = ["amber", "ember", "quartz", "cobalt", "violet", "lumen"][Math.floor(Math.random() * 6)];
+      c = `qsam-${word}-${Math.floor(1000 + Math.random() * 9000)}`;
+      localStorage.setItem(PERSON, c);
+      ping("Your code is " + c + " — write it down.");
+      return;
+    }
+    navigator.clipboard?.writeText(c).catch(() => {});
+    ping("Your memory code is " + c);
+  }
+
+  const bars = useMemo(() => ENTITIES.map((e) => ({ e, p: route.probs[e] })).sort((a, b) => b.p - a.p), [route]);
+  const canSend = text.trim().length > 0 || files.length > 0;
+
+  return (
+    <div className="flex h-dvh flex-col bg-bg text-fg">
+      <header className="z-20 flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-bg/80 px-3 py-1.5 backdrop-blur">
+        <div className="font-display text-base font-extrabold tracking-[0.18em]">
+          NEX<span className="text-accent">US</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href={GAMES} target="_blank" rel="noreferrer">
+            Game Maker
+          </a>
+          <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href={QUANTUM} target="_blank" rel="noreferrer">
+            Quantum
+          </a>
+          <span className="hidden rounded-full border border-line px-2.5 py-1 font-mono text-[10px] tracking-wide text-muted sm:inline">
+            v18 · {route.winner} · QT {route.tokens}
+          </span>
+          <button type="button" className="grid size-11 place-items-center rounded-full text-muted hover:bg-white/5 hover:text-fg" aria-label="Settings" onClick={() => setSettings(true)}>
+            <Settings className="size-5" />
+          </button>
+        </div>
+      </header>
+
+      <div className="relative z-30 px-3 pt-2">
+        <button
+          type="button"
+          className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold tracking-wide text-accent"
+          onClick={() => setMenu((v) => !v)}
+        >
+          Options {menu ? "▴" : "▾"}
+        </button>
+        {menu && (
+          <div className="absolute left-3 top-12 z-40 max-h-[62vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
+            <Group title="VOICE">
+              <MenuBtn
+                on={speakOn}
+                onClick={() => {
+                  setSpeakOn((v) => !v);
+                  if (speakOn) window.speechSynthesis?.cancel();
+                }}
+              >
+                Read aloud: {speakOn ? "on" : "off"}
+              </MenuBtn>
+              <MenuBtn onClick={() => listen("composer")}>Talk</MenuBtn>
+            </Group>
+            <Group title="SESSION">
+              <MenuBtn onClick={() => setArchive(true)}>Archive</MenuBtn>
+              <MenuBtn onClick={() => setFace(true)}>Face to face with Q</MenuBtn>
+              <MenuBtn onClick={personCode}>My memory code</MenuBtn>
+            </Group>
+            <Group title="ROUTE">
+              <MenuBtn
+                onClick={() => {
+                  const order: RouteMode[] = ["fast", "deep", "math", "research"];
+                  const next = order[(order.indexOf(mode) + 1) % order.length];
+                  setMode(next);
+                  ping("Route: " + next);
+                }}
+              >
+                Route: {mode}
+              </MenuBtn>
+            </Group>
+            <Group title="S-ROUTE">
+              <div className="rounded-lg border border-line bg-bg px-2.5 py-2">
+                <div className="mb-1 font-mono text-[11px] text-accent">
+                  {route.winner} · QAS {route.qas.toFixed(3)} · R18 {route.r18.toFixed(3)} · Q-Token {route.tokens}
+                </div>
+                {bars.slice(0, 4).map((b) => (
+                  <div key={b.e} className="mt-1 grid grid-cols-[72px_1fr_36px] items-center gap-1 text-[10px] text-muted">
+                    <span>{b.e}</span>
+                    <span className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                      <span className="block h-full bg-accent" style={{ width: `${Math.round(b.p * 100)}%` }} />
+                    </span>
+                    <span className="text-right">{b.p.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            </Group>
+            <Group title="SITE">
+              <MenuBtn onClick={() => setSiteOpen(true)}>Open a page</MenuBtn>
+              <MenuBtn
+                onClick={() => {
+                  setSiteOpen(true);
+                  setSiteTask((t) => t || "Do the useful next step on this page and show the result.");
+                }}
+              >
+                Do the task
+              </MenuBtn>
+              <MenuBtn
+                onClick={() => {
+                  setSiteOpen(true);
+                  setSiteTask((t) => t || "Rebuild this page as a cleaner phone-ready page.");
+                }}
+              >
+                Build on this site
+              </MenuBtn>
+            </Group>
+            <Group title="ASSIST">
+              <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>
+                Deep assist: {assist ? "on" : "off"}
+              </MenuBtn>
+              <MenuBtn onClick={() => fileRef.current?.click()}>Analyze image</MenuBtn>
+              <MenuBtn onClick={() => void draw(text)}>Create image</MenuBtn>
+              <MenuBtn onClick={() => void draw(text || "Short chamber clip still, teal light, no text")}>Create video</MenuBtn>
+              <MenuBtn onClick={() => void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math" })}>
+                Math / logic
+              </MenuBtn>
+              <MenuBtn onClick={() => void runTurn(text, [], { extra: "Work as a worker. Break the job into steps, do each step, and return what you did, the result, and anything still blocking. Do not invent results.", label: "worker", lane: "fable" })}>
+                Worker bot
+              </MenuBtn>
+              <MenuBtn onClick={() => void runTurn(text, [], { extra: "Handle this task end to end. If code is needed, give complete runnable code.", label: "task" })}>
+                Handle task
+              </MenuBtn>
+            </Group>
+            <Group title="GAME">
+              <MenuBtn onClick={() => void runTurn(text || "Design the first playable for the 13th Chamber game studio.", [], { extra: "One-page game design: loop, controls, first playable. No filler.", label: "game design", lane: "carbon" })}>
+                Game design
+              </MenuBtn>
+              <MenuBtn onClick={() => void runTurn(text || "A player moves a light through a dark chamber.", [], { extra: "Write runnable Unity C# for this job.", label: "unity", lane: "fable" })}>
+                Unity code
+              </MenuBtn>
+              <MenuBtn onClick={() => void runTurn(text || "A player moves a light through a dark chamber.", [], { extra: "Write Unreal C++ plus the Blueprint wiring for this job.", label: "unreal", lane: "fable" })}>
+                Unreal code
+              </MenuBtn>
+              <MenuBtn onClick={() => void runTurn(text || "Chamber exploration, first playable.", [], { extra: "Return JSON a Unity builder can take as its brief: title, loop, controls, scenes, assets.", label: "spec", lane: "argon" })}>
+                Studio spec
+              </MenuBtn>
+            </Group>
+          </div>
+        )}
+      </div>
+
+      <div ref={logRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-5 px-4 py-5">
+          {messages.length === 0 && (
+            <div className="m-auto flex max-w-lg flex-col items-center gap-3 px-2 text-center">
+              <h1 className="text-2xl font-semibold tracking-tight">What can I help with?</h1>
+              <p className="text-[13px] text-muted">Nexus · QAI2 v18 · 13th Chamber</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {["encode ATGCCGTAA", "What is 13th Chamber?", "Write a Python function to reverse a string"].map((c) => (
+                  <button key={c} type="button" className="rounded-full border border-line bg-surface px-3.5 py-2 text-[13px] hover:border-accent" onClick={() => void runTurn(c)}>
+                    {c}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[13px] text-muted">
+                <a className="text-accent" href={QUANTUM} target="_blank" rel="noreferrer">
+                  Quantum Calculator
+                </a>{" "}
+                — local simulator by default
+              </p>
+            </div>
+          )}
+          {messages.map((m) =>
+            m.role === "user" ? (
+              <div key={m.id} className="max-w-[85%] self-end whitespace-pre-wrap rounded-2xl border border-accent/20 bg-surface-2 px-3.5 py-2.5 text-[15px]">
+                {m.content}
+              </div>
+            ) : (
+              <div key={m.id} className="w-full text-[15px] leading-relaxed">
+                {m.image && <img src={m.image} alt="" className="mb-3 max-h-80 w-full rounded-xl border border-line object-cover" />}
+                <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) }} />
+                {m.meta && <div className="mt-1.5 text-[11px] text-muted">{m.meta}</div>}
+              </div>
+            ),
+          )}
+          {busy && (
+            <div className="flex gap-1.5 py-2">
+              <i className="nx-dot size-1.5 rounded-full bg-accent" />
+              <i className="nx-dot size-1.5 rounded-full bg-accent" />
+              <i className="nx-dot size-1.5 rounded-full bg-accent" />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-auto w-full max-w-3xl px-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+        {files.length > 0 && (
+          <div className="mb-1.5 flex flex-wrap gap-1.5 px-1">
+            {files.map((f, i) => (
+              <span key={f.name + i} className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs">
+                <span className="truncate">{f.name}</span>
+                <button type="button" aria-label={"Remove " + f.name} onClick={() => setFiles((all) => all.filter((_, j) => j !== i))}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="flex items-end gap-1 rounded-[26px] border border-line bg-surface p-1.5 focus-within:border-accent/60">
+          <input ref={fileRef} type="file" hidden multiple accept=".txt,.md,.json,.csv,.js,.py,.html,.qasm,image/*" onChange={(e) => void onFiles(e.target.files)} />
+          <IconBtn label="Attach files" onClick={() => fileRef.current?.click()}>
+            <ImagePlus className="size-[18px]" />
+          </IconBtn>
+          <button
+            type="button"
+            aria-pressed={deep}
+            className={`mb-0.5 h-9 shrink-0 rounded-full px-3 text-[13px] ${deep ? "bg-accent/15 text-accent" : "text-muted"}`}
+            onClick={() => setDeep((v) => !v)}
+          >
+            Deep
+          </button>
+          <textarea
+            ref={areaRef}
+            rows={1}
+            value={text}
+            placeholder="Ask Nexus…"
+            className="max-h-36 min-h-9 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] outline-none placeholder:text-muted"
+            onChange={(e) => {
+              setText(e.target.value);
+              e.target.style.height = "auto";
+              e.target.style.height = Math.min(e.target.scrollHeight, 140) + "px";
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                onSend();
+              }
+            }}
+          />
+          <IconBtn label={listening ? "Listening" : "Voice input"} onClick={() => listen("composer")}>
+            <Mic className={`size-[18px] ${listening ? "text-accent" : ""}`} />
+          </IconBtn>
+          <IconBtn label="Face to face with Q" onClick={() => setFace(true)}>
+            <Video className="size-[18px]" />
+          </IconBtn>
+          <button
+            type="button"
+            aria-label={busy ? "Stop" : "Send"}
+            disabled={!busy && !canSend}
+            className={`grid size-9 shrink-0 place-items-center rounded-full ${busy || canSend ? "bg-fg text-bg" : "text-muted"}`}
+            onClick={onSend}
+          >
+            {busy ? <Square className="size-3.5 fill-current" /> : <ArrowUp className="size-[18px]" />}
+          </button>
+        </div>
+      </div>
+
+      {toast && (
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-line bg-surface px-3 py-2 text-xs text-fg">
+          {toast}
+        </div>
+      )}
+
+      {settings && (
+        <div className="fixed inset-0 z-50 grid place-items-end bg-black/50 p-3 sm:place-items-center" onClick={() => setSettings(false)}>
+          <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-4" role="dialog" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 id="settings-title" className="font-display text-lg font-bold">
+                Settings
+              </h2>
+              <button type="button" aria-label="Close" className="grid size-9 place-items-center" onClick={() => setSettings(false)}>
+                <X className="size-4" />
+              </button>
+            </div>
+            <label className="mb-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} />
+              If an advanced lane is busy, try the other advanced lanes
+            </label>
+            <label className="mb-3 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={speakOn} onChange={(e) => setSpeakOn(e.target.checked)} />
+              Read replies aloud
+            </label>
+            <label className="mb-3 block text-sm">
+              Voice
+              <select className="mt-1 w-full rounded-lg border border-line bg-bg px-2 py-2" value={voice} onChange={(e) => setVoice(e.target.value)}>
+                <option value="">Default</option>
+                {voices.map((v) => (
+                  <option key={v.name} value={v.name}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="mb-3 text-xs leading-relaxed text-muted">
+              Everyday chat is Cyril-QAI, QAI2 v18, with S-Route and a Q-Token. Q-Link is the male humanoid. Deep assist uses Fable, then Carbon. Deep uses Argon. Say "remember that …" to save a fact.
+              {facts.length ? ` ${facts.length} facts saved.` : ""}
+            </p>
+            <button
+              type="button"
+              className="w-full rounded-lg border border-line py-2 text-sm"
+              onClick={() => {
+                setMessages([]);
+                liveRef.current = null;
+                localStorage.removeItem(HISTORY);
+                setSettings(false);
+                ping("Chat cleared");
+              }}
+            >
+              Clear chat
+            </button>
+          </div>
+        </div>
+      )}
+
+      {face && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-[#05060a]" role="dialog" aria-label="Face to face with Q">
+          <div className="flex h-11 items-center justify-between px-3 text-sm">
+            <div className="flex min-w-0 items-center gap-2 text-[#9ec4c8]">
+              <span className="size-2 shrink-0 rounded-full bg-[#3ee0a0]" />
+              <span className="truncate">Face to face with Q</span>
+              <span className="truncate text-[#848d9f]">{wakeLeft > 0 ? `Listening ${Math.floor(wakeLeft / 60)}:${String(wakeLeft % 60).padStart(2, "0")}` : faceStatus}</span>
+            </div>
+            <button
+              type="button"
+              className="grid size-9 place-items-center rounded-full text-muted"
+              aria-label="Close and return to chat"
+              onClick={() => {
+                setFace(false);
+                stopQ();
+              }}
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="relative min-h-0 flex-1">
+            <QFace />
+            <div className="pointer-events-none absolute bottom-3 left-3 grid size-7 place-items-center rounded-md bg-black/50 text-xs">Q</div>
+          </div>
+          <form
+            className="flex items-center gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const heard = text.trim();
+              if (!heard) {
+                listen("face");
+                return;
+              }
+              setText("");
+              void runTurn(heard);
+            }}
+          >
+            <button type="button" className="grid size-11 place-items-center rounded-full border border-line" aria-label="Microphone" onClick={() => listen("face")}>
+              <Mic className="size-4" />
+            </button>
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Say something to Q…"
+              className="h-11 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-sm"
+            />
+            <button type="submit" className="grid size-11 place-items-center rounded-full bg-fg text-bg" aria-label="Send">
+              <ArrowUp className="size-4" />
+            </button>
+          </form>
+        </div>
+      )}
+
+      {archive && (
+        <Panel title="Archive" onClose={() => setArchive(false)}>
+          {sessions.length === 0 && <p className="text-sm text-muted">No saved sessions yet.</p>}
+          {[...sessions].reverse().map((s) => (
+            <div key={s.id} className="border-t border-line py-2">
+              <div className="text-sm font-semibold text-accent">{s.title}</div>
+              <div className="text-[11px] text-muted">{s.turns.length} turns</div>
+              <button
+                type="button"
+                className="mt-1 rounded-lg border border-line px-2 py-1 text-xs"
+                onClick={() => {
+                  setMessages(s.turns.map((t) => ({ id: uid(), role: t.role, content: t.text })));
+                  setArchive(false);
+                  ping("Session restored");
+                }}
+              >
+                Load
+              </button>
+            </div>
+          ))}
+        </Panel>
+      )}
+
+      {siteOpen && (
+        <Panel title="Site agent" onClose={() => setSiteOpen(false)}>
+          <p className="mb-2 text-xs leading-relaxed text-muted">
+            Reads a public page, does the task, or rebuilds it in a preview. It does not sign in to other sites or click inside your browser.
+          </p>
+          <input
+            value={siteUrl}
+            onChange={(e) => setSiteUrl(e.target.value)}
+            placeholder="https://example.com"
+            className="mb-2 w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm"
+          />
+          <textarea
+            value={siteTask}
+            onChange={(e) => setSiteTask(e.target.value)}
+            placeholder="Summarize it, draft the reply, or rebuild the hero…"
+            className="mb-2 min-h-20 w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm"
+          />
+          <div className="mb-3 flex flex-wrap gap-2">
+            <button type="button" disabled={siteBusy} className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => void runSite("read")}>
+              Read page
+            </button>
+            <button type="button" disabled={siteBusy} className="rounded-lg bg-fg px-3 py-2 text-xs font-semibold text-bg" onClick={() => void runSite("do")}>
+              Do the task
+            </button>
+            <button type="button" disabled={siteBusy} className="rounded-lg border border-accent px-3 py-2 text-xs text-accent" onClick={() => void runSite("build")}>
+              Rebuild page
+            </button>
+          </div>
+          <ol className="mb-2 list-decimal pl-4 text-xs text-muted">
+            {siteSteps.map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ol>
+          {siteAnswer && <div className="max-h-48 overflow-auto text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(siteAnswer) }} />}
+          {siteHtml && (
+            <iframe title="Page preview" sandbox="allow-scripts" className="mt-2 h-64 w-full rounded-xl border border-line bg-white" srcDoc={siteHtml} />
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="mb-2 flex flex-col gap-1.5">
+      <div className="text-[9.5px] font-bold tracking-[0.16em] text-[#5f5f78]">{title}</div>
+      {children}
+    </div>
+  );
+}
+
+function MenuBtn({ children, onClick, on = false }: { children: ReactNode; onClick: () => void; on?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-lg border px-2.5 py-2 text-left text-xs font-semibold ${on ? "border-accent text-accent" : "border-[#2e2e46] text-[#cfcfe0]"} bg-white/5`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function IconBtn({ children, label, onClick }: { children: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-white/5 hover:text-fg" onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="fixed inset-x-3 bottom-3 z-50 max-h-[70vh] overflow-auto rounded-2xl border border-line bg-[#0f0f18] p-3 shadow-2xl sm:inset-x-auto sm:right-4 sm:w-[380px]">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="font-display font-bold">{title}</h2>
+        <button type="button" className="rounded-lg border border-line px-2 py-1 text-xs" onClick={onClose}>
+          close
+        </button>
+      </div>
+      {children}
+    </div>
+  );
+}

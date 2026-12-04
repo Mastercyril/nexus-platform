@@ -1,0 +1,107 @@
+import { createServerFn } from "@tanstack/react-start";
+
+type Msg = { role: "system" | "user" | "assistant"; content: string };
+type Lane = "house" | "fable" | "carbon" | "argon";
+
+function asLane(value: unknown, deep: boolean): Lane {
+  if (value === "fable" || value === "carbon" || value === "argon" || value === "house") return value;
+  return deep ? "carbon" : "house";
+}
+
+function asMessages(value: unknown): Msg[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((m): m is Msg => !!m && typeof m === "object" && typeof (m as Msg).content === "string")
+    .map((m) => {
+      const role: Msg["role"] = m.role === "assistant" || m.role === "system" ? m.role : "user";
+      return { role, content: m.content.slice(0, 12000) };
+    })
+    .slice(-14);
+}
+
+export const askChamber = createServerFn({ method: "POST" })
+  .validator((input: { messages?: Msg[]; deep?: boolean; lane?: string; fallback?: boolean; routeHint?: string; extra?: string; image?: string }) => ({
+    messages: asMessages(input?.messages),
+    deep: !!input?.deep,
+    lane: asLane(input?.lane, !!input?.deep),
+    fallback: input?.fallback !== false,
+    routeHint: typeof input?.routeHint === "string" ? input.routeHint.slice(0, 400) : "",
+    extra: typeof input?.extra === "string" ? input.extra.slice(0, 2000) : "",
+    image: typeof input?.image === "string" && input.image.startsWith("data:image/") ? input.image.slice(0, 1_400_000) : "",
+  }))
+  .handler(async ({ data }) => {
+    const { chamberChat } = await import("./chamber.server");
+    return chamberChat(data);
+  });
+
+export const readSite = createServerFn({ method: "POST" })
+  .validator((input: { url?: string }) => ({ url: String(input?.url || "").slice(0, 500) }))
+  .handler(async ({ data }) => {
+    const { readPublicPage } = await import("./chamber.server");
+    try {
+      return await readPublicPage(data.url);
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : "Could not read that page" };
+    }
+  });
+
+export const workSite = createServerFn({ method: "POST" })
+  .validator((input: { url?: string; task?: string; mode?: string; deep?: boolean; lane?: string }) => ({
+    url: String(input?.url || "").slice(0, 500),
+    task: String(input?.task || "").slice(0, 4000),
+    mode: input?.mode === "build" ? "build" : "do",
+    deep: !!input?.deep,
+    lane: asLane(input?.lane, !!input?.deep),
+  }))
+  .handler(async ({ data }) => {
+    const { readPublicPage, chamberChat, pullHtml } = await import("./chamber.server");
+    let page: Awaited<ReturnType<typeof readPublicPage>> | null = null;
+    const steps: string[] = [];
+    if (data.url) {
+      try {
+        page = await readPublicPage(data.url);
+        steps.push(`Opened ${page.title || page.url}`);
+        steps.push(`Read ${page.text.length} characters of public text`);
+      } catch (e) {
+        steps.push(e instanceof Error ? e.message : "Could not open the page");
+      }
+    } else {
+      steps.push("No page URL — working from the task alone");
+    }
+    const task = data.task || (data.mode === "build" ? "Rebuild this page as a cleaner single file" : "Summarize this page and list what a person could do next");
+    const pageBlock = page
+      ? `PAGE: ${page.url}\nTITLE: ${page.title}\nTEXT:\n${page.text}\nLINKS:\n${page.links.map((l) => `- ${l.text} ${l.href}`).join("\n")}`
+      : "No page text was loaded.";
+    const extra =
+      data.mode === "build"
+        ? `You are rebuilding a page inside Nexus. ${pageBlock}\n\nTASK: ${task}\n\nReturn a short plan, then one complete HTML document in a single \`\`\`html fence. The page must be self-contained (inline CSS), work on a phone, and not require a sign-in. Do not load third-party scripts.`
+        : `You are Nexus acting on a public page the way a site assistant would: read, decide, and produce the result. You cannot click, log in, or purchase. ${pageBlock}\n\nTASK: ${task}\n\nReply with: what you understood, the result (draft, extraction, or rewrite), and anything the person still has to do by hand.`;
+    const out = await chamberChat({
+      messages: [{ role: "user", content: task }],
+      deep: data.lane !== "house",
+      lane: data.lane,
+      fallback: true,
+      extra,
+      routeHint: data.mode === "build" ? "GENESIS build" : "OPUS task",
+    });
+    if (!out.ok) return { ok: false as const, error: out.error, steps };
+    steps.push(data.mode === "build" ? "Wrote a page preview" : "Finished the task");
+    const html = data.mode === "build" ? pullHtml(out.text) : "";
+    return {
+      ok: true as const,
+      steps,
+      answer: out.text,
+      html,
+      title: page?.title || "",
+      links: page?.links || [],
+      lane: out.lane,
+    };
+  });
+
+export const makeImage = createServerFn({ method: "POST" })
+  .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
+  .handler(async ({ data }) => {
+    const { chamberImage } = await import("./chamber.server");
+    if (!data.prompt.trim()) return { ok: false as const, error: "Say what to draw" };
+    return chamberImage(data.prompt);
+  });
