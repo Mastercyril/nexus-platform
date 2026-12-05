@@ -82,7 +82,13 @@ export function loadBank(): MemoryBank {
   try {
     const raw = localStorage.getItem(BANK_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as MemoryBank & { version?: number };
+      const parsed = JSON.parse(raw) as {
+        version?: number;
+        facts?: unknown;
+        entries?: MemoryEntry[];
+        vectors?: VectorRecord[];
+        personCode?: string;
+      };
       if (parsed && (parsed.version === 21 || parsed.version === 22)) {
         const facts = Array.isArray(parsed.facts) ? parsed.facts.slice(-100) : [];
         const entries = Array.isArray(parsed.entries) ? parsed.entries.slice(-200) : [];

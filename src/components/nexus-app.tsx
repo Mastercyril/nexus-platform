@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
-import { askChamber, makeImage, makeVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { askChamber, makeImage, makeVideo, makeVideoStatus, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
@@ -405,6 +405,69 @@ export function NexusApp() {
     return "house";
   }
 
+  async function onFiles(list: FileList | null) {
+    if (!list?.length) return;
+    const next: FileChip[] = [];
+    for (const file of Array.from(list).slice(0, 4)) {
+      if (file.size > 1_500_000) {
+        ping(file.name + " is too large");
+        continue;
+      }
+      if (file.type.startsWith("image/")) {
+        const img = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => resolve("");
+          reader.readAsDataURL(file);
+        });
+        if (img.startsWith("data:image/")) next.push({ name: file.name, img });
+      } else {
+        const text = (await file.text()).slice(0, 20000);
+        next.push({ name: file.name, text });
+      }
+    }
+    if (next.length) setFiles((all) => [...all, ...next].slice(0, 6));
+  }
+
+  async function runSite(kind: "read" | "do" | "build") {
+    if (siteBusy) return;
+    setSiteBusy(true);
+    setSiteAnswer("");
+    setSiteHtml("");
+    try {
+      if (kind === "read") {
+        const page = await readSite({ data: { url: siteUrl } });
+        if (!page.ok) {
+          setSiteSteps([page.error]);
+          return;
+        }
+        setSiteSteps([`Opened ${page.title || page.url}`, `${page.text.length} characters of public text`]);
+        setSiteAnswer(page.text.slice(0, 4000));
+        return;
+      }
+      const out = await workSite({
+        data: {
+          url: siteUrl,
+          task: siteTask,
+          mode: kind === "build" ? "build" : "do",
+          deep: true,
+          lane: kind === "build" ? "fable" : "house",
+        },
+      });
+      setSiteSteps(out.ok ? out.steps : out.steps || [out.error]);
+      if (!out.ok) {
+        setSiteAnswer(out.error);
+        return;
+      }
+      setSiteAnswer(out.answer);
+      setSiteHtml(out.html || "");
+    } catch (e) {
+      setSiteSteps([e instanceof Error ? e.message : "Site agent is busy"]);
+    } finally {
+      setSiteBusy(false);
+    }
+  }
+
   async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string; mode?: RouteMode }) {
     const q = raw.trim();
     const wanted = connectorFromPhrase(q);
@@ -542,7 +605,7 @@ export function NexusApp() {
         id: uid(),
         role: "assistant",
         content: `Drawn from: ${prompt}`,
-        meta: `Image lane · ${(out as { model?: string }).model || "gemini"}`,
+        meta: `Studio · image · ${(out as { model?: string }).model || "separate from QAI"}`,
         image: out.url,
       };
       setMessages((m) => [...m, reply]);
@@ -550,7 +613,7 @@ export function NexusApp() {
       setText("");
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Image lane is busy";
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "Image lane" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "Studio · image" }]);
       ping(msg);
     } finally {
       setBusy(false);
@@ -573,15 +636,23 @@ export function NexusApp() {
       { id: uid(), role: "user", content: `Create video: ${prompt}` },
     ]);
     rememberTurn("user", `Create video: ${prompt}`);
-    setToast("Rendering clip… this can take up to a minute");
+    setToast("Rendering clip in the studio lane. QAI is not involved.");
     try {
-      const out = await makeVideo({ data: { prompt } });
+      let out = await makeVideo({ data: { prompt } });
+      const started = Date.now();
+      while (out.ok && out.pending && out.requestId && Date.now() - started < 110_000) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        out = await makeVideoStatus({ data: { requestId: out.requestId } });
+      }
       if (!out.ok) throw new Error(out.error);
+      if (out.pending || !("url" in out) || !out.url) {
+        throw new Error("The clip is still rendering in the studio lane. QAI was not called. Try the same prompt again in a moment.");
+      }
       const reply: Msg = {
         id: uid(),
         role: "assistant",
         content: `Clip from: ${prompt}`,
-        meta: `Video lane · ${(out as { model?: string }).model || "veo"}`,
+        meta: `Studio · video · ${out.model || "separate from QAI"}`,
         video: out.url,
       };
       setMessages((m) => [...m, reply]);
@@ -590,7 +661,7 @@ export function NexusApp() {
       setToast("");
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Video lane is busy";
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "Video lane" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "Studio · video" }]);
       ping(msg);
       setToast("");
     } finally {
@@ -781,6 +852,13 @@ export function NexusApp() {
         </button>
         {menu && (
           <div className="absolute left-3 top-12 z-40 max-h-[62vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
+            <Group title="STUDIO">
+              <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">
+                Pictures and clips. This lane never calls QAI, so a 401 or 402 here does not touch chat.
+              </p>
+              <MenuBtn onClick={() => void draw(text)}>Create image</MenuBtn>
+              <MenuBtn onClick={() => void clip(text)}>Create video</MenuBtn>
+            </Group>
             <Group title="VOICE">
               <MenuBtn
                 on={speakOn}
@@ -861,8 +939,6 @@ export function NexusApp() {
                 Deep assist: {assist ? "on" : "off"}
               </MenuBtn>
               <MenuBtn onClick={() => fileRef.current?.click()}>Analyze image</MenuBtn>
-              <MenuBtn onClick={() => void draw(text)}>Create image</MenuBtn>
-              <MenuBtn onClick={() => void clip(text)}>Create video</MenuBtn>
               <MenuBtn onClick={() => void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math" })}>
                 Math / logic
               </MenuBtn>
@@ -1043,7 +1119,7 @@ export function NexusApp() {
               </select>
             </label>
             <p className="mb-3 text-xs leading-relaxed text-muted">
-              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini answers only if QAI2 does not. Say "remember that …" to save a fact.
+              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini text answers only if QAI2 does not. Create image and Create video are a separate studio and do not use QAI. Say "remember that …" to save a fact.
               {facts.length ? ` ${facts.length} facts saved.` : ""}
             </p>
             <button

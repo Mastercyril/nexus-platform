@@ -9,7 +9,7 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 const SYS = `You are Cyril-QAI, the foundation flagship of Quantum Nexus at 13th Chamber LLC, speaking as Nexus on QAI2 Standalone v21.
 Foundation model: josephdougherty483/qai2. You are that model. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
-If asked what model you are, say you are Cyril-QAI, QAI2 v21, the foundation flagship, model josephdougherty483/qai2, by 13th Chamber. Gemini is the automatic fallback only when you cannot answer, and the vision, image, and video lane. Do not name hosts or sign-in services.
+If asked what model you are, say you are Cyril-QAI, QAI2 v21, the foundation flagship, model josephdougherty483/qai2, by 13th Chamber. Gemini text is the automatic fallback only when you cannot answer. Pictures and video are a separate studio lane and are not you. Do not name hosts or sign-in services.
 Answer in Markdown. Use fenced code blocks with a language tag for code.
 S-Route is your kernel: entities NEXUS, ORACLE, GENESIS, CODEX, XOALPHA, OPUS. Mention the winning route only when asked about routing.
 Q-Token phase packet: theta_i = b_i·π/2 + g_i·π/8, g_i = 1/(w_i²+0.1), w_i = (i+1)/n.
@@ -108,7 +108,12 @@ async function callGemini(messages: ChatMsg[], maxTokens: number, image?: string
       last = `Model ${model} is not available`;
       continue;
     }
-    if (!res.ok) throw new Error(data.error?.message || `Gemini HTTP ${res.status}`);
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 402 || res.status === 403) {
+        throw new Error("Gemini text fallback is unavailable. QAI2 was tried first.");
+      }
+      throw new Error(data.error?.message || `Gemini HTTP ${res.status}`);
+    }
     const text = extractText(data).trim();
     if (text) return text;
     last = "Empty reply";
@@ -282,7 +287,7 @@ export async function chamberChat(input: {
           const secondary = await runPuterLane({
             lane: lane === "fable" ? "fable" : lane === "carbon" ? "carbon" : "argon",
             prompt: prompt || "Continue.",
-            mode: input.mode || (lane === "carbon" ? "math" : lane === "fable" ? "task" : "deep"),
+            mode: input.mode && input.mode !== "grok" ? input.mode : lane === "carbon" ? "math" : lane === "fable" ? "task" : "deep",
           });
           return {
             ok: true as const,
@@ -396,121 +401,18 @@ export function pullHtml(text: string) {
   return "";
 }
 
-export async function chamberImage(prompt: string) {
-  const key = providerKeys().gemini;
-  if (!key) return { ok: false as const, error: "Image lane needs GEMINI_API_KEY. Pictures are made by Gemini, not the QAI2 text model." };
-  const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"];
-  let last = "Image lane is busy";
-  for (const model of models) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: clip(prompt, 800) }] }],
-          generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
-        }),
-        signal: AbortSignal.timeout(45000),
-      },
-    );
-    const data = (await res.json().catch(() => ({}))) as {
-      error?: { message?: string };
-      candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string }; text?: string }[] } }[];
-    };
-    if (res.status === 404) {
-      last = `Image model ${model} is not available`;
-      continue;
-    }
-    if (!res.ok) return { ok: false as const, error: publicError(new Error(data.error?.message || "Image lane is busy")) };
-    const parts = data.candidates?.[0]?.content?.parts || [];
-    const inline = parts.find((p) => p.inlineData?.data || p.inline_data?.data);
-    const blob = inline?.inlineData?.data || inline?.inline_data?.data;
-    if (blob) {
-      const mime = inline?.inlineData?.mimeType || inline?.inline_data?.mime_type || "image/png";
-      return { ok: true as const, url: `data:${mime};base64,${blob}`, engine: "gemini" as const, model };
-    }
-    last = "Image lane returned nothing";
-  }
-  return { ok: false as const, error: last };
+export async function chamberImage() {
+  return {
+    ok: false as const,
+    error: "Image generation moved to the studio lane so it cannot use the QAI Gemini key.",
+  };
 }
 
-function findVideoUri(node: unknown): string {
-  if (!node || typeof node !== "object") return "";
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      const hit = findVideoUri(item);
-      if (hit) return hit;
-    }
-    return "";
-  }
-  const rec = node as Record<string, unknown>;
-  const video = rec.video as { uri?: string } | undefined;
-  if (typeof video?.uri === "string") return video.uri;
-  if (typeof rec.uri === "string" && (/\/files\//.test(rec.uri) || /\.mp4(\?|$)/i.test(rec.uri))) return rec.uri;
-  for (const value of Object.values(rec)) {
-    if (value === rec) continue;
-    const hit = findVideoUri(value);
-    if (hit) return hit;
-  }
-  return "";
-}
-
-export async function chamberVideo(prompt: string) {
-  const key = providerKeys().gemini;
-  if (!key) return { ok: false as const, error: "Video lane needs GEMINI_API_KEY. Clips are made by Gemini, not the QAI2 text model." };
-  const models = ["veo-3.1-fast-generate-preview", "veo-3.0-fast-generate-001", "veo-3.0-generate-001", "veo-2.0-generate-001"];
-  let last = "Video lane is busy";
-  for (const model of models) {
-    const start = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:predictLongRunning?key=${encodeURIComponent(key)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instances: [{ prompt: clip(prompt, 800) }],
-          parameters: { aspectRatio: "16:9", durationSeconds: 6 },
-        }),
-        signal: AbortSignal.timeout(30000),
-      },
-    );
-    const started = (await start.json().catch(() => ({}))) as { name?: string; error?: { message?: string } };
-    if (start.status === 404) {
-      last = `Video model ${model} is not available`;
-      continue;
-    }
-    if (!start.ok || !started.name) {
-      last = started.error?.message || `Video HTTP ${start.status}`;
-      if (start.status === 401 || start.status === 403) return { ok: false as const, error: publicError(new Error(last)) };
-      continue;
-    }
-    const deadline = Date.now() + 52000;
-    while (Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 4000));
-      const poll = await fetch(`https://generativelanguage.googleapis.com/v1beta/${started.name}?key=${encodeURIComponent(key)}`, {
-        signal: AbortSignal.timeout(20000),
-      });
-      const op = (await poll.json().catch(() => ({}))) as { done?: boolean; error?: { message?: string }; response?: unknown };
-      if (op.error?.message) return { ok: false as const, error: publicError(new Error(op.error.message)) };
-      if (!op.done) continue;
-      const uri = findVideoUri(op);
-      if (!uri) {
-        last = "Video finished without a file";
-        break;
-      }
-      const file = await fetch(uri, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(30000) });
-      if (!file.ok) {
-        last = "Could not download the clip";
-        break;
-      }
-      const buf = Buffer.from(await file.arrayBuffer());
-      if (buf.length > 3_500_000) return { ok: false as const, error: "The clip was created but is too large to show here. Try a shorter prompt." };
-      const mime = (file.headers.get("content-type") || "video/mp4").split(";")[0];
-      return { ok: true as const, url: `data:${mime};base64,${buf.toString("base64")}`, engine: "gemini" as const, model };
-    }
-    last = "Video is still rendering. Try again in a moment.";
-  }
-  return { ok: false as const, error: last };
+export async function chamberVideo() {
+  return {
+    ok: false as const,
+    error: "Video generation moved to the studio lane so it cannot use the QAI Gemini key.",
+  };
 }
 
 function scrub(message: string, secret: string) {

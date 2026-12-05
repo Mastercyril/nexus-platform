@@ -128,15 +128,22 @@ export const probeKey = createServerFn({ method: "POST" })
 export const makeImage = createServerFn({ method: "POST" })
   .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
   .handler(async ({ data }) => {
-    const { generateNexusImage } = await import("./image-generation.server");
+    const { generateStudioImage } = await import("./media-lane.server");
     if (!data.prompt.trim()) return { ok: false as const, error: "Say what to draw" };
-    return generateNexusImage(data.prompt);
+    return generateStudioImage(data.prompt);
   });
 
 export const makeVideo = createServerFn({ method: "POST" })
   .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
   .handler(async ({ data }) => {
-    const { chamberVideo } = await import("./chamber.server");
+    const { generateStudioVideo } = await import("./media-lane.server");
     if (!data.prompt.trim()) return { ok: false as const, error: "Say what the clip should show" };
-    return chamberVideo(data.prompt);
+    return generateStudioVideo(data.prompt);
+  });
+
+export const makeVideoStatus = createServerFn({ method: "POST" })
+  .validator((input: { requestId?: string }) => ({ requestId: String(input?.requestId || "").slice(0, 120) }))
+  .handler(async ({ data }) => {
+    const { pollStudioVideo } = await import("./media-lane.server");
+    return pollStudioVideo(data.requestId);
   });

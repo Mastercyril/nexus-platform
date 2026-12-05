@@ -3,8 +3,8 @@
 Cyril-QAI is the foundation flagship: Ollama model `josephdougherty483/qai2` (QAI2 Standalone v21). Gemini answers only if QAI2 does not.
 
 - Everyday chat: `josephdougherty483/qai2` on the QAI2 host (`QAI2_BASE`, default Modal Ollama)
-- Fallback: Gemini (`GEMINI_API_KEY`, default `gemini-2.5-flash`)
-- Pictures, video, and uploaded images: Gemini vision / image / Veo
+- Fallback: Gemini text only (`GEMINI_API_KEY`, default `gemini-2.5-flash`)
+- Pictures and video: **Studio lane**, separate from QAI. Images may use `GEMINI_MEDIA_API_KEY`. Video uses the xAI studio lane. Neither reads `GEMINI_API_KEY`.
 - Deep assist: Fable. Deep: Argon. Q-Link is the spoken face.
 
 Set `GEMINI_API_KEY` on the host. Do not commit it. Optional: `QAI2_MODEL`, `GEMINI_MODEL`, `QAI2_BASE`, `OLLAMA_HOST`, `QAI2_API_URL`.
@@ -17,7 +17,8 @@ See `qai2-v21/README_V21_DEPLOY.md`.
 
 | Lane | When | Engine |
 |---|---|---|
-| **house** | Fast / default | **QAI2 only** (`josephdougherty483/qai2`). Gemini text/vision fallback. **Never Puter.** |
+| **house** | Fast / default | **QAI2 only** (`josephdougherty483/qai2`). Gemini text/vision fallback. **Never Puter. Never the studio lane.** |
+| **studio** | Create image / Create video | Separate from QAI. `GEMINI_MEDIA_API_KEY` for stills, xAI for video. A 401/402 here does not call QAI. |
 | **fable** | Deep assist, workers, Q-Link, site build | Puter secondary (Argon delegate / Fable). If Puter quota fails → QAI2 safety net. |
 | **carbon** | Math depth | Argon `argon_reason`. Quota fail → QAI2. |
 | **argon** | Deep / research | Argon reason/research. Quota fail → QAI2. |
