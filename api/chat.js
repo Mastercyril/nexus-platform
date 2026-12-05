@@ -29,26 +29,70 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   }
 }
 
+function extractQai2Reply(data) {
+  const reply = data?.reply || data?.message?.content || data?.choices?.[0]?.message?.content;
+  return typeof reply === "string" ? reply.trim() : "";
+}
+
 async function callQai2Service(prompt, history) {
   const baseUrl = (process.env.QAI2_API_URL || "").replace(/\/$/, "");
   if (!baseUrl) throw new Error("QAI2_API_URL not set");
   const headers = { "Content-Type": "application/json" };
   if (process.env.NEXUS_API_KEY) {
-    headers["Authorization"] = `Bearer ${process.env.NEXUS_API_KEY}`;
+    headers.Authorization = `Bearer ${process.env.NEXUS_API_KEY}`;
   }
-  const resp = await fetchWithTimeout(
-    `${baseUrl}/api/chat`,
+
+  const messages = [
+    { role: "system", content: SYSTEM_PROMPT },
+    ...(Array.isArray(history) ? history : []),
+    { role: "user", content: prompt },
+  ];
+  const attempts = [
     {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ prompt, history, backend: "qai2" }),
+      url: `${baseUrl}/api/chat`,
+      body: { model: DEFAULT_OLLAMA_MODEL, messages, stream: false },
     },
-    PRIMARY_TIMEOUT_MS
-  );
-  if (!resp.ok) throw new Error(`QAI2 service HTTP ${resp.status}`);
-  const data = await resp.json();
-  if (!data || !data.reply) throw new Error("QAI2 service returned empty reply");
-  return data;
+    {
+      url: `${baseUrl}/v1/chat/completions`,
+      body: { model: DEFAULT_OLLAMA_MODEL, messages, stream: false },
+    },
+    {
+      url: `${baseUrl}/api/chat`,
+      body: { prompt, history, backend: "qai2" },
+    },
+  ];
+  const errors = [];
+
+  for (const attempt of attempts) {
+    try {
+      const resp = await fetchWithTimeout(
+        attempt.url,
+        { method: "POST", headers, body: JSON.stringify(attempt.body) },
+        PRIMARY_TIMEOUT_MS
+      );
+      const raw = await resp.text();
+      let data;
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        data = {};
+      }
+      if (!resp.ok) {
+        errors.push(`HTTP ${resp.status}`);
+        continue;
+      }
+      const reply = extractQai2Reply(data);
+      if (!reply) {
+        errors.push("empty reply");
+        continue;
+      }
+      return { ...data, reply };
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : "request failed");
+    }
+  }
+
+  throw new Error(`QAI2 service attempts failed (${errors.join("; ")})`);
 }
 
 async function callOllamaDirect(prompt, history) {
@@ -75,7 +119,7 @@ async function callOllamaDirect(prompt, history) {
   );
   if (!resp.ok) throw new Error(`Ollama HTTP ${resp.status}`);
   const data = await resp.json();
-  const reply = (data?.message?.content || data?.choices?.[0]?.message?.content || "").trim();
+  const reply = extractQai2Reply(data);
   if (!reply) throw new Error("Ollama returned empty reply");
   return {
     reply,
