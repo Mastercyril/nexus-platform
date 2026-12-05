@@ -1,0 +1,289 @@
+{
+ "episodes": [
+  {
+   "ts": "2026-11-30T16:05:54.968004Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "QUANTUM",
+    "card": "2026-11-30-1",
+    "source": "http://arxiv.org/abs/2611.37604v1"
+   }
+  },
+  {
+   "ts": "2026-11-30T16:06:08.887275Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "REASONING",
+    "card": "2026-11-30-2",
+    "source": "http://arxiv.org/abs/2611.36630v1"
+   }
+  },
+  {
+   "ts": "2026-11-30T16:06:25.068979Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "MEMORY",
+    "card": "2026-11-30-3",
+    "source": "http://arxiv.org/abs/2610.07309v1"
+   }
+  },
+  {
+   "ts": "2026-11-30T16:06:41.080033Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "EVOLUTION",
+    "card": "2026-11-30-4",
+    "source": "http://arxiv.org/abs/2611.10439v1"
+   }
+  },
+  {
+   "ts": "2026-11-30T16:06:55.894598Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "GENOMICS",
+    "card": "2026-11-30-5",
+    "source": "http://arxiv.org/abs/2611.25422v1"
+   }
+  },
+  {
+   "ts": "2026-11-30T16:07:09.377446Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "CODE",
+    "card": "2026-11-30-6",
+    "source": "https://github.com/JiazhiShu/mobius-code"
+   }
+  },
+  {
+   "ts": "2026-11-30T16:07:09.795303Z",
+   "kind": "evolve",
+   "payload": {
+    "generation": 1,
+    "weights": {
+     "QUANTUM": 1.049,
+     "REASONING": 1.049,
+     "MEMORY": 1.049,
+     "EVOLUTION": 1.049,
+     "GENOMICS": 1.049,
+     "CODE": 1.049
+    },
+    "cards": 6
+   }
+  },
+  {
+   "ts": "2026-12-01T11:16:11.475231Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "QUANTUM",
+    "card": "2026-12-01-1",
+    "source": "http://arxiv.org/abs/2611.41678v1"
+   }
+  },
+  {
+   "ts": "2026-12-01T11:16:26.624010Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "REASONING",
+    "card": "2026-12-01-2",
+    "source": "https://github.com/eladlaor/hallucinations-math-lab"
+   }
+  },
+  {
+   "ts": "2026-12-01T11:16:44.562002Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "MEMORY",
+    "card": "2026-12-01-3",
+    "source": "http://arxiv.org/abs/2610.00238v1"
+   }
+  },
+  {
+   "ts": "2026-12-01T11:16:54.809551Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "EVOLUTION",
+    "card": "2026-12-01-4",
+    "source": "http://arxiv.org/abs/2611.01747v1"
+   }
+  },
+  {
+   "ts": "2026-12-01T11:17:11.725528Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "GENOMICS",
+    "card": "2026-12-01-5",
+    "source": "http://arxiv.org/abs/2611.03806v1"
+   }
+  },
+  {
+   "ts": "2026-12-01T11:17:25.020429Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "CODE",
+    "card": "2026-12-01-6",
+    "source": "http://arxiv.org/abs/2502.15732v1"
+   }
+  },
+  {
+   "ts": "2026-12-01T11:17:25.449934Z",
+   "kind": "evolve",
+   "payload": {
+    "generation": 2,
+    "weights": {
+     "QUANTUM": 1.097,
+     "REASONING": 1.097,
+     "MEMORY": 1.097,
+     "EVOLUTION": 1.097,
+     "GENOMICS": 1.097,
+     "CODE": 1.097
+    },
+    "cards": 6
+   }
+  },
+  {
+   "ts": "2026-12-02T11:15:59.655928Z",
+   "kind": "evolve",
+   "payload": {
+    "generation": 3,
+    "weights": {
+     "QUANTUM": 1.0951,
+     "REASONING": 1.0951,
+     "MEMORY": 1.0951,
+     "EVOLUTION": 1.0951,
+     "GENOMICS": 1.0951,
+     "CODE": 1.0951
+    },
+    "cards": 0
+   }
+  },
+  {
+   "ts": "2026-12-03T11:16:12.057754Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "QUANTUM",
+    "card": "2026-12-03-1",
+    "source": "http://arxiv.org/abs/2612.01835v1"
+   }
+  },
+  {
+   "ts": "2026-12-03T11:16:23.232423Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "REASONING",
+    "card": "2026-12-03-2",
+    "source": "http://arxiv.org/abs/2610.36191v1"
+   }
+  },
+  {
+   "ts": "2026-12-03T11:16:35.241713Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "MEMORY",
+    "card": "2026-12-03-3",
+    "source": "http://arxiv.org/abs/2607.06595v1"
+   }
+  },
+  {
+   "ts": "2026-12-03T11:16:44.091986Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "EVOLUTION",
+    "card": "2026-12-03-4",
+    "source": "http://arxiv.org/abs/2610.27495v1"
+   }
+  },
+  {
+   "ts": "2026-12-03T11:16:56.060155Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "GENOMICS",
+    "card": "2026-12-03-5",
+    "source": "http://arxiv.org/abs/2609.35883v2"
+   }
+  },
+  {
+   "ts": "2026-12-03T11:16:56.865134Z",
+   "kind": "evolve",
+   "payload": {
+    "generation": 4,
+    "weights": {
+     "QUANTUM": 1.1422,
+     "REASONING": 1.1422,
+     "MEMORY": 1.1422,
+     "EVOLUTION": 1.1422,
+     "GENOMICS": 1.1422,
+     "CODE": 1.0932
+    },
+    "cards": 5
+   }
+  },
+  {
+   "ts": "2026-12-04T11:16:16.051068Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "QUANTUM",
+    "card": "2026-12-04-1",
+    "source": "http://arxiv.org/abs/2612.01779v1"
+   }
+  },
+  {
+   "ts": "2026-12-04T11:16:31.287218Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "REASONING",
+    "card": "2026-12-04-2",
+    "source": "http://arxiv.org/abs/2609.38355v2"
+   }
+  },
+  {
+   "ts": "2026-12-04T11:16:42.409056Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "EVOLUTION",
+    "card": "2026-12-04-3",
+    "source": "http://arxiv.org/abs/2604.04247v2"
+   }
+  },
+  {
+   "ts": "2026-12-04T11:16:43.428920Z",
+   "kind": "evolve",
+   "payload": {
+    "generation": 5,
+    "weights": {
+     "QUANTUM": 1.1884,
+     "REASONING": 1.1884,
+     "MEMORY": 1.1394,
+     "EVOLUTION": 1.1884,
+     "GENOMICS": 1.1394,
+     "CODE": 1.0913
+    },
+    "cards": 3
+   }
+  },
+  {
+   "ts": "2026-12-05T11:16:08.177989Z",
+   "kind": "learn",
+   "payload": {
+    "entity": "QUANTUM",
+    "card": "2026-12-05-1",
+    "source": "http://arxiv.org/abs/2612.00806v1"
+   }
+  },
+  {
+   "ts": "2026-12-05T11:16:08.477139Z",
+   "kind": "evolve",
+   "payload": {
+    "generation": 6,
+    "weights": {
+     "QUANTUM": 1.2336,
+     "REASONING": 1.1846,
+     "MEMORY": 1.1366,
+     "EVOLUTION": 1.1846,
+     "GENOMICS": 1.1366,
+     "CODE": 1.0895
+    },
+    "cards": 1
+   }
+  }
+ ]
+}

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QAI2 XO Alpha — Puter Surface</title>
+  <script src="https://js.puter.com/v2/"></script>
+  <script src="qtoken.js"></script>
+  <style>
+    :root {
+      --bg: #07090f; --panel: #101322; --line: #2a3150;
+      --text: #e8ecff; --muted: #8b93b8; --accent: #6d7cff; --good: #3ee0a0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      display: grid; grid-template-rows: auto 1fr auto;
+    }
+    header {
+      display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+      padding: 12px 16px; border-bottom: 1px solid var(--line); background: #0b0e1a;
+    }
+    .brand { font-weight: 700; letter-spacing: .04em; }
+    .brand small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav a, nav button {
+      background: transparent; border: 1px solid var(--line); color: var(--text);
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; text-decoration: none; font-size: 13px;
+    }
+    nav a.active, nav button.active { background: var(--accent); border-color: var(--accent); }
+    main { padding: 16px; max-width: 960px; width: 100%; margin: 0 auto; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+      padding: 16px; margin-bottom: 12px;
+    }
+    h2 { margin: 0 0 8px; font-size: 16px; }
+    textarea, input, select {
+      width: 100%; background: #0a0c16; border: 1px solid var(--line); color: var(--text);
+      border-radius: 8px; padding: 10px; font: inherit;
+    }
+    textarea { min-height: 100px; resize: vertical; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    button.primary {
+      background: var(--accent); border: 0; color: #fff; padding: 8px 14px;
+      border-radius: 8px; cursor: pointer; font-weight: 600;
+    }
+    button.ghost {
+      background: transparent; border: 1px solid var(--line); color: var(--text);
+      padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    }
+    pre {
+      background: #0a0c16; border: 1px solid var(--line); border-radius: 8px;
+      padding: 12px; overflow: auto; font-size: 12px; line-height: 1.45;
+    }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+    .metric {
+      background: #0a0c16; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+    }
+    .metric b { display: block; font-size: 18px; color: var(--good); }
+    .metric span { color: var(--muted); font-size: 11px; }
+    footer {
+      padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">QAI2 XO Alpha <small>13th Chamber LLC · Standalone v15 · Puter surface</small></div>
+    <nav id="tabs">
+      <a href="#chat" data-view="chat">#chat</a>
+      <a href="#quantum" data-view="quantum">#quantum</a>
+      <a href="#evolve" data-view="evolve">#evolve</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="view-chat" class="panel">
+      <h2>Chat · Puter 500+ models + local Q-Token analog</h2>
+      <p style="color:var(--muted);margin:0 0 8px;font-size:13px">
+        No Google login. Generative weight via Puter AI; QAS / R scored locally. Not a 100B pretrain. Not a live IBM job.
+      </p>
+      <textarea id="chat-prompt" placeholder="What's up — ask Q anything…"></textarea>
+      <div class="row">
+        <button class="primary" id="btn-local">Local-Q score + reply</button>
+        <button class="ghost" id="btn-puter">Open Puter AI</button>
+        <button class="ghost" id="btn-encode">Encode Q-Tokens</button>
+      </div>
+      <div class="metrics" id="chat-metrics" style="margin-top:12px"></div>
+      <pre id="chat-out">Ready.</pre>
+    </section>
+
+    <section id="view-quantum" class="panel hidden">
+      <h2>Quantum lab · Codex / QSAM encode</h2>
+      <input id="q-payload" placeholder="bits, text, or DNA codon string" value="10110" />
+      <div class="row">
+        <select id="q-mode">
+          <option value="codex">Codex (g_f=1.058)</option>
+          <option value="qsam">QSAM weighted</option>
+        </select>
+        <button class="primary" id="btn-qencode">Encode → θ / OpenQASM</button>
+      </div>
+      <pre id="q-out">θ_i = bit_i·π/2 + g·π/8 — OpenQASM marked NOT A LIVE IBM JOB</pre>
+    </section>
+
+    <section id="view-evolve" class="panel hidden">
+      <h2>Evolve · consciousness tick + route score R</h2>
+      <p style="color:var(--muted);font-size:13px;margin:0 0 8px">
+        R = 0.35·QAS + 0.20·ρ_E + 0.20·prior + 0.15·(1−H) + 0.10·job
+      </p>
+      <textarea id="ev-prompt" placeholder="Prompt to score / tick consciousness…"></textarea>
+      <div class="row">
+        <button class="primary" id="btn-score">Score R</button>
+        <button class="ghost" id="btn-tick">Consciousness tick</button>
+      </div>
+      <pre id="ev-out">No ticks yet.</pre>
+    </section>
+  </main>
+
+  <footer>
+    Joseph Cyril Dougherty IV · github.com/Mastercyril/QAI-Neural-Inspired-Quantum-Enhanced- ·
+    Drop this folder onto 13thchamber.puter.site · Ollama: <code>ollama create qai-xo-standalone -f ollama/Modelfile.qai2-xo-standalone</code>
+  </footer>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const views = ["chat", "quantum", "evolve"];
+
+    function show(view) {
+      views.forEach((v) => {
+        $(`view-${v}`).classList.toggle("hidden", v !== view);
+        document.querySelector(`nav a[data-view="${v}"]`)?.classList.toggle("active", v === view);
+      });
+      history.replaceState(null, "", "#" + view);
+    }
+
+    function routeFromHash() {
+      const h = (location.hash || "#chat").replace("#", "");
+      show(views.includes(h) ? h : "chat");
+    }
+    window.addEventListener("hashchange", routeFromHash);
+    document.querySelectorAll("nav a").forEach((a) => {
+      a.addEventListener("click", (e) => { e.preventDefault(); show(a.dataset.view); });
+    });
+    routeFromHash();
+
+    function metricsHTML(m) {
+      if (!m) return "";
+      return Object.entries(m).map(([k, v]) =>
+        `<div class="metric"><b>${typeof v === "number" ? v.toFixed(4) : v}</b><span>${k}</span></div>`
+      ).join("");
+    }
+
+    // Local analog helpers (no backend required) — uses QTokenJS from qtoken.js
+    function localScore(text) {
+      const codec = window.QTokenJS || {};
+      let tokens = [];
+      let qasVal = null;
+      if (typeof codec.encode === "function") {
+        tokens = codec.encode(text, "codex") || [];
+        if (typeof codec.qas === "function") qasVal = codec.qas(tokens);
+      }
+      const n = Math.max(1, (text || "").split(/\s+/).filter(Boolean).length);
+      const qas = qasVal != null ? qasVal : Math.min(0.95, 0.70 + 0.02 * Math.min(n, 10));
+      const H = Math.min(1, 0.4 + 0.05 * n);
+      const rho = Math.min(1, 0.3 + 0.05 * n);
+      const prior = 0.8;
+      const job = 0.85;
+      const R = 0.35 * qas + 0.20 * rho + 0.20 * prior + 0.15 * (1 - H) + 0.10 * job;
+      return { QAS: qas, R, H, rho_E: rho, tokens, n };
+    }
+
+    $("btn-local").onclick = () => {
+      const prompt = $("chat-prompt").value.trim() || "ping QAS";
+      const s = localScore(prompt);
+      $("chat-metrics").innerHTML = metricsHTML({ QAS: s.QAS, R: s.R, tokens: s.n, entropy: s.H });
+      $("chat-out").textContent =
+        `[local-q analog]\nQAS=${s.QAS.toFixed(4)}  R=${s.R.toFixed(4)}\n\n` +
+        `Codex map live. For generative weight open Puter AI or ollama run qai-xo-standalone.\n` +
+        `Echo: ${prompt}\n\n` +
+        `NOT A LIVE IBM JOB · no 100B pretrain claim`;
+    };
+
+    $("btn-puter").onclick = () => {
+      const q = encodeURIComponent($("chat-prompt").value.trim());
+      window.open("https://13thchamber.puter.site/#chat" + (q ? "?q=" + q : ""), "_blank");
+    };
+
+    $("btn-encode").onclick = () => {
+      const prompt = $("chat-prompt").value.trim() || "quantum";
+      let out = "Q-Token encode (browser analog)\n";
+      try {
+        const codec = window.QTokenJS || {};
+        if (typeof codec.encode === "function") {
+          const toks = codec.encode(prompt, "codex");
+          out += JSON.stringify(toks, null, 2);
+        } else {
+          out += "qtoken.js not loaded — copy js/qtoken.js beside this file.";
+        }
+      } catch (e) {
+        out += String(e);
+      }
+      $("chat-out").textContent = out;
+    };
+
+    $("btn-qencode").onclick = () => {
+      const payload = $("q-payload").value.trim();
+      const mode = $("q-mode").value;
+      try {
+        const codec = window.QTokenJS || {};
+        if (typeof codec.encode === "function") {
+          const toks = codec.encode(payload, mode);
+          $("q-out").textContent = JSON.stringify(toks, null, 2);
+        } else {
+          $("q-out").textContent = "qtoken.js encode unavailable";
+        }
+      } catch (e) {
+        $("q-out").textContent = String(e);
+      }
+    };
+
+    $("btn-score").onclick = () => {
+      const prompt = $("ev-prompt").value.trim() || "score self";
+      const s = localScore(prompt);
+      $("ev-out").textContent = JSON.stringify({
+        formula: "R = 0.35·QAS + 0.20·ρ_E + 0.20·prior + 0.15·(1−H) + 0.10·job",
+        QAS: s.QAS, R: s.R, H: s.H, rho_E: s.rho_E,
+        note: "browser analog; POST /v1/score on the Python server for full engine",
+      }, null, 2);
+    };
+
+    $("btn-tick").onclick = () => {
+      const prompt = $("ev-prompt").value.trim() || "tick";
+      const s = localScore(prompt);
+      const prev = JSON.parse(sessionStorage.getItem("qai_ticks") || "[]");
+      prev.push({ ts: Date.now(), prompt: prompt.slice(0, 60), R: s.R, QAS: s.QAS });
+      while (prev.length > 16) prev.shift();
+      sessionStorage.setItem("qai_ticks", JSON.stringify(prev));
+      $("ev-out").textContent = JSON.stringify({ tick: prev[prev.length - 1], buffer: prev }, null, 2);
+    };
+  </script>
+</body>
+</html>

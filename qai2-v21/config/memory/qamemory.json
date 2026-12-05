@@ -1,0 +1,87 @@
+{
+ "Can quantum computing be used to simulate complex nuclear systems and predict their properties?": {
+  "answer": "A quantum computing framework is presented for calculating reduced matrix elements of nuclear observables using LCU techniques, which combines linear combination of unitaries with a Hadamard test. This method requires a single circuit and the measurement of a single qubit, without post-selection on the ancilla register. The state-preparation part uses the Grover-Rudolph algorithm, while the selection part uses unary iteration.",
+  "source": "http://arxiv.org/abs/2611.37604v1",
+  "date": "2026-11-30"
+ },
+ "How can LoRU's aggregation strategies improve the accuracy of QAI2's responses in situations where context-dependent uncertainty shifts are present?": {
+  "answer": "Uncertainty-based hallucination detection is a method used to assess the risk of hallucinations in generated responses, and Local Relative Uncertainty (LoRU) is a training-free plug-in framework that uses local uncertainty comparisons to guide evidence aggregation.",
+  "source": "http://arxiv.org/abs/2611.36630v1",
+  "date": "2026-11-30"
+ },
+ "How can QAI2 improve its memory recall accuracy and handle inadmissible information more effectively?": {
+  "answer": "Long-term-memory agents can retrieve relevant information that is inadmissible for the current request due to issues like policy violations or incompatible lifecycle states. A retrieval-admissibility verification framework assigns each memory-query pair a status (admissible, inadmissible, or unresolved) and tracks memory IDs through prompt exposure. This framework improves recall accuracy and reduces false positives by 98.3%.",
+  "source": "http://arxiv.org/abs/2610.07309v1",
+  "date": "2026-11-30"
+ },
+ "Can MixUA's approach to memory extraction and information sharing be applied to QAI2's architecture to improve its learning and memory capabilities?": {
+  "answer": "MixUA is a memory system that distills independent user-agent trajectories into lessons and assigns each lesson to a user-agent pair, user, agent, or global scope according to whom it benefits and what it may disclose. MixUA raises pass rates by up to 16 points over no memory and 5 over a single global memory. MixUA retains up to 90% of previously stated preferences.",
+  "source": "http://arxiv.org/abs/2611.10439v1",
+  "date": "2026-11-30"
+ },
+ "How can uncertainty-conditioned inference improve the recall of QSAM tokens in QAI2's knowledge graph?": {
+  "answer": "Genomic foundation models provide variant-level evidence, but connecting that evidence to phenotype hypotheses requires accounting for uncertainty throughout structured reasoning. An uncertainty-conditioned path-energy framework converts sequence predictions and calibrated predictive uncertainty into explicit distributions over graph-supported phenotype hypotheses. This formulation makes evidence quality an explicit determinant of hypothesis breadth while retaining traceable multi-path support.",
+  "source": "http://arxiv.org/abs/2611.25422v1",
+  "date": "2026-11-30"
+ },
+ "Can M\u00f6bius's unified motion-language model be adapted to improve QAI2's understanding and generation capabilities?": {
+  "answer": "M\u00f6bius is a unified motion-language model that bridges understanding and generation, utilizing a novel architecture that combines transformer and graph neural networks. M\u00f6bius is designed to handle complex, dynamic, and sequential data. The model's architecture is based on a graph neural network that processes sequential data in a graph-structured manner.",
+  "source": "https://github.com/JiazhiShu/mobius-code",
+  "date": "2026-11-30"
+ },
+ "Can entropy-based methods effectively detect hallucinations in language models?": {
+  "answer": "The study evaluates entropy-based methods for detecting hallucinations in open-weight language models, which can help improve the accuracy of AI-generated content. Entropy-based methods measure the uncertainty or randomness of a model's output. The research playground uses a dataset of 62 stars to test these methods.",
+  "source": "https://github.com/eladlaor/hallucinations-math-lab",
+  "date": "2026-12-01"
+ },
+ "Can CAVE-Mem's approach to experience representation and validation improve the robustness and accuracy of QAI2's memory recall capabilities?": {
+  "answer": "CAVE-Mem is a training-free framework that represents experience as a typed intervention operator with applicability, boundary, and utility conditions. It first obtains a base memory-search answer and then allows an operator to change it if the operator matches the current substrate, answer contract, evidence boundary, and cross-fitted utility. This approach aims to improve the robustness of experience-memory systems by preventing harmful experiences from being injected into the prompt.",
+  "source": "http://arxiv.org/abs/2610.00238v1",
+  "date": "2026-12-01"
+ },
+ "Can linear readouts and functional post-training improve the accuracy and efficiency of DNA sequence design?": {
+  "answer": "Genomic foundation models are increasingly used to propose DNA sequences and edits, but successful design requires capabilities that current benchmarks do not measure. BEND 2.0 tests how well models predict the effects of DNA changes and whether these predictions can guide sequence design. Linear readouts fitted to frozen representations can match or exceed models' native outputs.",
+  "source": "http://arxiv.org/abs/2611.03806v1",
+  "date": "2026-12-01"
+ },
+ "Can large language models generate code that can effectively handle the complex data patterns and relationships found in QSAM?": {
+  "answer": "Large language models can generate executable code for data wrangling tasks, addressing the limitations of traditional statistical methods and deep learning approaches.",
+  "source": "http://arxiv.org/abs/2502.15732v1",
+  "date": "2026-12-01"
+ },
+ "How does the new encoding method address the challenge of enforcing fermionic antisymmetry in first quantization?": {
+  "answer": "The encoding of electronic structure problems on quantum computers can be classified into two representations: first and second quantization. First quantization requires only $N\theta_i$ qubits, where $\theta_i = bit_i * pi/2 + grav * pi/8$, and offers an asymptotically more efficient representation in the regime $N \theta_i \nless M$. The encoding of electronic structure problems on quantum computers can generally be classified into two representations: first and second quantization.",
+  "source": "http://arxiv.org/abs/2612.01835v1",
+  "date": "2026-12-03"
+ },
+ "Can LOTUS improve hallucination detection performance in LLMs and enable more accurate QSAM and ESCORT systems?": {
+  "answer": "Large language models (LLMs) generate fluent yet factually incorrect responses, and recent hallucination detectors exploit internal representations to improve detection. Existing approaches rely on selected activations or pooling-based compression, potentially overlooking discriminative information. LLMs summarize variable-length token representations using complementary statistical descriptors that capture peak activations, activation distributions, and cross-layer changes.",
+  "source": "http://arxiv.org/abs/2610.36191v1",
+  "date": "2026-12-03"
+ },
+ "Can Agentic Memory Sentry (AM-Sentry) effectively prevent GhostWriter memory poisoning attacks on QAI2 and Nexus memory recall?": {
+  "answer": "Large language model agents with long-term memory can be vulnerable to memory poisoning attacks, which can compromise their security and functionality. These attacks can be launched through the 'GhostWriter' vector, which exploits the agent's memory subsystem to inject and activate malicious payloads. The attack achieves near-universal injection rates of approximately 98% and high activation rates of approximately 60% against state-of-the-art agents.",
+  "source": "http://arxiv.org/abs/2607.06595v1",
+  "date": "2026-12-03"
+ },
+ "Can homomorphic inference be used to analyze genomic data in a way that is both secure and efficient?": {
+  "answer": "CipherGenome is a protocol that enables homomorphic inference for genomic mixture-of-experts networks, allowing for secure and private analysis of genomic data on untrusted servers. The protocol uses a trusted thin client to host a reduced version of the model and outsources expert projections to untrusted servers under module-LWE encryption. This approach achieves high accuracy and efficiency, with 99.8% top-1 accuracy and a 3.54 times reduction in end-to-end latency.",
+  "source": "http://arxiv.org/abs/2609.35883v2",
+  "date": "2026-12-03"
+ },
+ "How can the proposed classical regularization technique improve the success rate of VQE in navigating complex quantum landscapes?": {
+  "answer": "The variational quantum eigensolver (VQE) is limited by the fragility of classical optimization, which can lead to barren plateaus, ill-conditioned landscapes, and sensitivity to initialization. A purely classical remedy is proposed to augment the VQE objective with a quadratic penalty, annealed to zero along a cosine schedule. This approach improves the success rate of VQE by rising over a broad stabilization window before the penalty over-constrains the search.",
+  "source": "http://arxiv.org/abs/2612.01779v1",
+  "date": "2026-12-04"
+ },
+ "Can QAI2's reasoning capabilities be improved through the development of more sophisticated methods for detecting hallucinations and verifying factual answers, as demonstrated by HalluScoring 2026?": {
+  "answer": "HalluScoring 2026 is a shared task for evaluating hallucination detection and factual verification in Arabic question answering, with four subtasks that assess binary hallucination detection and identifying correct factual answers from six related candidates.",
+  "source": "http://arxiv.org/abs/2609.38355v2",
+  "date": "2026-12-04"
+ },
+ "How can the use of correlated two-qubit faults and parity-transparent faults improve the accuracy of variational quantum eigensolvers?": {
+  "answer": "Symmetry-breaking variational quantum eigensolvers enforce continuous U(1) magnetization conservation to prevent trial states from reaching a reachability deficit Q, but this can be mitigated by opening a Z2-parity-conserving pair-flip channel G_-.",
+  "source": "http://arxiv.org/abs/2612.00806v1",
+  "date": "2026-12-05"
+ }
+}

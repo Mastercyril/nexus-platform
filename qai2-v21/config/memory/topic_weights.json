@@ -1,0 +1,12 @@
+{
+ "generation": 6,
+ "weights": {
+  "QUANTUM": 1.2336,
+  "REASONING": 1.1846,
+  "MEMORY": 1.1366,
+  "EVOLUTION": 1.1846,
+  "GENOMICS": 1.1366,
+  "CODE": 1.0895
+ },
+ "fitness": 100.0
+}

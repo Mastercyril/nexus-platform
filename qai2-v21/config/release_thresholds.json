@@ -1,0 +1,8 @@
+{
+  "qas_min": 0.70,
+  "self_awareness_min": 0.80,
+  "fidelity_min": 0.40,
+  "entropy_max": 1.20,
+  "chsh_min": 2.0,
+  "score_escort_gate": "PASS"
+}

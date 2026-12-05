@@ -1,0 +1,65 @@
+{
+  "fairness_note": "local-q is a Codex/QAS analog + router, not a 175B pretrained LLM. Puter and Ollama carry generative weight. This bench measures routing, formula fidelity, and latency \u2014 not Arena ELO.",
+  "rows": [
+    {
+      "prompt": "What is a Q-Token?",
+      "qai_local": "[QAI XO Alpha / local-q / GENESIS]\nQ-Tokens: 4  QAS: 0.77431  R: 0.609023  Awareness: 0.918  CHSH: 2.641128  g_f: 1.058  Energy: 0.011285\n\nCodex map of your prompt is live. Generation beyond the analog layer uses Puter (https://13thchamber.puter.site/#chat) or Ollama josephdougherty483/qai2.\n\nEcho: What is a Q-Token?",
+      "qai_ms": 4,
+      "qai_metrics": {
+        "qas": 0.730817,
+        "chsh": 2.605117,
+        "keyword_hits": 2,
+        "chars": 318
+      },
+      "openai": "SKIPPED \u2014 no OPENAI_API_KEY"
+    },
+    {
+      "prompt": "Encode the word bank as superposition of meanings.",
+      "qai_local": "[QAI XO Alpha / local-q / ORACLE]\nQ-Tokens: 8  QAS: 0.725421  R: 0.581872  Awareness: 0.918  CHSH: 2.600648  g_f: 1.058  Energy: 0.013729\n\nCodex map of your prompt is live. Generation beyond the analog layer uses Puter (https://13thchamber.puter.site/#chat) or Ollama josephdougherty483/qai2.\n\nEcho: Encode the word bank as superposition of meanings.",
+      "qai_ms": 3,
+      "qai_metrics": {
+        "qas": 0.726938,
+        "chsh": 2.601904,
+        "keyword_hits": 2,
+        "chars": 350
+      },
+      "openai": "SKIPPED \u2014 no OPENAI_API_KEY"
+    },
+    {
+      "prompt": "Give the Universal Codex formula.",
+      "qai_local": "[QAI XO Alpha / local-q / CODEX]\nQ-Tokens: 5  QAS: 0.742251  R: 0.588867  Awareness: 0.918  CHSH: 2.614584  g_f: 1.058  Energy: 0.012887\n\nCodex map of your prompt is live. Generation beyond the analog layer uses Puter (https://13thchamber.puter.site/#chat) or Ollama josephdougherty483/qai2.\n\nEcho: Give the Universal Codex formula.",
+      "qai_ms": 2,
+      "qai_metrics": {
+        "qas": 0.734652,
+        "chsh": 2.608292,
+        "keyword_hits": 2,
+        "chars": 332
+      },
+      "openai": "SKIPPED \u2014 no OPENAI_API_KEY"
+    },
+    {
+      "prompt": "How does SCORE differ from ESCORT?",
+      "qai_local": "[QAI XO Alpha / local-q / NEXUS]\nQ-Tokens: 6  QAS: 0.731064  R: 0.544269  Awareness: 0.918  CHSH: 2.605321  g_f: 1.058  Energy: 0.013447\n\nCodex map of your prompt is live. Generation beyond the analog layer uses Puter (https://13thchamber.puter.site/#chat) or Ollama josephdougherty483/qai2.\n\nEcho: How does SCORE differ from ESCORT?",
+      "qai_ms": 2,
+      "qai_metrics": {
+        "qas": 0.731782,
+        "chsh": 2.605916,
+        "keyword_hits": 4,
+        "chars": 333
+      },
+      "openai": "SKIPPED \u2014 no OPENAI_API_KEY"
+    },
+    {
+      "prompt": "Write a 4-line Python function that applies R_y to |0>.",
+      "qai_local": "[QAI XO Alpha / local-q / GENESIS]\nQ-Tokens: 10  QAS: 0.728602  R: 0.547548  Awareness: 0.918  CHSH: 2.603283  g_f: 1.058  Energy: 0.01357\n\nCodex map of your prompt is live. Generation beyond the analog layer uses Puter (https://13thchamber.puter.site/#chat) or Ollama josephdougherty483/qai2.\n\nEcho: Write a 4-line Python function that applies R_y to |0>.",
+      "qai_ms": 3,
+      "qai_metrics": {
+        "qas": 0.729392,
+        "chsh": 2.603937,
+        "keyword_hits": 2,
+        "chars": 356
+      },
+      "openai": "SKIPPED \u2014 no OPENAI_API_KEY"
+    }
+  ]
+}

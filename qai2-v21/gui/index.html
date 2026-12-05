@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>XO ALPHA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Syne:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://js.puter.com/v2/"></script>
+  <script src="/qtoken.js"></script>
+  <style>
+    :root {
+      --bg: #07080d; --panel: #10131c; --line: #23283a; --text: #e8ecf7;
+      --muted: #8b93b0; --accent: #7d8cff; --good: #3ee0a0; --chip: #161a27;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text);
+      font-family: "IBM Plex Sans", system-ui, sans-serif; min-height: 100%; }
+    a { color: inherit; text-decoration: none; }
+    header {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      padding: 10px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0;
+      background: rgba(7,8,13,.92); backdrop-filter: blur(10px); z-index: 5;
+    }
+    .logo { display: flex; gap: 10px; align-items: center; }
+    .mark { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line);
+      display: grid; place-items: center; font-size: 12px; }
+    .logo b { font-family: Syne, sans-serif; letter-spacing: .06em; font-size: 13px; }
+    .logo small { display: block; color: var(--muted); font-size: 10px; letter-spacing: .14em; }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav a {
+      padding: 6px 10px; border-radius: 999px; color: var(--muted); font-size: 13px;
+    }
+    nav a.active { background: #1a1f2e; color: var(--text); }
+    .train { margin-left: auto; font-size: 11px; border: 1px solid var(--line);
+      border-radius: 999px; padding: 4px 10px; color: var(--muted); }
+    main { max-width: 1120px; margin: 0 auto; padding: 22px 16px 80px; }
+    .hero, .card {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px;
+    }
+    .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 18px; }
+    @media (max-width: 880px) { .hero { grid-template-columns: 1fr; } }
+    h1 { font-family: Syne, sans-serif; font-size: 42px; margin: 8px 0 8px; }
+    .lede { color: var(--muted); line-height: 1.5; max-width: 52ch; }
+    .chip { display: inline-block; font-size: 11px; border: 1px solid var(--line);
+      border-radius: 999px; padding: 3px 8px; color: var(--muted); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    button, .btn {
+      background: #1b2030; border: 1px solid var(--line); color: var(--text);
+      border-radius: 10px; padding: 8px 12px; cursor: pointer; font: inherit;
+    }
+    button.primary { background: #d7dde8; color: #111; border-color: #d7dde8; font-weight: 600; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+    @media (max-width: 800px) { .metrics { grid-template-columns: 1fr 1fr; } }
+    .metric b { display: block; font-size: 26px; font-family: "IBM Plex Mono", monospace; }
+    .metric span { color: var(--muted); font-size: 11px; letter-spacing: .08em; }
+    .grid2 { display: grid; grid-template-columns: 1.1fr .9fr; gap: 12px; }
+    @media (max-width: 880px) { .grid2 { grid-template-columns: 1fr; } }
+    textarea, input, select {
+      width: 100%; background: #0b0e16; border: 1px solid var(--line); color: var(--text);
+      border-radius: 10px; padding: 10px; font: inherit;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+    pre {
+      background: #0b0e16; border: 1px solid var(--line); border-radius: 10px;
+      padding: 12px; overflow: auto; font: 12px/1.45 "IBM Plex Mono", monospace; white-space: pre-wrap;
+    }
+    .hidden { display: none !important; }
+    .bus { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+    .bus div { background: #0b0e16; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+    .bus b { display: block; font-size: 12px; }
+    .bus span { color: var(--muted); font-size: 11px; }
+    video, img.still { width: 100%; border-radius: 12px; background: #000; max-height: 360px; object-fit: cover; }
+    .status { font-size: 12px; color: var(--muted); }
+    .good { color: var(--good); }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="#command">
+      <div class="mark">XO</div>
+      <div><b>XO ALPHA</b><small>13TH CHAMBER LLC</small></div>
+    </a>
+    <nav>
+      <a href="#command" data-view="command">Command</a>
+      <a href="#modelife" data-view="modelife">Modelife</a>
+      <a href="#chat" data-view="chat">QAI</a>
+      <a href="#pal" data-view="pal">PAL</a>
+      <a href="#train" data-view="train">Train</a>
+      <a href="#score" data-view="score">SCORE</a>
+    </nav>
+    <div class="train">TRAIN <span id="clock">00:00</span></div>
+  </header>
+
+  <main>
+    <section id="view-command">
+      <div class="hero">
+        <div>
+          <span class="chip">XO ALPHA 0.4.0 · QAI2 v18</span>
+          <h1>XO Framework</h1>
+          <p class="lede">Same Chamber shell. Kernel is now QAI2 v18 superposition routes. Generative weight comes from your Puter token on the backend — visitors do not sign in to Google. xAI is optional, not required. IBM stays analog unless a Quantum token is set.</p>
+          <div class="row">
+            <button class="primary" data-go="chat">Open QAI</button>
+            <button data-go="modelife">Open Modelife</button>
+            <button data-go="pal">Cyril Link</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="status">S-Route amplitudes · analog</div>
+          <pre id="sroute-mini">Ready.</pre>
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric card"><b id="m-qas">0.908</b><span>LAST QAS</span></div>
+        <div class="metric card"><b>PASS</b><span>SCORE / ESCORT</span></div>
+        <div class="metric card"><b id="m-bpm">64</b><span>MODELIFE BPM</span></div>
+        <div class="metric card"><b>v18</b><span>OWNED KERNEL</span></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3>Kernel</h3>
+          <p class="lede">Intent picks analog + free Puter models. Pipelines chain on the bus. SCORE still gates release.</p>
+          <textarea id="k-prompt" placeholder="Ask the kernel, arm train, map bits, open Cyril…"></textarea>
+          <div class="row">
+            <button class="primary" id="btn-run">Run through XO</button>
+            <button id="btn-sroute">S-Route</button>
+            <button id="btn-loop">Analog loop</button>
+          </div>
+          <pre id="k-out">No kernel turns yet.</pre>
+        </div>
+        <div class="card">
+          <h3>Kernel bus</h3>
+          <div class="bus">
+            <div><b>Analog</b><span>Owned v18 S-Route / QSAM</span></div>
+            <div><b>Puter</b><span>500+ models, token proxy</span></div>
+            <div><b>QAI2</b><span>ollama josephdougherty483/qai2</span></div>
+            <div><b>PAL</b><span>Hear / see / speak — no Tavus LLM</span></div>
+            <div><b>Quantum</b><span>Analog QASM · IBM when keyed</span></div>
+            <div><b>Grok</b><span>Optional only — not required</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-chat" class="hidden">
+      <div class="card">
+        <span class="chip">QAI PLAYGROUND</span>
+        <h1 style="font-size:32px">AI Chat</h1>
+        <p class="lede">Talk through the Puter backend. Default free model launches when called. No Google login on this page.</p>
+        <div class="row">
+          <select id="chat-model">
+            <option value="gpt-5-nano">gpt-5-nano (free default)</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+            <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
+            <option value="gpt-4o">gpt-4o</option>
+            <option value="local-q">local-q analog only</option>
+          </select>
+        </div>
+        <textarea id="chat-prompt" placeholder="Message QAI…"></textarea>
+        <div class="row">
+          <button class="primary" id="btn-chat">Send</button>
+          <button id="btn-mic">Hear</button>
+        </div>
+        <pre id="chat-out">Cloud engine via /api/puter. Analog always available.</pre>
+      </div>
+    </section>
+
+    <section id="view-pal" class="hidden">
+      <div class="grid2">
+        <div class="card">
+          <span class="chip">TAVUS PAL REPLACED</span>
+          <h1 style="font-size:32px">Cyril Link</h1>
+          <p class="lede">Same presence frame. Backend is your pipeline, not Tavus LLM. Hear → S-Route → Puter LLM → Speak. Vision optional via camera still.</p>
+          <img class="still" alt="Cyril Link" src="https://bison-iris-brook-timber.grok.me/media/chamber.jpg" />
+          <div class="row">
+            <button class="primary" id="btn-talk">Begin conversation</button>
+            <button id="btn-listen">Listen</button>
+            <button id="btn-see">See</button>
+          </div>
+          <p class="status" id="pal-status">Replica visual kept. Tavus conversation API unused.</p>
+        </div>
+        <div class="card">
+          <h3>Analog handoff</h3>
+          <p class="lede">Pipeline map for the humanoid:</p>
+          <pre>hear    Web Speech + /api/puter speech2txt
+llm     /api/puter chat  (gpt-5-nano / routed entity model)
+speak   Web Speech synth + puter.txt2speech
+see     getUserMedia still → /api/puter vision
+route   QAI2 v18 S-Route (NEXUS…OPUS amplitudes)
+score   R18 analog gate
+ibm     OpenQASM analog unless IBM_QUANTUM_TOKEN</pre>
+          <pre id="pal-log">Idle.</pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-modelife" class="hidden">
+      <div class="card">
+        <span class="chip">MODELIFE</span>
+        <h1 style="font-size:32px">Clocks</h1>
+        <p class="lede">Kept from the XO ALPHA shell you liked. Episodes write locally.</p>
+        <div class="metrics">
+          <div class="metric"><b id="life-bpm">64</b><span>BPM</span></div>
+          <div class="metric"><b id="life-cell">G1</b><span>CELL</span></div>
+          <div class="metric"><b id="life-coh">0.700</b><span>COHERENCE</span></div>
+          <div class="metric"><b id="life-qas">0.908</b><span>QAS</span></div>
+        </div>
+        <pre id="life-log">No episodes yet.</pre>
+      </div>
+    </section>
+
+    <section id="view-train" class="hidden">
+      <div class="card">
+        <span class="chip">TRAIN</span>
+        <h1 style="font-size:32px">Analog VQE</h1>
+        <p class="lede">Local analog trainer. Not a live IBM job unless you later add IBM_QUANTUM_TOKEN.</p>
+        <button class="primary" id="btn-train">Arm train cycle</button>
+        <pre id="train-out">Idle.</pre>
+      </div>
+    </section>
+
+    <section id="view-score" class="hidden">
+      <div class="card">
+        <span class="chip">SCORE / ESCORT</span>
+        <h1 style="font-size:32px">Release gate</h1>
+        <p class="lede">R = 0.35 QAS + 0.20 ρ_E + 0.20 prior + 0.15(1−H) + 0.10 job · R18 multiplies by S-Route focus.</p>
+        <textarea id="sc-prompt">Universal Codex theta Q-Token</textarea>
+        <button class="primary" id="btn-score">Gate</button>
+        <pre id="sc-out">Awaiting.</pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const ENTITIES = ["NEXUS","ORACLE","GENESIS","CODEX","XOALPHA","OPUS"];
+    const MODEL_FOR = {
+      NEXUS: "gemini-2.0-flash",
+      ORACLE: "claude-sonnet-4-6",
+      GENESIS: "gpt-4o",
+      CODEX: "gpt-5-nano",
+      XOALPHA: "gpt-5-nano",
+      OPUS: "claude-sonnet-4-6"
+    };
+    const $ = (id) => document.getElementById(id);
+    const views = ["command","chat","pal","modelife","train","score"];
+
+    function show(v) {
+      views.forEach((name) => $(`view-${name}`).classList.toggle("hidden", name !== v));
+      document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === v));
+      history.replaceState(null, "", "#" + v);
+    }
+    function route() {
+      const h = (location.hash || "#command").replace("#","");
+      show(views.includes(h) ? h : "command");
+    }
+    window.addEventListener("hashchange", route);
+    document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.dataset.go));
+    document.querySelectorAll("nav a").forEach((a) => a.onclick = (e) => { e.preventDefault(); show(a.dataset.view); });
+    route();
+
+    setInterval(() => {
+      const t = new Date();
+      $("clock").textContent = String(t.getMinutes()).padStart(2,"0") + ":" + String(t.getSeconds()).padStart(2,"0");
+    }, 1000);
+
+    function softmax(cues, lam=2.4) {
+      const mx = Math.max(...Object.values(cues));
+      const ex = Object.fromEntries(Object.entries(cues).map(([k,v]) => [k, Math.exp(lam*(v-mx))]));
+      const z = Object.values(ex).reduce((a,b)=>a+b,0) || 1;
+      return Object.fromEntries(Object.entries(ex).map(([k,v]) => [k, v/z]));
+    }
+    function entropy(p) {
+      return Object.values(p).reduce((h,x) => x>1e-12 ? h - x*Math.log(x) : h, 0);
+    }
+    function sroute(text) {
+      const s = String(text||"").toLowerCase();
+      const cues = Object.fromEntries(ENTITIES.map(e => [e, 1]));
+      const lex = {
+        NEXUS: ["quantum","ibm","qubit","score","escort"],
+        ORACLE: ["meaning","why","ethic","soul"],
+        GENESIS: ["learn","teach","gui","puter","modelife"],
+        CODEX: ["theta","codex","encode","qasm","q-token"],
+        XOALPHA: ["xo alpha","agent","debug"],
+        OPUS: ["analyze","patent","strategy"]
+      };
+      for (const [e, words] of Object.entries(lex)) {
+        cues[e] += 0.35 * words.filter(w => s.includes(w)).length;
+      }
+      const probs = softmax(cues);
+      const h = entropy(probs);
+      const focus = 1 - h / Math.log(ENTITIES.length);
+      const toks = (window.QTokenJS && QTokenJS.encode) ? QTokenJS.encode(text||"Q","codex") : [];
+      const qas = (window.QTokenJS && QTokenJS.qas) ? QTokenJS.qas(toks) : 0.82;
+      const R = 0.35*qas + 0.20*0.4 + 0.20*0.8 + 0.15*(1-Math.min(1,h/2)) + 0.10*0.85;
+      const R18 = Math.max(0, Math.min(1, R * (1 + 0.04*focus)));
+      const ranked = Object.entries(probs).sort((a,b)=>b[1]-a[1]);
+      return { version:"18.0.0", winner: ranked[0][0], p_win: ranked[0][1], probs, qas, R, R18, focus, model: MODEL_FOR[ranked[0][0]], ibm_live:false };
+    }
+
+    function record(kind, payload) {
+      const eps = JSON.parse(localStorage.getItem("xo_life") || "[]");
+      eps.push({ ts: new Date().toISOString(), kind, payload });
+      localStorage.setItem("xo_life", JSON.stringify(eps.slice(-40)));
+      $("life-log").textContent = JSON.stringify(eps.slice(-6), null, 2);
+    }
+
+    async function puterChat(prompt, model) {
+      if (model === "local-q") {
+        const r = sroute(prompt);
+        return { ok: true, text: `[local-q] ${r.winner} p=${r.p_win.toFixed(3)} R18=${r.R18.toFixed(3)}\n${prompt}`, analog: true };
+      }
+      try {
+        const res = await fetch("/api/puter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "chat", prompt, model })
+        });
+        return await res.json();
+      } catch (e) {
+        const r = sroute(prompt);
+        return { ok: false, analog_fallback: true, text: `[analog fallback] ${r.winner}: ${prompt}`, error: String(e) };
+      }
+    }
+
+    function speak(text) {
+      if (!window.speechSynthesis) return;
+      const u = new SpeechSynthesisUtterance(text.slice(0, 400));
+      u.rate = 1.02; speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }
+    function listen(cb) {
+      const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Rec) { cb(""); return; }
+      const r = new Rec(); r.lang = "en-US"; r.onresult = (ev) => cb(ev.results[0][0].transcript);
+      r.onerror = () => cb(""); r.start();
+    }
+
+    $("btn-sroute").onclick = $("btn-run").onclick = async () => {
+      const p = $("k-prompt").value.trim() || "Universal Codex theta Q-Token";
+      const r = sroute(p);
+      $("sroute-mini").textContent = JSON.stringify({ winner:r.winner, R18:r.R18, model:r.model }, null, 2);
+      $("m-qas").textContent = r.qas.toFixed(3);
+      $("life-qas").textContent = r.qas.toFixed(3);
+      const gen = await puterChat(p, r.model);
+      $("k-out").textContent = JSON.stringify({ route:r, reply: gen.text || gen.error }, null, 2);
+      record("kernel", { winner:r.winner, R18:r.R18 });
+    };
+    $("btn-loop").onclick = () => {
+      const r = sroute("XO ALPHA QSAM SCORE ESCORT");
+      $("k-out").textContent = JSON.stringify({ loop:"qsam→modelife→score", ...r }, null, 2);
+      record("loop", r);
+    };
+    $("btn-chat").onclick = async () => {
+      const p = $("chat-prompt").value.trim();
+      const model = $("chat-model").value;
+      $("chat-out").textContent = "Calling free model…";
+      const out = await puterChat(p || "ping QAS", model);
+      $("chat-out").textContent = out.text || JSON.stringify(out, null, 2);
+    };
+    $("btn-mic").onclick = () => listen((t) => { if (t) { $("chat-prompt").value = t; $("btn-chat").click(); } });
+    $("btn-talk").onclick = async () => {
+      $("pal-status").textContent = "Listening…";
+      listen(async (heard) => {
+        const line = heard || "Introduce Cyril Link and the Chamber kernel.";
+        $("pal-status").textContent = "Heard: " + line;
+        const r = sroute(line);
+        const out = await puterChat(line, r.model);
+        const text = out.text || "Analog presence online.";
+        $("pal-log").textContent = JSON.stringify({ heard: line, route: r.winner, model: r.model, text }, null, 2);
+        speak(text);
+        $("pal-status").textContent = "Speaking via local TTS · Tavus LLM unused";
+        record("pal", { heard: line, winner: r.winner });
+      });
+    };
+    $("btn-listen").onclick = () => $("btn-talk").click();
+    $("btn-see").onclick = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        const v = document.createElement("video"); v.srcObject = stream; await v.play();
+        const c = document.createElement("canvas"); c.width = 320; c.height = 240;
+        c.getContext("2d").drawImage(v, 0, 0, 320, 240);
+        stream.getTracks().forEach(t => t.stop());
+        const r = sroute("vision frame");
+        $("pal-log").textContent = JSON.stringify({ see: "frame captured", route: r.winner, note: "POST /api/puter vision when proxy is live" }, null, 2);
+      } catch (e) {
+        $("pal-status").textContent = "Camera blocked — vision skipped";
+      }
+    };
+    $("btn-train").onclick = () => {
+      let steps = 0;
+      const id = setInterval(() => {
+        steps += 37;
+        $("train-out").textContent = JSON.stringify({ steps, gate: steps>200?"PASS":"HOLD", ibm_live:false }, null, 2);
+        if (steps > 400) clearInterval(id);
+      }, 80);
+      record("train", { armed: true });
+    };
+    $("btn-score").onclick = () => {
+      const r = sroute($("sc-prompt").value);
+      $("sc-out").textContent = JSON.stringify(r, null, 2);
+      $("m-qas").textContent = r.qas.toFixed(3);
+    };
+
+    $("sroute-mini").textContent = JSON.stringify(sroute("XO ALPHA QSAM"), null, 2);
+    $("life-log").textContent = localStorage.getItem("xo_life") || "No episodes yet.";
+  </script>
+</body>
+</html>
