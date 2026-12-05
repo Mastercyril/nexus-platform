@@ -205,7 +205,7 @@
       if(!j.changed) lines.push('Nothing changed in the world, so no new version was saved.');
       log(lines.join('\n'), 'ai', (j.saved?'saved v'+j.version+' · ':'')+'via '+(j.via||'?')+' · '+Math.round((j.ms||0)/1000)+'s');
       history.push({role:'user',content:auto?('[auto] '+j.instruction):instruction},{role:'assistant',content:j.summary||''}); history=history.slice(-8);
-      if(j.saved){ reloadWorld(); loadVersions(); }
+      if(j.saved){ if(j.spec) previewSpec(j.spec); reloadWorld(); loadVersions(); }
       pill('qai2-pill', 'QAI2: '+(j.via==='qai2'?'answered':'fallback ('+j.via+')'), j.via==='qai2'?'ok':'busy');
       return j;
     }catch(e){ clearInterval(tick); wait.remove(); log('Request failed: '+e.message,'sys'); return {ok:false}; }
