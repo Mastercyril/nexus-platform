@@ -17,8 +17,11 @@ import {
   clearBank,
   exportBankJson,
   factBlock as bankFactBlock,
+  memoryContextForPrompt,
+  recallForQuery,
   ensurePersonCode,
   type MemoryBank,
+  type SearchHit,
 } from "@/lib/memory-bank";
 
 type Role = "user" | "assistant";
@@ -89,6 +92,8 @@ export function NexusApp() {
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [bank, setBank] = useState<MemoryBank | null>(null);
   const [memDraft, setMemDraft] = useState("");
+  const [vectorQuery, setVectorQuery] = useState("");
+  const [vectorHits, setVectorHits] = useState<SearchHit[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [siteOpen, setSiteOpen] = useState(false);
   const [siteUrl, setSiteUrl] = useState("");
@@ -456,8 +461,9 @@ export function NexusApp() {
       .map((f) => `\n\nFILE ${f.name}:\n${f.text}`)
       .join("")
       .slice(0, 14000);
-    const factBlock = bank ? bankFactBlock(bank) : facts.length ? `\n\nKnown facts about this person:\n${facts.map((f) => "- " + f).join("\n")}` : "";
-    const hint = [MODE_HINT[mode], opts?.extra || "", factBlock].filter(Boolean).join("\n");
+    const bNow = bank || loadBank();
+    const memCtx = memoryContextForPrompt(bNow, q);
+    const hint = [MODE_HINT[mode], opts?.extra || "", memCtx].filter(Boolean).join("\n");
     const history = [...messages, userMsg]
       .filter((m) => m.role === "user" || m.role === "assistant")
       .slice(-10)
@@ -1083,7 +1089,42 @@ export function NexusApp() {
           <div className="space-y-3 text-sm">
             <div className="rounded-lg border border-line bg-bg px-3 py-2 font-mono text-[12px] text-muted">
               <div>Code: <span className="text-fg">{(bank || loadBank()).personCode}</span></div>
-              <div>Slot: <span className="text-accent">{(bank || loadBank()).slot}</span> · {(bank || loadBank()).facts.length} facts · {(bank || loadBank()).entries.length} notes</div>
+              <div>
+                Slot: <span className="text-accent">{(bank || loadBank()).slot}</span> · {(bank || loadBank()).facts.length} facts · {(bank || loadBank()).entries.length} notes ·{" "}
+                <span className="text-accent">{(bank || loadBank()).vectors?.length || 0}</span> vectors (dim 256)
+              </div>
+            </div>
+            <div>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Vector recall</div>
+              <div className="flex gap-2">
+                <input
+                  value={vectorQuery}
+                  onChange={(e) => setVectorQuery(e.target.value)}
+                  placeholder="Query by meaning…"
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 text-sm"
+                />
+                <button
+                  type="button"
+                  className="rounded-lg border border-line px-3 text-xs"
+                  onClick={() => {
+                    const b = bank || loadBank();
+                    const hits = recallForQuery(b, vectorQuery || "who am I", 5);
+                    setVectorHits(hits);
+                    if (!hits.length) ping("No vector hits — add facts first");
+                  }}
+                >
+                  Search
+                </button>
+              </div>
+              {vectorHits.length > 0 && (
+                <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto text-[12px]">
+                  {vectorHits.map((h) => (
+                    <li key={h.id} className="rounded border border-line bg-bg px-2 py-1">
+                      <span className="font-mono text-accent">{h.score.toFixed(2)}</span> · {h.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <div>
               <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Add fact</div>

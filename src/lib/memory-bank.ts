@@ -1,7 +1,16 @@
 /**
- * Client memory bank — local storage area for each person code.
- * Server/WordPress sync is optional and separate (wp-memory.ts).
+ * Client memory bank — local storage + vector index per person code.
+ * Vectors are feature-hash embeddings (see vector-memory.ts). Offline-first.
  */
+
+import {
+  embed,
+  indexTexts,
+  searchVectors,
+  vectorContextBlock,
+  type VectorRecord,
+  type SearchHit,
+} from "./vector-memory";
 
 export type MemoryEntry = {
   id: string;
@@ -12,11 +21,13 @@ export type MemoryEntry = {
 };
 
 export type MemoryBank = {
-  version: 21;
+  version: 22;
   personCode: string;
   slot: number;
   facts: string[];
   entries: MemoryEntry[];
+  /** Cached vectors for facts + entries (rebuilt if missing). */
+  vectors: VectorRecord[];
   updatedAt: number;
 };
 
@@ -45,13 +56,23 @@ export function ensurePersonCode(): string {
   return c;
 }
 
+function rebuildVectors(facts: string[], entries: MemoryEntry[]): VectorRecord[] {
+  const items: { id: string; text: string; kind: VectorRecord["kind"]; ts?: number }[] = [];
+  facts.forEach((f, i) => items.push({ id: `fact-${i}-${f.slice(0, 24)}`, text: f, kind: "fact" }));
+  for (const e of entries) {
+    items.push({ id: e.id, text: `${e.title}\n${e.body}`, kind: e.kind, ts: e.ts });
+  }
+  return indexTexts(items);
+}
+
 function emptyBank(personCode: string): MemoryBank {
   return {
-    version: 21,
+    version: 22,
     personCode,
     slot: memorySlot(personCode),
     facts: [],
     entries: [],
+    vectors: [],
     updatedAt: Date.now(),
   };
 }
@@ -61,28 +82,31 @@ export function loadBank(): MemoryBank {
   try {
     const raw = localStorage.getItem(BANK_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as MemoryBank;
-      if (parsed && parsed.version === 21) {
-        // Re-bind to current person code if code changed
-        if (parsed.personCode !== personCode) {
-          return {
-            ...parsed,
-            personCode,
-            slot: memorySlot(personCode),
-            updatedAt: Date.now(),
-          };
-        }
-        return {
-          ...parsed,
-          facts: Array.isArray(parsed.facts) ? parsed.facts.slice(-100) : [],
-          entries: Array.isArray(parsed.entries) ? parsed.entries.slice(-200) : [],
+      const parsed = JSON.parse(raw) as MemoryBank & { version?: number };
+      if (parsed && (parsed.version === 21 || parsed.version === 22)) {
+        const facts = Array.isArray(parsed.facts) ? parsed.facts.slice(-100) : [];
+        const entries = Array.isArray(parsed.entries) ? parsed.entries.slice(-200) : [];
+        const needRebuild =
+          !Array.isArray(parsed.vectors) ||
+          parsed.vectors.length === 0 ||
+          parsed.vectors.length !== facts.length + entries.length ||
+          parsed.personCode !== personCode;
+        const bank: MemoryBank = {
+          version: 22,
+          personCode,
+          slot: memorySlot(personCode),
+          facts,
+          entries,
+          vectors: needRebuild ? rebuildVectors(facts, entries) : (parsed.vectors as VectorRecord[]),
+          updatedAt: Date.now(),
         };
+        if (needRebuild) saveBank(bank);
+        return bank;
       }
     }
   } catch {
     /* ignore */
   }
-  // Migrate legacy facts list
   let facts: string[] = [];
   try {
     const legacy = localStorage.getItem(LEGACY_FACTS);
@@ -95,20 +119,23 @@ export function loadBank(): MemoryBank {
   }
   const bank = emptyBank(personCode);
   bank.facts = facts;
+  bank.vectors = rebuildVectors(facts, []);
   return bank;
 }
 
 export function saveBank(bank: MemoryBank): MemoryBank {
+  const facts = bank.facts.slice(-100);
+  const entries = bank.entries.slice(-200);
   const next: MemoryBank = {
-    ...bank,
-    version: 21,
+    version: 22,
+    personCode: bank.personCode,
     slot: memorySlot(bank.personCode),
-    facts: bank.facts.slice(-100),
-    entries: bank.entries.slice(-200),
+    facts,
+    entries,
+    vectors: rebuildVectors(facts, entries),
     updatedAt: Date.now(),
   };
   localStorage.setItem(BANK_KEY, JSON.stringify(next));
-  // Keep legacy key in sync so older code paths still see facts
   localStorage.setItem(LEGACY_FACTS, JSON.stringify(next.facts));
   localStorage.setItem(PERSON_KEY, next.personCode);
   return next;
@@ -124,7 +151,10 @@ export function removeFact(bank: MemoryBank, index: number): MemoryBank {
   return saveBank({ ...bank, facts: bank.facts.filter((_, i) => i !== index) });
 }
 
-export function addEntry(bank: MemoryBank, entry: Omit<MemoryEntry, "id" | "ts"> & { id?: string; ts?: number }): MemoryBank {
+export function addEntry(
+  bank: MemoryBank,
+  entry: Omit<MemoryEntry, "id" | "ts"> & { id?: string; ts?: number },
+): MemoryBank {
   const row: MemoryEntry = {
     id: entry.id || Math.random().toString(36).slice(2, 10),
     title: entry.title.slice(0, 120),
@@ -140,14 +170,44 @@ export function removeEntry(bank: MemoryBank, id: string): MemoryBank {
 }
 
 export function clearBank(bank: MemoryBank): MemoryBank {
-  return saveBank({ ...bank, facts: [], entries: [] });
+  return saveBank({ ...bank, facts: [], entries: [], vectors: [] });
 }
 
 export function exportBankJson(bank: MemoryBank): string {
-  return JSON.stringify(bank, null, 2);
+  // Export without full float vectors for readability (rebuilt on import/load)
+  const { vectors: _v, ...rest } = bank;
+  return JSON.stringify({ ...rest, vectorCount: bank.vectors?.length || 0 }, null, 2);
 }
 
+/** All facts as a block (legacy full dump — prefer recallForQuery for large banks). */
 export function factBlock(bank: MemoryBank): string {
   if (!bank.facts.length) return "";
   return `\n\nKnown facts about this person (memory bank slot ${bank.slot}):\n${bank.facts.map((f) => "- " + f).join("\n")}`;
 }
+
+/** Vector retrieval: top-k memories relevant to this query. */
+export function recallForQuery(bank: MemoryBank, query: string, k = 6): SearchHit[] {
+  const records =
+    bank.vectors?.length === bank.facts.length + bank.entries.length
+      ? bank.vectors
+      : rebuildVectors(bank.facts, bank.entries);
+  return searchVectors(query, records, k, 0.06);
+}
+
+/** Prompt block: vector hits + always include if bank is small. */
+export function memoryContextForPrompt(bank: MemoryBank, query: string): string {
+  const total = bank.facts.length + bank.entries.length;
+  if (total === 0) return "";
+  if (total <= 8) {
+    // Small bank: send everything
+    return factBlock(bank);
+  }
+  const hits = recallForQuery(bank, query, 6);
+  const vec = vectorContextBlock(hits, bank.slot);
+  if (vec) return vec;
+  // Fallback if scores are weak: top recent facts
+  return factBlock({ ...bank, facts: bank.facts.slice(-6) });
+}
+
+export { embed, searchVectors };
+export type { SearchHit, VectorRecord };
