@@ -90,8 +90,8 @@ export const workSite = createServerFn({ method: "POST" })
       : "No page text was loaded.";
     const extra =
       data.mode === "build"
-        ? `You are rebuilding a page inside Nexus. ${pageBlock}\n\nTASK: ${task}\n\nReturn a short plan, then one complete HTML document in a single \`\`\`html fence. The page must be self-contained (inline CSS), work on a phone, and not require a sign-in. Do not load third-party scripts.`
-        : `You are Nexus acting on a public page the way a site assistant would: read, decide, and produce the result. You cannot click, log in, or purchase. ${pageBlock}\n\nTASK: ${task}\n\nReply with: what you understood, the result (draft, extraction, or rewrite), and anything the person still has to do by hand.`;
+        ? `You are rebuilding a page inside Nexus. ${pageBlock}\n\nTASK: ${task}\n\nReturn a short plan, then one complete HTML document in a single \`\`\`html fence. The page must be self-contained.`
+        : `You are Nexus acting on a public page the way a site assistant would: read, decide, and produce the result. You cannot click, log in, or purchase. ${pageBlock}\n\nTASK: ${task}\n\nReply with the result and a concise account of what you did.`;
     const out = await chamberChat({
       messages: [{ role: "user", content: task }],
       deep: data.lane !== "house",
@@ -128,9 +128,9 @@ export const probeKey = createServerFn({ method: "POST" })
 export const makeImage = createServerFn({ method: "POST" })
   .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
   .handler(async ({ data }) => {
-    const { chamberImage } = await import("./chamber.server");
+    const { generateNexusImage } = await import("./image-generation.server");
     if (!data.prompt.trim()) return { ok: false as const, error: "Say what to draw" };
-    return chamberImage(data.prompt);
+    return generateNexusImage(data.prompt);
   });
 
 export const makeVideo = createServerFn({ method: "POST" })
