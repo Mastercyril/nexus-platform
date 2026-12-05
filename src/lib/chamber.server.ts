@@ -45,13 +45,25 @@ function publicError(e: unknown) {
   return clip(raw.replace(/puter/gi, "chamber").replace(/https?:\/\/\S+/gi, ""), 220) || "Chamber engine is busy";
 }
 
+function providerKeys() {
+  return {
+    gemini: process.env.GEMINI_API_KEY?.trim() || "",
+    xai: process.env.XAI_API_KEY?.trim() || "",
+  };
+}
+
 function extractText(data: unknown): string {
   const d = data as {
     result?: { message?: { content?: unknown }; text?: unknown };
     message?: { content?: unknown };
+    choices?: { message?: { content?: string } }[];
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
     error?: { message?: string };
-    success?: boolean;
   };
+  const gemini = d?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+  if (gemini.trim()) return gemini;
+  const openai = d?.choices?.[0]?.message?.content || "";
+  if (openai.trim()) return openai;
   const content = d?.result?.message?.content ?? d?.message?.content ?? d?.result?.text;
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -66,30 +78,89 @@ function extractText(data: unknown): string {
   return "";
 }
 
-async function callModel(model: string, messages: ChatMsg[], maxTokens: number) {
-  const res = await fetch("https://api.puter.com/drivers/call", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${CHAMBER_TOKEN}`,
-      Origin: "https://api.puter.com",
-    },
-    body: JSON.stringify({
-      interface: "puter-chat-completion",
-      method: "complete",
-      args: { messages, model, max_tokens: maxTokens, temperature: maxTokens > 1200 ? 0.5 : 0.3 },
-    }),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    success?: boolean;
-    error?: { message?: string };
-  };
-  if (!res.ok || data.success === false) {
-    throw new Error(data.error?.message || `Chamber engine HTTP ${res.status}`);
+async function callGemini(messages: ChatMsg[], maxTokens: number) {
+  const key = providerKeys().gemini;
+  if (!key) throw new Error("Gemini key is not set");
+  const system = messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n\n");
+  const contents = messages
+    .filter((m) => m.role !== "system")
+    .map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
+  let last = "Gemini did not answer";
+  for (const model of models) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+          contents,
+          generationConfig: { maxOutputTokens: maxTokens, temperature: maxTokens > 1200 ? 0.5 : 0.3 },
+        }),
+        signal: AbortSignal.timeout(45000),
+      },
+    );
+    const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+    if (res.status === 404) {
+      last = `Model ${model} is not available`;
+      continue;
+    }
+    if (!res.ok) throw new Error(data.error?.message || `Gemini HTTP ${res.status}`);
+    const text = extractText(data).trim();
+    if (text) return text;
+    last = "Empty reply";
   }
+  throw new Error(last);
+}
+
+async function callXai(messages: ChatMsg[], maxTokens: number) {
+  const key = providerKeys().xai;
+  if (!key) throw new Error("xAI key is not set");
+  const res = await fetch("https://api.x.ai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model: "grok-4-fast",
+      messages,
+      max_tokens: maxTokens,
+      temperature: maxTokens > 1200 ? 0.5 : 0.3,
+    }),
+    signal: AbortSignal.timeout(45000),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
+  const err = typeof data.error === "string" ? data.error : data.error?.message;
+  if (!res.ok) throw new Error(err || `xAI HTTP ${res.status}`);
   const text = extractText(data).trim();
   if (!text) throw new Error("Empty reply");
   return text;
+}
+
+/** Direct provider calls. The paid host that returns 402 is not used. */
+async function callModel(_model: string, messages: ChatMsg[], maxTokens: number) {
+  const keys = providerKeys();
+  const errors: string[] = [];
+  if (keys.gemini) {
+    try {
+      return await callGemini(messages, maxTokens);
+    } catch (e) {
+      errors.push(publicError(e));
+    }
+  }
+  if (keys.xai) {
+    try {
+      return await callXai(messages, maxTokens);
+    } catch (e) {
+      errors.push(publicError(e));
+    }
+  }
+  if (!keys.gemini && !keys.xai) {
+    throw new Error("Chat needs GEMINI_API_KEY or XAI_API_KEY on the server. The paid host is off.");
+  }
+  throw new Error(errors[errors.length - 1] || "Chat lane is busy");
 }
 
 export async function chamberChat(input: {
@@ -223,31 +294,38 @@ export function pullHtml(text: string) {
 }
 
 export async function chamberImage(prompt: string) {
-  const res = await fetch("https://api.puter.com/drivers/call", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${CHAMBER_TOKEN}`,
-      Origin: "https://api.puter.com",
-    },
-    body: JSON.stringify({
-      interface: "puter-image-generation",
-      method: "generate",
-      args: { prompt: clip(prompt, 800) },
-    }),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    success?: boolean;
-    error?: { message?: string };
-    result?: unknown;
-  };
-  if (!res.ok || data.success === false) {
-    return { ok: false as const, error: publicError(new Error(data.error?.message || "Image lane is busy")) };
+  const key = providerKeys().gemini;
+  if (!key) return { ok: false as const, error: "Image lane needs GEMINI_API_KEY. The paid host is off." };
+  const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"];
+  let last = "Image lane is busy";
+  for (const model of models) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: clip(prompt, 800) }] }] }),
+        signal: AbortSignal.timeout(45000),
+      },
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: { message?: string };
+      candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string }; text?: string }[] } }[];
+    };
+    if (res.status === 404) {
+      last = `Image model ${model} is not available`;
+      continue;
+    }
+    if (!res.ok) return { ok: false as const, error: publicError(new Error(data.error?.message || "Image lane is busy")) };
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    const inline = parts.find((p) => p.inlineData?.data);
+    if (inline?.inlineData?.data) {
+      const mime = inline.inlineData.mimeType || "image/png";
+      return { ok: true as const, url: `data:${mime};base64,${inline.inlineData.data}` };
+    }
+    last = "Image lane returned nothing";
   }
-  const r = data.result as { url?: string; image?: string; src?: string } | string | undefined;
-  const url = typeof r === "string" ? r : r?.url || r?.src || r?.image || "";
-  if (!url) return { ok: false as const, error: "Image lane returned nothing" };
-  return { ok: true as const, url };
+  return { ok: false as const, error: last };
 }
 
 function mediaUrl(result: unknown) {
