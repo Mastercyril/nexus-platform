@@ -519,6 +519,85 @@ export function NexusApp() {
     void runTurn(text, files);
   }
 
+  /** Image-only lane — never calls video models. */
+  async function draw(promptRaw: string) {
+    const prompt = (promptRaw || text || "").trim();
+    if (!prompt) {
+      ping("Type what to draw first");
+      setMenu(false);
+      return;
+    }
+    if (busy) return;
+    setMenu(false);
+    setBusy(true);
+    setMessages((m) => [
+      ...m,
+      { id: uid(), role: "user", content: `Create image: ${prompt}` },
+    ]);
+    rememberTurn("user", `Create image: ${prompt}`);
+    try {
+      const out = await makeImage({ data: { prompt } });
+      if (!out.ok) throw new Error(out.error);
+      const reply: Msg = {
+        id: uid(),
+        role: "assistant",
+        content: `Drawn from: ${prompt}`,
+        meta: `Image lane · ${(out as { model?: string }).model || "gemini"}`,
+        image: out.url,
+      };
+      setMessages((m) => [...m, reply]);
+      rememberTurn("assistant", reply.content);
+      setText("");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Image lane is busy";
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "Image lane" }]);
+      ping(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Video-only lane — never calls image models. */
+  async function clip(promptRaw: string) {
+    const prompt = (promptRaw || text || "").trim();
+    if (!prompt) {
+      ping("Type what the clip should show first");
+      setMenu(false);
+      return;
+    }
+    if (busy) return;
+    setMenu(false);
+    setBusy(true);
+    setMessages((m) => [
+      ...m,
+      { id: uid(), role: "user", content: `Create video: ${prompt}` },
+    ]);
+    rememberTurn("user", `Create video: ${prompt}`);
+    setToast("Rendering clip… this can take up to a minute");
+    try {
+      const out = await makeVideo({ data: { prompt } });
+      if (!out.ok) throw new Error(out.error);
+      const reply: Msg = {
+        id: uid(),
+        role: "assistant",
+        content: `Clip from: ${prompt}`,
+        meta: `Video lane · ${(out as { model?: string }).model || "veo"}`,
+        video: out.url,
+      };
+      setMessages((m) => [...m, reply]);
+      rememberTurn("assistant", reply.content);
+      setText("");
+      setToast("");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Video lane is busy";
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "Video lane" }]);
+      ping(msg);
+      setToast("");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function startCamera() {
     setCameraError("");
     try {
