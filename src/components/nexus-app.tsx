@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
-import { askChamber, makeImage, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { askChamber, makeImage, makeVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
@@ -9,7 +9,7 @@ import { ENTITIES, sroute, type SRoute } from "@/lib/sroute";
 import { firstDelay, pickIndex, SUBJECTS, twoHourDelay, unitInterval, wakeQuestion, wikiUrl } from "@/lib/wakeup";
 
 type Role = "user" | "assistant";
-type Msg = { id: string; role: Role; content: string; meta?: string; image?: string };
+type Msg = { id: string; role: Role; content: string; meta?: string; image?: string; video?: string };
 type FileChip = { name: string; text?: string; img?: string };
 type RouteMode = "fast" | "deep" | "math" | "research";
 type Lane = "house" | "fable" | "carbon" | "argon";
@@ -116,7 +116,7 @@ export function NexusApp() {
     localStorage.setItem(FACTS, JSON.stringify(facts.slice(-50)));
   }, [facts]);
   useEffect(() => {
-    localStorage.setItem(HISTORY, JSON.stringify(messages.slice(-30).map(({ image, ...m }) => (image ? m : m))));
+    localStorage.setItem(HISTORY, JSON.stringify(messages.slice(-30).map(({ image, video, ...m }) => m)));
   }, [messages]);
 
   useEffect(() => {
@@ -558,6 +558,19 @@ export function NexusApp() {
     setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Image ready.", image: out.url, meta: "QAI2 v18 · image" }]);
   }
 
+  async function clip(prompt: string) {
+    const p = prompt.trim() || "Slow camera over a dark chamber, teal light, no text";
+    setBusy(true);
+    setMessages((m) => [...m, { id: uid(), role: "user", content: `Create video: ${p}` }]);
+    const out = await makeVideo({ data: { prompt: p } });
+    setBusy(false);
+    if (!out.ok) {
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: out.error, meta: "QAI2 v18 · video" }]);
+      return;
+    }
+    setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Clip ready.", video: out.url, meta: "QAI2 v18 · video" }]);
+  }
+
   async function runSite(kind: "read" | "do" | "build") {
     setSiteBusy(true);
     setSiteSteps(kind === "read" ? ["Opening the page…"] : ["Opening the page…", "Planning the task…"]);
@@ -722,7 +735,7 @@ export function NexusApp() {
               </MenuBtn>
               <MenuBtn onClick={() => fileRef.current?.click()}>Analyze image</MenuBtn>
               <MenuBtn onClick={() => void draw(text)}>Create image</MenuBtn>
-              <MenuBtn onClick={() => void draw(text || "Short chamber clip still, teal light, no text")}>Create video</MenuBtn>
+              <MenuBtn onClick={() => void clip(text)}>Create video</MenuBtn>
               <MenuBtn onClick={() => void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math" })}>
                 Math / logic
               </MenuBtn>
@@ -780,6 +793,9 @@ export function NexusApp() {
             ) : (
               <div key={m.id} className="w-full text-[15px] leading-relaxed">
                 {m.image && <img src={m.image} alt="" className="mb-3 max-h-80 w-full rounded-xl border border-line object-cover" />}
+                {m.video && (
+                  <video src={m.video} controls playsInline className="mb-3 max-h-80 w-full rounded-xl border border-line" />
+                )}
                 <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) }} />
                 {m.meta && <div className="mt-1.5 text-[11px] text-muted">{m.meta}</div>}
               </div>

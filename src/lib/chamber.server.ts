@@ -250,6 +250,39 @@ export async function chamberImage(prompt: string) {
   return { ok: true as const, url };
 }
 
+function mediaUrl(result: unknown) {
+  const r = result as { url?: string; src?: string; video?: string; image?: string; path?: string } | string | undefined;
+  if (typeof r === "string") return r;
+  return r?.url || r?.src || r?.video || r?.image || r?.path || "";
+}
+
+export async function chamberVideo(prompt: string) {
+  const body = {
+    method: "generate",
+    args: { prompt: clip(prompt, 800), duration: 6 },
+  };
+  for (const iface of ["puter-video-generation", "puter-txt2vid"]) {
+    const res = await fetch("https://api.puter.com/drivers/call", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${CHAMBER_TOKEN}`,
+        Origin: "https://api.puter.com",
+      },
+      body: JSON.stringify({ interface: iface, ...body }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      success?: boolean;
+      error?: { message?: string };
+      result?: unknown;
+    };
+    if (!res.ok || data.success === false) continue;
+    const url = mediaUrl(data.result);
+    if (url) return { ok: true as const, url };
+  }
+  return { ok: false as const, error: "Video lane is busy. Try a shorter prompt." };
+}
+
 function scrub(message: string, secret: string) {
   const raw = secret ? message.split(secret).join("••••") : message;
   return clip(raw.replace(/https?:\/\/\S+/gi, ""), 180) || "That key was not accepted";

@@ -116,3 +116,11 @@ export const makeImage = createServerFn({ method: "POST" })
     if (!data.prompt.trim()) return { ok: false as const, error: "Say what to draw" };
     return chamberImage(data.prompt);
   });
+
+export const makeVideo = createServerFn({ method: "POST" })
+  .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
+  .handler(async ({ data }) => {
+    const { chamberVideo } = await import("./chamber.server");
+    if (!data.prompt.trim()) return { ok: false as const, error: "Say what the clip should show" };
+    return chamberVideo(data.prompt);
+  });
