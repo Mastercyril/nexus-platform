@@ -19,7 +19,7 @@ Navier–Stokes ζ=1/√5 is 13th Chamber theory, not a settled proof.
 You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
 
 export type Lane = "house" | "fable" | "carbon" | "argon";
-export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis" | "colab-backup" | "grok-bot-argon";
+export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis" | "colab-backup" | "grok-bot-qai2";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
@@ -236,25 +236,21 @@ export async function chamberChat(input: {
       }
     }
 
-    // Grok-bot mode: Argon agent tools (research/code/reason/delegate). Falls back to QAI2 if Argon is down.
+    // Grok-bot mode: YOUR agent on QAI2 (josephdougherty483/qai2). Not Argon/Puter.
     if (input.mode === "grok") {
       try {
         const { runGrokBot, grokBotConfigured } = await import("./engines/grok-bot");
         if (grokBotConfigured()) {
-          const userText = history
-            .filter((m) => m.role === "user")
-            .map((m) => m.content)
-            .slice(-4)
-            .join("\n\n");
-          const prompt = [input.extra, userText].filter(Boolean).join("\n\n") || "Continue.";
-          const bot = await runGrokBot(prompt);
+          const lastUser = [...history].reverse().find((m) => m.role === "user")?.content || "";
+          const prompt = [input.extra, lastUser].filter(Boolean).join("\n\n") || "Continue.";
+          const bot = await runGrokBot(prompt, history);
           return {
             ok: true as const,
             text: bot.text,
-            lane: "Argon",
-            engine: "grok-bot-argon" as const,
+            lane: "Grok-bot",
+            engine: "grok-bot-qai2" as const,
             model: bot.model,
-            note: `Grok bot · ${bot.steps.join(" → ")}`,
+            note: `Grok bot · ${bot.model}`,
           };
         }
       } catch (e) {
@@ -266,10 +262,11 @@ export async function chamberChat(input: {
           lane: laneName,
           engine: out.engine,
           model: out.engine === "qai2-v21" ? QAI2_MODEL : GEMINI_MODEL,
-          note: `Grok bot offline (${note}). Answered with QAI2 house path.`,
+          note: `Grok bot path failed (${note}). House path answered.`,
         };
       }
     }
+
 
     // Secondary Puter/Argon only when an explicit deep lane is selected — not house.
     if (lane !== "house") {
