@@ -1,4 +1,14 @@
 {
   "installCommand": "npm install --no-audit --no-fund",
-  "framework": "tanstack-start"
+  "framework": "tanstack-start",
+  "redirects": [
+    { "source": "/qai2", "destination": "/", "permanent": false },
+    { "source": "/qai2/", "destination": "/", "permanent": false },
+    { "source": "/game-studio", "destination": "/game-maker/", "permanent": false },
+    { "source": "/game-studio/", "destination": "/game-maker/", "permanent": false },
+    { "source": "/games", "destination": "/game-maker/", "permanent": false },
+    { "source": "/games/", "destination": "/game-maker/", "permanent": false },
+    { "source": "/nexus-ai", "destination": "/", "permanent": false },
+    { "source": "/nexus-ai/", "destination": "/", "permanent": false }
+  ]
 }

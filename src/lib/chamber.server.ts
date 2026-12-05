@@ -19,7 +19,7 @@ Navier–Stokes ζ=1/√5 is 13th Chamber theory, not a settled proof.
 You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
 
 export type Lane = "house" | "fable" | "carbon" | "argon";
-export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis";
+export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis" | "colab-backup";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
@@ -152,7 +152,7 @@ async function callQai2(messages: ChatMsg[]) {
   throw new Error(last);
 }
 
-/** Foundation flagship is josephdougherty483/qai2. Gemini answers only if QAI2 does not. */
+/** Foundation flagship is josephdougherty483/qai2. Gemini, then optional Colab notebook — never Puter. */
 async function callModel(messages: ChatMsg[], maxTokens: number, allowGemini: boolean): Promise<{ text: string; engine: Engine }> {
   const errors: string[] = [];
   try {
@@ -160,16 +160,34 @@ async function callModel(messages: ChatMsg[], maxTokens: number, allowGemini: bo
   } catch (e) {
     errors.push(publicError(e));
   }
-  if (!allowGemini) throw new Error(errors[0] || "QAI2 did not answer");
-  if (!providerKeys().gemini) {
-    throw new Error(`${errors[0] || "QAI2 did not answer"}. Gemini fallback is off until GEMINI_API_KEY is set.`);
+  if (allowGemini && providerKeys().gemini) {
+    try {
+      return { text: await callGemini(messages, maxTokens), engine: "gemini-fallback" };
+    } catch (e) {
+      errors.push(publicError(e));
+    }
+  } else if (allowGemini && !providerKeys().gemini) {
+    errors.push("Gemini fallback is off until GEMINI_API_KEY is set");
   }
+
+  // Last resort: Colab-hosted backup (only if configured). Isolated from Puter.
   try {
-    return { text: await callGemini(messages, maxTokens), engine: "gemini-fallback" };
+    const { runColabBackup, colabConfigured, colabManualFallbackMessage } = await import("./engines/colab-fallback");
+    if (colabConfigured()) {
+      const prompt = messages
+        .filter((m) => m.role !== "system")
+        .map((m) => `${m.role}: ${m.content}`)
+        .join("\n");
+      const colab = await runColabBackup(prompt);
+      return { text: colab.text, engine: "colab-backup" };
+    }
+    const manual = colabManualFallbackMessage();
+    if (manual) errors.push(manual);
   } catch (e) {
     errors.push(publicError(e));
   }
-  throw new Error(errors[errors.length - 1] || "QAI2 and Gemini did not answer");
+
+  throw new Error(errors[errors.length - 1] || "QAI2 and backups did not answer");
 }
 
 export async function chamberChat(input: {

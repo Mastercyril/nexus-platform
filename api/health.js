@@ -14,5 +14,7 @@ export default function handler(req, res) {
     ollama_direct_configured: Boolean(process.env.OLLAMA_HOST),
     gemini_fallback_configured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
     fallback_model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+    colab_backup_configured: Boolean(process.env.COLAB_PROXY_URL),
+    colab_notebook: process.env.COLAB_NOTEBOOK_URL || null,
   });
 }
