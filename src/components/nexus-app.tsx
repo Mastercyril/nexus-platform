@@ -34,7 +34,7 @@ type Session = { id: number; title: string; turns: { role: Role; text: string }[
 
 const QUANTUM = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/quantum/";
 const GAMES = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/game-maker/";
-const BUILDER = "/game-builder/";
+const BUILDER = "/game-builder/index.html";
 const PREFS = "nexus.v18.prefs";
 const FACTS = "nexus.v18.facts";
 const HISTORY = "nexus.v18.history";
