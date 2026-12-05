@@ -7,6 +7,19 @@ import { scoreText, tryAnalog } from "@/lib/analog";
 import { QFace, speakAsQ, stopQ, setQVoicePreference } from "@/components/q-face";
 import { ENTITIES, sroute, type SRoute } from "@/lib/sroute";
 import { firstDelay, pickIndex, SUBJECTS, twoHourDelay, unitInterval, wakeQuestion, wikiUrl } from "@/lib/wakeup";
+import {
+  loadBank,
+  saveBank,
+  addFact,
+  removeFact,
+  addEntry,
+  removeEntry,
+  clearBank,
+  exportBankJson,
+  factBlock as bankFactBlock,
+  ensurePersonCode,
+  type MemoryBank,
+} from "@/lib/memory-bank";
 
 type Role = "user" | "assistant";
 type Msg = { id: string; role: Role; content: string; meta?: string; image?: string; video?: string };
@@ -73,6 +86,9 @@ export function NexusApp() {
   const [faceStatus, setFaceStatus] = useState("Q-Link · hear, route, speak");
   const [faceLog, setFaceLog] = useState("Idle.");
   const [archive, setArchive] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [bank, setBank] = useState<MemoryBank | null>(null);
+  const [memDraft, setMemDraft] = useState("");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [siteOpen, setSiteOpen] = useState(false);
   const [siteUrl, setSiteUrl] = useState("");
@@ -102,7 +118,9 @@ export function NexusApp() {
     setVoice(p.voice || "");
     setAssist(!!p.assist);
     setMode(p.mode || "fast");
-    setFacts(load(FACTS, [] as string[]));
+    const b = loadBank();
+    setBank(b);
+    setFacts(b.facts);
     const hist = load(HISTORY, [] as Msg[]);
     if (hist.length) setMessages(hist.slice(-30));
     setSessions(load(SESSIONS, [] as Session[]));
@@ -256,6 +274,7 @@ export function NexusApp() {
       const question = wakeQuestion(subject, blurb);
       const saved = `Evolved ${new Date().toLocaleString()}: ${subject}. ${blurb.slice(0, 160)}`;
       setFacts((f) => [...f, saved].slice(-50));
+      setBank((b) => addFact(b || loadBank(), saved));
       setRoute(sroute(subject + " " + blurb));
       setMessages((m) => [...m, { id: uid(), role: "assistant", content: question, meta: "QAI2 v21 · Q-Link wake · saved" }]);
       setFaceLog(`Q-Link\n${subject}\nSaved. Listening for five minutes.`);
@@ -265,6 +284,7 @@ export function NexusApp() {
         5 * 60 * 1000,
         (heard) => {
           setFacts((f) => [...f, `Your wake answer on ${subject}: ${heard}`].slice(-50));
+          setBank((b) => addFact(b || loadBank(), `Your wake answer on ${subject}: ${heard}`));
           setMessages((m) => [
             ...m,
             { id: uid(), role: "user", content: heard },
@@ -348,18 +368,22 @@ export function NexusApp() {
 
   function memoryCommand(q: string): string | null {
     const m = q.trim().match(/^(?:please\s+)?remember(?:\s+that)?\s+(.+)$/i);
-    if (m) {
-      setFacts((f) => [...f, m[1].trim()]);
-      return `Saved to your long-term memory: **${m[1].trim()}**`;
+    if (m?.[1]) {
+      const line = m[1].trim();
+      setFacts((f) => [...f, line].slice(-100));
+      setBank((b) => addFact(b || loadBank(), line));
+      return `Saved to your memory bank (slot ${(bank || loadBank()).slot}): **${line}**`;
     }
     if (/what do you (?:remember|know) about me/i.test(q)) {
-      return facts.length
-        ? "Here is what I remember about you:\n\n" + facts.map((f) => "- " + f).join("\n")
-        : 'I don\'t have anything saved yet. Say "remember that …" and I will keep it.';
+      const b = bank || loadBank();
+      return b.facts.length
+        ? `Memory bank slot **${b.slot}** · code **${b.personCode}**\n\n` + b.facts.map((f) => "- " + f).join("\n")
+        : 'I don\'t have anything saved yet. Open Memory bank in the menu, or say "remember that …".';
     }
-    if (/^forget (?:everything|all)/i.test(q)) {
+    if (/^(?:please\s+)?(?:forget everything|clear (?:my )?memory)\s*[.!]?$/i.test(q.trim())) {
       setFacts([]);
-      return "Done. I cleared your saved memory.";
+      setBank((b) => clearBank(b || loadBank()));
+      return "Done. I cleared your memory bank.";
     }
     return null;
   }
@@ -432,7 +456,7 @@ export function NexusApp() {
       .map((f) => `\n\nFILE ${f.name}:\n${f.text}`)
       .join("")
       .slice(0, 14000);
-    const factBlock = facts.length ? `\n\nKnown facts about this person:\n${facts.map((f) => "- " + f).join("\n")}` : "";
+    const factBlock = bank ? bankFactBlock(bank) : facts.length ? `\n\nKnown facts about this person:\n${facts.map((f) => "- " + f).join("\n")}` : "";
     const hint = [MODE_HINT[mode], opts?.extra || "", factBlock].filter(Boolean).join("\n");
     const history = [...messages, userMsg]
       .filter((m) => m.role === "user" || m.role === "assistant")
@@ -630,16 +654,11 @@ export function NexusApp() {
 
 
   function personCode() {
-    let c = localStorage.getItem(PERSON) || "";
-    if (!c) {
-      const word = ["amber", "ember", "quartz", "cobalt", "violet", "lumen"][Math.floor(Math.random() * 6)];
-      c = `qsam-${word}-${Math.floor(1000 + Math.random() * 9000)}`;
-      localStorage.setItem(PERSON, c);
-      ping("Your code is " + c + " — write it down.");
-      return;
-    }
+    const c = ensurePersonCode();
+    const b = bank || loadBank();
+    if (!bank) setBank(b);
     navigator.clipboard?.writeText(c).catch(() => {});
-    ping("Your memory code is " + c);
+    ping(`Memory code ${c} · slot ${b.slot}`);
   }
 
   const bars = useMemo(() => ENTITIES.map((e) => ({ e, p: route.probs[e] })).sort((a, b) => b.p - a.p), [route]);
@@ -692,6 +711,7 @@ export function NexusApp() {
             <Group title="SESSION">
               <MenuBtn onClick={() => setArchive(true)}>Archive</MenuBtn>
               <MenuBtn onClick={() => setFace(true)}>Face to face with Q</MenuBtn>
+              <MenuBtn onClick={() => { setBank(loadBank()); setMemoryOpen(true); setMenu(false); }}>Memory bank</MenuBtn>
               <MenuBtn onClick={personCode}>My memory code</MenuBtn>
             </Group>
             <Group title="ROUTE">
@@ -1055,6 +1075,139 @@ export function NexusApp() {
             </button>
           </form>
         </div>
+      )}
+
+
+      {memoryOpen && (
+        <Panel title="Memory bank" onClose={() => setMemoryOpen(false)}>
+          <div className="space-y-3 text-sm">
+            <div className="rounded-lg border border-line bg-bg px-3 py-2 font-mono text-[12px] text-muted">
+              <div>Code: <span className="text-fg">{(bank || loadBank()).personCode}</span></div>
+              <div>Slot: <span className="text-accent">{(bank || loadBank()).slot}</span> · {(bank || loadBank()).facts.length} facts · {(bank || loadBank()).entries.length} notes</div>
+            </div>
+            <div>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Add fact</div>
+              <div className="flex gap-2">
+                <input
+                  value={memDraft}
+                  onChange={(e) => setMemDraft(e.target.value)}
+                  placeholder="Something to remember…"
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 text-sm"
+                />
+                <button
+                  type="button"
+                  className="rounded-lg bg-fg px-3 text-sm text-bg"
+                  onClick={() => {
+                    const line = memDraft.trim();
+                    if (!line) return;
+                    const next = addFact(bank || loadBank(), line);
+                    setBank(next);
+                    setFacts(next.facts);
+                    setMemDraft("");
+                    ping("Saved to memory bank");
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+            <div>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Facts</div>
+              {(bank || loadBank()).facts.length === 0 ? (
+                <p className="text-xs text-muted">Empty. Say “remember that …” in chat or save above.</p>
+              ) : (
+                <ul className="max-h-48 space-y-1 overflow-y-auto">
+                  {(bank || loadBank()).facts.map((f, i) => (
+                    <li key={i} className="flex items-start gap-2 rounded-lg border border-line bg-bg px-2 py-1.5">
+                      <span className="min-w-0 flex-1 text-[13px]">{f}</span>
+                      <button
+                        type="button"
+                        className="shrink-0 text-xs text-muted hover:text-fg"
+                        onClick={() => {
+                          const next = removeFact(bank || loadBank(), i);
+                          setBank(next);
+                          setFacts(next.facts);
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Notes / convo files</div>
+              {(bank || loadBank()).entries.length === 0 ? (
+                <p className="text-xs text-muted">No notes yet. Save a chat snippet below.</p>
+              ) : (
+                <ul className="max-h-40 space-y-1 overflow-y-auto">
+                  {(bank || loadBank()).entries.map((e) => (
+                    <li key={e.id} className="rounded-lg border border-line bg-bg px-2 py-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[13px] font-medium">{e.title}</span>
+                        <button type="button" className="text-xs text-muted" onClick={() => setBank(removeEntry(bank || loadBank(), e.id))}>
+                          Remove
+                        </button>
+                      </div>
+                      <p className="mt-0.5 line-clamp-3 text-[12px] text-muted">{e.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button
+                type="button"
+                className="mt-2 w-full rounded-lg border border-line py-2 text-xs"
+                onClick={() => {
+                  const snippet = messages
+                    .slice(-6)
+                    .map((m) => `${m.role}: ${m.content}`)
+                    .join("\n")
+                    .slice(0, 4000);
+                  if (!snippet.trim()) {
+                    ping("No chat to save");
+                    return;
+                  }
+                  const next = addEntry(bank || loadBank(), {
+                    title: `Convo ${new Date().toLocaleString()}`,
+                    body: snippet,
+                    kind: "convo",
+                  });
+                  setBank(next);
+                  ping("Conversation saved to memory bank");
+                }}
+              >
+                Save recent chat to bank
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-line px-3 py-2 text-xs"
+                onClick={() => {
+                  const json = exportBankJson(bank || loadBank());
+                  void navigator.clipboard?.writeText(json);
+                  ping("Memory bank JSON copied");
+                }}
+              >
+                Export JSON
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-line px-3 py-2 text-xs text-muted"
+                onClick={() => {
+                  if (!confirm("Clear entire memory bank?")) return;
+                  const next = clearBank(bank || loadBank());
+                  setBank(next);
+                  setFacts([]);
+                  ping("Memory bank cleared");
+                }}
+              >
+                Clear bank
+              </button>
+            </div>
+          </div>
+        </Panel>
       )}
 
       {archive && (
