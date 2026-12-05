@@ -25,6 +25,10 @@ function xaiKey() {
   return process.env.XAI_API_KEY?.trim() || "";
 }
 
+function gatewayKey() {
+  return process.env.AI_GATEWAY_API_KEY?.trim() || process.env.CHAMBER_TOKEN?.trim() || "";
+}
+
 function scrub(message: string, secret: string) {
   const cleaned = (secret ? message.split(secret).join("") : message).replace(/https?:\/\/\S+/g, "").trim();
   return cleaned.slice(0, 180);
@@ -116,6 +120,51 @@ async function xaiImage(prompt: string, key: string): Promise<StudioImage> {
   return { ok: false, error: studioError(lastStatus, lastDetail) };
 }
 
+
+async function hydrogenImage(prompt: string, key: string): Promise<StudioImage> {
+  const response = await fetch("https://ai-gateway.vercel.sh/v1/images/generations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model: "spacexai/grok-imagine-image", prompt, n: 1 }),
+    signal: AbortSignal.timeout(50000),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: { message?: string } | string;
+    data?: { url?: string; b64_json?: string }[];
+  };
+  const errText = typeof data.error === "string" ? data.error : data.error?.message || "";
+  if (!response.ok) return { ok: false, error: studioError(response.status, scrub(errText, key)) };
+  const first = data.data?.[0];
+  if (first?.url) return { ok: true, url: first.url, model: "spacexai/grok-imagine-image", engine: "studio-xai" };
+  if (first?.b64_json) return { ok: true, url: `data:image/jpeg;base64,${first.b64_json}`, model: "spacexai/grok-imagine-image", engine: "studio-xai" };
+  return { ok: false, error: "Hydrogen returned no picture. QAI chat was not called." };
+}
+
+async function hydrogenVideo(prompt: string, key: string): Promise<StudioVideo> {
+  const response = await fetch("https://ai-gateway.vercel.sh/v4/ai/video-model/start", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${key}`,
+      "ai-gateway-protocol-version": "0.0.1",
+      "ai-video-model-specification-version": "4",
+      "ai-model-id": "spacexai/grok-imagine-video",
+    },
+    body: JSON.stringify({ prompt, duration: 6, aspectRatio: "16:9" }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: { message?: string } | string;
+    operation?: string;
+    id?: string;
+  };
+  const errText = typeof data.error === "string" ? data.error : data.error?.message || "";
+  if (!response.ok) return { ok: false, error: studioError(response.status, scrub(errText, key)) };
+  const requestId = data.operation || data.id || "";
+  if (!requestId) return { ok: false, error: "Hydrogen did not start the clip. QAI chat was not called." };
+  return { ok: true, pending: true, requestId, model: "spacexai/grok-imagine-video", engine: "studio-xai" };
+}
+
 export async function generateStudioImage(promptRaw: string): Promise<StudioImage> {
   const prompt = promptRaw.trim().slice(0, 800);
   if (!prompt) return { ok: false, error: "Say what to draw." };
@@ -134,19 +183,27 @@ export async function generateStudioImage(promptRaw: string): Promise<StudioImag
   }
 
   const xai = xaiKey();
-  if (!xai) {
-    return {
-      ok: false,
-      error: "Studio image lane is separate from QAI and is not configured. Set GEMINI_MEDIA_API_KEY (not the QAI key) on the host.",
-    };
+  if (xai) {
+    try {
+      return await xaiImage(prompt, xai);
+    } catch {
+      /* fall through to Hydrogen */
+    }
   }
-  try {
-    return await xaiImage(prompt, xai);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (/timeout|abort/i.test(message)) return { ok: false, error: "Studio image timed out. QAI chat was not called." };
-    return { ok: false, error: "Studio image lane could not be reached. QAI chat was not called." };
+  const gate = gatewayKey();
+  if (gate) {
+    try {
+      return await hydrogenImage(prompt, gate);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (/timeout|abort/i.test(message)) return { ok: false, error: "Studio image timed out. QAI chat was not called." };
+      return { ok: false, error: "Hydrogen image lane could not be reached. QAI chat was not called." };
+    }
   }
+  return {
+    ok: false,
+    error: "Studio image lane is separate from QAI. Set AI_GATEWAY_API_KEY for Hydrogen, or XAI_API_KEY. QAI was not called.",
+  };
 }
 
 async function startXaiVideo(prompt: string, key: string, model: string) {
@@ -170,10 +227,20 @@ export async function generateStudioVideo(promptRaw: string): Promise<StudioVide
   if (!prompt) return { ok: false, error: "Say what the clip should show." };
   const key = xaiKey();
   if (!key) {
-    return {
-      ok: false,
-      error: "Studio video lane is separate from QAI and does not use the Gemini key. It is not configured on this host.",
-    };
+    const gate = gatewayKey();
+    if (!gate) {
+      return {
+        ok: false,
+        error: "Studio video lane is separate from QAI. Set AI_GATEWAY_API_KEY for Hydrogen. QAI was not called.",
+      };
+    }
+    try {
+      return await hydrogenVideo(prompt, gate);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (/timeout|abort/i.test(message)) return { ok: false, error: "Studio video did not start in time. QAI chat was not called." };
+      return { ok: false, error: "Hydrogen video lane could not be reached. QAI chat was not called." };
+    }
   }
   let lastStatus = 0;
   let lastDetail = "";

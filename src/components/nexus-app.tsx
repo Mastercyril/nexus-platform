@@ -894,6 +894,12 @@ export function NexusApp() {
           <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" onClick={() => void clip(studioDraft || text)}>
             Create video
           </button>
+          <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => void runTurn(text || "What's up.", [], { lane: "house", label: "Q", mode: "fast" })}>
+            Q
+          </button>
+          <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => void runTurn(text || "What's up. Work this as my Grok bot.", [], { lane: "house", label: "grok-bot", mode: "grok", extra: MODE_HINT.grok })}>
+            Grok bot
+          </button>
           <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => setMenu((v) => !v)}>
             Options {menu ? "▴" : "▾"}
           </button>
@@ -952,7 +958,7 @@ export function NexusApp() {
               <MenuBtn onClick={() => { setMenu(false); fileRef.current?.click(); }}>Analyze image</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math", lane: "carbon" }); }}>Math / logic</MenuBtn>
               <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>Grok bot: {mode === "grok" ? "on" : "off"}</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "argon", mode: "grok" }); }}>Run Grok bot once</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "house", mode: "grok" }); }}>Run Grok bot once</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work as a worker.", [], { extra: "Work as a worker. Break the job into steps and return what you did.", label: "worker", lane: "fable" }); }}>Worker bot · Fable</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Handle this task.", [], { extra: "Handle this task end to end. If code is needed, give complete runnable code.", label: "task", lane: "fable" }); }}>Handle task</MenuBtn>
             </Group>
