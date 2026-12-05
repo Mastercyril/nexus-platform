@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nexus · QAI v21</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #07070d; color: #f4f4f8; font-family: Inter, system-ui, sans-serif; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid #2a2a3d; background: #0c0c14; }
+  header strong { margin-right: 6px; letter-spacing: .04em; }
+  button, a.btn { border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 13px; cursor: pointer; text-decoration: none; }
+  .primary { background: #fff; color: #111; }
+  .ghost { background: transparent; color: #cfcfe0; border: 1px solid #2e2e46; }
+  #app { width: 100%; height: calc(100% - 54px); border: 0; background: #07070d; }
+  dialog { border: 1px solid #2e2e46; background: #12121c; color: inherit; border-radius: 16px; width: min(420px, calc(100% - 24px)); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  label { display: block; font-size: 12px; margin: 10px 0 4px; color: #9a9ab0; }
+  input, select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #2e2e46; background: #07070d; color: inherit; }
+  .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  p.note { font-size: 12px; color: #9a9ab0; }
+</style>
+</head>
+<body>
+<header>
+  <strong>NEXUS</strong>
+  <button class="primary" type="button" onclick="openStudio('image')">Create image</button>
+  <button class="primary" type="button" onclick="openStudio('video')">Create video</button>
+  <button class="ghost" type="button" onclick="openMenu()">Options</button>
+  <button class="ghost" type="button" onclick="openConnect()">Connectors</button>
+  <a class="btn ghost" href="https://13thchamberllc.com/">13th Chamber</a>
+</header>
+<iframe id="app" title="Nexus QAI v21" src="https://quantumnexus-jce0op8df-josephdougherty483-7465s-projects.vercel.app/"></iframe>
+
+<dialog id="menu">
+  <h2>Options</h2>
+  <p class="note">House chat is QAI v21. Image and video stay on the studio lane.</p>
+  <div class="row" style="justify-content:flex-start; flex-wrap:wrap">
+    <button class="ghost" type="button" onclick="lane('hydrogen')">Hydrogen</button>
+    <button class="ghost" type="button" onclick="lane('carbon')">Carbon</button>
+    <button class="ghost" type="button" onclick="lane('neon')">Neon</button>
+    <button class="ghost" type="button" onclick="lane('argon')">Argon</button>
+  </div>
+  <div class="row"><button class="primary" type="button" onclick="closeAll()">Close</button></div>
+</dialog>
+
+<dialog id="studio">
+  <h2 id="studioTitle">Create image</h2>
+  <p class="note">Studio lane. This does not call QAI.</p>
+  <label for="prompt">Prompt</label>
+  <input id="prompt" placeholder="What should it show?" />
+  <div class="row">
+    <button class="ghost" type="button" onclick="closeAll()">Cancel</button>
+    <button class="primary" type="button" onclick="sendStudio()">Create</button>
+  </div>
+</dialog>
+
+<dialog id="connect">
+  <h2>Connectors</h2>
+  <p class="note">Keys stay in this browser. Nexus does not ship them.</p>
+  <label for="svc">Service</label>
+  <select id="svc">
+    <option>Hydrogen MCP</option>
+    <option>AI Gateway</option>
+    <option>Gemini</option>
+    <option>WordPress</option>
+  </select>
+  <label for="key">Key or URL</label>
+  <input id="key" placeholder="Paste a key or MCP URL" />
+  <div class="row">
+    <button class="ghost" type="button" onclick="closeAll()">Cancel</button>
+    <button class="primary" type="button" onclick="saveKey()">Save</button>
+  </div>
+  <p class="note" id="saved"></p>
+</dialog>
+<script>
+const APP = "https://quantumnexus-jce0op8df-josephdougherty483-7465s-projects.vercel.app/";
+let kind = "image";
+function closeAll(){ for (const id of ["menu","studio","connect"]) document.getElementById(id).close(); }
+function openMenu(){ closeAll(); document.getElementById("menu").showModal(); }
+function openConnect(){
+  closeAll();
+  const saved = JSON.parse(localStorage.getItem("nexus-connectors") || "{}");
+  document.getElementById("saved").textContent = Object.keys(saved).length ? "Saved: " + Object.keys(saved).join(", ") : "None saved yet.";
+  document.getElementById("connect").showModal();
+}
+function openStudio(next){
+  kind = next;
+  document.getElementById("studioTitle").textContent = next === "video" ? "Create video" : "Create image";
+  closeAll();
+  document.getElementById("studio").showModal();
+  document.getElementById("prompt").focus();
+}
+function sendStudio(){
+  const prompt = document.getElementById("prompt").value.trim();
+  if (!prompt) return;
+  const frame = document.getElementById("app");
+  frame.src = APP + "?studio=" + encodeURIComponent(kind) + "&prompt=" + encodeURIComponent(prompt);
+  closeAll();
+}
+function lane(name){
+  document.getElementById("app").src = APP + "?lane=" + encodeURIComponent(name);
+  closeAll();
+}
+function saveKey(){
+  const svc = document.getElementById("svc").value;
+  const key = document.getElementById("key").value.trim();
+  if (!key) return;
+  const saved = JSON.parse(localStorage.getItem("nexus-connectors") || "{}");
+  saved[svc] = key.slice(0, 8) + "…";
+  localStorage.setItem("nexus-connectors", JSON.stringify(saved));
+  document.getElementById("key").value = "";
+  document.getElementById("saved").textContent = "Saved " + svc + " in this browser.";
+}
+</script>
+</body>
+</html>

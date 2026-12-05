@@ -136,6 +136,17 @@ export function NexusApp() {
     setSessions(load(SESSIONS, [] as Session[]));
     const bag = load(KEYS, {} as Record<string, { key?: string; extra?: string }>);
     setSavedIds(Object.keys(bag).filter((id) => (bag[id]?.key || "").length >= 8 || (id === "ollama" && !!bag[id]?.extra)));
+    const q = new URLSearchParams(window.location.search);
+    const studio = q.get("studio");
+    const prompt = (q.get("prompt") || "").trim();
+    const lane = q.get("lane");
+    if (prompt && (studio === "image" || studio === "video")) {
+      setStudioDraft(prompt);
+      if (studio === "video") void clip(prompt);
+      else void draw(prompt);
+    } else if (lane === "hydrogen" || lane === "carbon" || lane === "neon" || lane === "argon") {
+      void runTurn(q.get("q") || "Say what you can do in one line.", [], { lane, label: lane });
+    }
   }, []);
 
   useEffect(() => {
@@ -401,8 +412,8 @@ export function NexusApp() {
   function pickLane(opts?: { lane?: Lane; deep?: boolean; mode?: RouteMode }): Lane {
     if (opts?.lane) return opts.lane;
     // Everyday chat is QAI v21. Deep and assist are the only automatic Gemini lanes.
-    if (assist) return "hydrogen";
-    if (opts?.deep || deep) return "carbon";
+    if (assist) return "fable";
+    if (opts?.deep || deep) return "argon";
     return "house";
   }
 
@@ -869,19 +880,90 @@ export function NexusApp() {
         </div>
       </header>
 
-      <div className="z-40 flex flex-wrap items-center gap-2 px-3 pt-2">
-        <input
-          value={studioDraft}
-          onChange={(e) => setStudioDraft(e.target.value)}
-          placeholder="What should the picture or clip show?"
-          className="h-9 min-w-[180px] flex-1 rounded-lg border border-line bg-bg px-3 text-[13px] outline-none"
-        />
-        <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" onClick={() => void draw(studioDraft || text)}>
-          Create image
-        </button>
-        <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" onClick={() => void clip(studioDraft || text)}>
-          Create video
-        </button>
+      <div className="relative z-40 px-3 pt-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={studioDraft}
+            onChange={(e) => setStudioDraft(e.target.value)}
+            placeholder="What should the picture or clip show?"
+            className="h-9 min-w-[160px] flex-1 rounded-lg border border-line bg-bg px-3 text-[13px] outline-none"
+          />
+          <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" onClick={() => void draw(studioDraft || text)}>
+            Create image
+          </button>
+          <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" onClick={() => void clip(studioDraft || text)}>
+            Create video
+          </button>
+          <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => setMenu((v) => !v)}>
+            Options {menu ? "▴" : "▾"}
+          </button>
+        </div>
+        {menu && (
+          <div className="absolute left-3 top-12 z-50 max-h-[70vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
+            <Group title="STUDIO">
+              <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">Pictures and clips. This lane never calls QAI.</p>
+              <MenuBtn onClick={() => askStudio("image")}>Create image</MenuBtn>
+              <MenuBtn onClick={() => askStudio("video")}>Create video</MenuBtn>
+              <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Argon takes the heavy steps</MenuBtn>
+            </Group>
+            <Group title="LANES">
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Say what you can do in one line.", [], { lane: "hydrogen", label: "hydrogen" }); }}>Hydrogen · fast</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Give a tight plan.", [], { lane: "neon", label: "neon" }); }}>Neon · frontier</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work the hard version.", [], { lane: "carbon", label: "carbon" }); }}>Carbon · deep</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Do the heavy work.", [], { lane: "argon", label: "argon" }); }}>Argon · heavy</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Assist on this.", [], { lane: "fable", label: "fable" }); }}>Fable · deep assist</MenuBtn>
+            </Group>
+            <Group title="VOICE">
+              <MenuBtn on={speakOn} onClick={() => { setSpeakOn((v) => !v); if (speakOn) window.speechSynthesis?.cancel(); }}>Read aloud: {speakOn ? "on" : "off"}</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); listen("composer"); }}>Talk</MenuBtn>
+            </Group>
+            <Group title="SESSION">
+              <MenuBtn onClick={() => { setArchive(true); setMenu(false); }}>Archive</MenuBtn>
+              <MenuBtn onClick={() => { setFace(true); setMenu(false); }}>Face to face with Q</MenuBtn>
+              <MenuBtn onClick={() => { setBank(loadBank()); setMemoryOpen(true); setMenu(false); }}>Memory bank</MenuBtn>
+              <MenuBtn onClick={() => { personCode(); setMenu(false); }}>My memory code</MenuBtn>
+            </Group>
+            <Group title="ROUTE">
+              <MenuBtn onClick={() => { const order: RouteMode[] = ["fast", "deep", "math", "research", "grok"]; const next = order[(order.indexOf(mode) + 1) % order.length]; setMode(next); ping("Route: " + next); }}>Route: {mode}</MenuBtn>
+            </Group>
+            <Group title="S-ROUTE">
+              <div className="rounded-lg border border-line bg-bg px-2.5 py-2">
+                <div className="mb-1 font-mono text-[11px] text-accent">{route.winner} · QAS {route.qas.toFixed(3)} · R18 {route.r18.toFixed(3)} · Q-Token {route.tokens}</div>
+                {bars.slice(0, 4).map((b) => (
+                  <div key={b.e} className="mt-1 grid grid-cols-[72px_1fr_36px] items-center gap-1 text-[10px] text-muted">
+                    <span>{b.e}</span>
+                    <span className="h-1.5 overflow-hidden rounded-full bg-surface-2"><span className="block h-full bg-accent" style={{ width: `${Math.round(b.p * 100)}%` }} /></span>
+                    <span className="text-right">{b.p.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            </Group>
+            <Group title="CONNECTORS">
+              <MenuBtn onClick={() => { setConnectOpen(true); setMenu(false); }}>Connect a service{savedIds.length ? ` · ${savedIds.length}` : ""}</MenuBtn>
+            </Group>
+            <Group title="SITE">
+              <MenuBtn onClick={() => { setSiteOpen(true); setMenu(false); }}>Open a page</MenuBtn>
+              <MenuBtn onClick={() => { setSiteOpen(true); setSiteTask((t) => t || "Do the useful next step on this page and show the result."); setMenu(false); }}>Do the task</MenuBtn>
+              <MenuBtn onClick={() => { setSiteOpen(true); setSiteTask((t) => t || "Rebuild this page as a cleaner phone-ready page."); setMenu(false); }}>Build on this site</MenuBtn>
+            </Group>
+            <Group title="ASSIST">
+              <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>Deep assist · Fable: {assist ? "on" : "off"}</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work this in the Argon chain: plan, research, reason, code, then compress.", [], { lane: "argon", label: "argon-chain", extra: "Run as Argon. Plan, research, reason, code, then compress into the final answer." }); }}>Argon chain</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); fileRef.current?.click(); }}>Analyze image</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math", lane: "carbon" }); }}>Math / logic</MenuBtn>
+              <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>Grok bot: {mode === "grok" ? "on" : "off"}</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "argon", mode: "grok" }); }}>Run Grok bot once</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work as a worker.", [], { extra: "Work as a worker. Break the job into steps and return what you did.", label: "worker", lane: "fable" }); }}>Worker bot · Fable</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Handle this task.", [], { extra: "Handle this task end to end. If code is needed, give complete runnable code.", label: "task", lane: "fable" }); }}>Handle task</MenuBtn>
+            </Group>
+            <Group title="GAME">
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Design the first playable for the 13th Chamber game studio.", [], { extra: "One-page game design: loop, controls, first playable.", label: "game design", lane: "carbon" }); }}>Game design</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "A player moves a light through a dark chamber.", [], { extra: "Write runnable Unity C# for this job.", label: "unity", lane: "fable" }); }}>Unity code</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "A player moves a light through a dark chamber.", [], { extra: "Write Unreal C++ plus the Blueprint wiring for this job.", label: "unreal", lane: "fable" }); }}>Unreal code</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Chamber exploration, first playable.", [], { extra: "Return JSON a Unity builder can take as its brief: title, loop, controls, scenes, assets.", label: "spec", lane: "argon" }); }}>Studio spec</MenuBtn>
+            </Group>
+          </div>
+        )}
       </div>
 
       <div ref={logRef} className="min-h-0 flex-1 overflow-y-auto">
