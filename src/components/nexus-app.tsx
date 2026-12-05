@@ -59,7 +59,7 @@ export function NexusApp() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [facts, setFacts] = useState<string[]>([]);
   const [mode, setMode] = useState<RouteMode>("fast");
-  const [route, setRoute] = useState<SRoute>(() => sroute("QAI2 v18 Nexus"));
+  const [route, setRoute] = useState<SRoute>(() => sroute("QAI2 v21 Nexus"));
   const [menu, setMenu] = useState(false);
   const [settings, setSettings] = useState(false);
   const [toast, setToast] = useState("");
@@ -236,7 +236,7 @@ export function NexusApp() {
       const saved = `Evolved ${new Date().toLocaleString()}: ${subject}. ${blurb.slice(0, 160)}`;
       setFacts((f) => [...f, saved].slice(-50));
       setRoute(sroute(subject + " " + blurb));
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: question, meta: "QAI2 v18 · Q-Link wake · saved" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: question, meta: "QAI2 v21 · Q-Link wake · saved" }]);
       setFaceLog(`Q-Link\n${subject}\nSaved. Listening for five minutes.`);
       setFaceStatus("Asking out loud");
       say(question);
@@ -251,7 +251,7 @@ export function NexusApp() {
               id: uid(),
               role: "assistant",
               content: `Kept. I will carry your answer on ${subject} into the next turn.`,
-              meta: "QAI2 v18 · Q-Link wake · evolved",
+              meta: "QAI2 v21 · Q-Link wake · evolved",
             },
           ]);
           setFaceStatus("Heard you");
@@ -358,7 +358,7 @@ export function NexusApp() {
       setMessages((m) => [
         ...m,
         { id: uid(), role: "user", content: q },
-        { id: uid(), role: "assistant", content: `Opening ${wanted.name}. Sign in there, then paste your key here.`, meta: "QAI2 v18 · connector" },
+        { id: uid(), role: "assistant", content: `Opening ${wanted.name}. Sign in there, then paste your key here.`, meta: "QAI2 v21 · connector" },
       ]);
       return;
     }
@@ -376,7 +376,7 @@ export function NexusApp() {
 
     const mem = memoryCommand(q);
     if (mem) {
-      const reply: Msg = { id: uid(), role: "assistant", content: mem, meta: "QAI2 v18 · memory" };
+      const reply: Msg = { id: uid(), role: "assistant", content: mem, meta: "QAI2 v21 · memory" };
       setMessages((m) => [...m, reply]);
       rememberTurn("assistant", mem);
       speak(mem);
@@ -385,7 +385,7 @@ export function NexusApp() {
     const analog = !attached.length ? tryAnalog(q) : null;
     if (analog) {
       const gate = scoreText(q, analog);
-      const meta = `QAI2 v18 · S-Route ${sr.winner} · SCORE ${gate.gate} · local analog`;
+      const meta = `QAI2 v21 · S-Route ${sr.winner} · SCORE ${gate.gate} · local analog`;
       const reply: Msg = { id: uid(), role: "assistant", content: "```\n" + analog + "\n```", meta };
       setMessages((m) => [...m, reply]);
       rememberTurn("assistant", analog);
@@ -422,7 +422,7 @@ export function NexusApp() {
       if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
       if (!out.ok) throw new Error(out.error);
       const gate = scoreText(q, out.text);
-      const meta = `QAI2 v18 · ${lane === "house" ? "Cyril-QAI" : lane === "argon" ? "Deep · Argon" : "Deep assist · " + out.lane} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
+      const meta = `QAI2 v21 · ${lane === "house" ? "Cyril-QAI" : lane === "argon" ? "Deep · Argon" : "Deep assist · " + out.lane} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
       const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
       setMessages((m) => [...m, reply]);
       rememberTurn("assistant", out.text);
@@ -431,7 +431,7 @@ export function NexusApp() {
     } catch (e) {
       const stopped = e instanceof DOMException && e.name === "AbortError";
       const msg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v18" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v21" }]);
     } finally {
       setBusy(false);
       abortRef.current = null;
@@ -504,7 +504,7 @@ export function NexusApp() {
           setMessages((m) => [
             ...m,
             { id: uid(), role: "user", content: heard },
-            { id: uid(), role: "assistant", content: said, meta: `QAI2 v18 · Q-Link · S-Route ${sr.winner} · Q-Token ${sr.tokens}` },
+            { id: uid(), role: "assistant", content: said, meta: `QAI2 v21 · Q-Link · S-Route ${sr.winner} · Q-Token ${sr.tokens}` },
           ]);
         })();
       }
@@ -552,10 +552,10 @@ export function NexusApp() {
     const out = await makeImage({ data: { prompt: p } });
     setBusy(false);
     if (!out.ok) {
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: out.error, meta: "QAI2 v18" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: out.error, meta: "QAI2 v21" }]);
       return;
     }
-    setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Image ready.", image: out.url, meta: "QAI2 v18 · image" }]);
+    setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Image ready.", image: out.url, meta: "QAI2 v21 · image" }]);
   }
 
   async function clip(prompt: string) {
@@ -565,10 +565,10 @@ export function NexusApp() {
     const out = await makeVideo({ data: { prompt: p } });
     setBusy(false);
     if (!out.ok) {
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: out.error, meta: "QAI2 v18 · video" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: out.error, meta: "QAI2 v21 · video" }]);
       return;
     }
-    setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Clip ready.", video: out.url, meta: "QAI2 v18 · video" }]);
+    setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Clip ready.", video: out.url, meta: "QAI2 v21 · video" }]);
   }
 
   async function runSite(kind: "read" | "do" | "build") {
@@ -600,7 +600,7 @@ export function NexusApp() {
       setMessages((m) => [
         ...m,
         { id: uid(), role: "user", content: `${kind === "build" ? "Rebuild" : "Do"} · ${siteUrl || "no url"}\n${siteTask}` },
-        { id: uid(), role: "assistant", content: out.answer, meta: `QAI2 v18 · site · ${out.lane}` },
+        { id: uid(), role: "assistant", content: out.answer, meta: `QAI2 v21 · site · ${out.lane}` },
       ]);
     } finally {
       setSiteBusy(false);
@@ -769,7 +769,7 @@ export function NexusApp() {
           {messages.length === 0 && (
             <div className="m-auto flex max-w-lg flex-col items-center gap-3 px-2 text-center">
               <h1 className="text-2xl font-semibold tracking-tight">What can I help with?</h1>
-              <p className="text-[13px] text-muted">Nexus · QAI2 v18 · 13th Chamber</p>
+              <p className="text-[13px] text-muted">Nexus · QAI2 v21 · 13th Chamber</p>
               <div className="flex flex-wrap justify-center gap-2">
                 {["encode ATGCCGTAA", "What is 13th Chamber?", "Write a Python function to reverse a string"].map((c) => (
                   <button key={c} type="button" className="rounded-full border border-line bg-surface px-3.5 py-2 text-[13px] hover:border-accent" onClick={() => void runTurn(c)}>

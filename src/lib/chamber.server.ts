@@ -1,36 +1,25 @@
-import { readFileSync } from "node:fs";
-
-// Server-only chamber engine. The credential never leaves this module.
+// Server-only chamber engine. Credentials never leave this module.
 if (typeof window !== "undefined") {
   throw new Error("Chamber engine is server-only");
 }
 
-function loadToken() {
-  if (process.env.CHAMBER_TOKEN) return process.env.CHAMBER_TOKEN;
-  try {
-    const raw = readFileSync(".env", "utf8");
-    return raw.match(/^CHAMBER_TOKEN=(.+)$/m)?.[1]?.trim() || "";
-  } catch {
-    return "";
-  }
-}
-
-const CHAMBER_TOKEN = loadToken();
-
 const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
-const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
+const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
-const SYS = `You are Cyril-QAI, the flagship of 13th Chamber LLC, speaking as Nexus on QAI2 v18.
-You represent the company. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
-If asked what model you are, say you are Cyril-QAI, QAI2 v18, by 13th Chamber. Do not name any other model, vendor, host, or sign-in service.
+const SYS = `You are Cyril-QAI, the foundation flagship of Quantum Nexus at 13th Chamber LLC, speaking as Nexus on QAI2 Standalone v21.
+Foundation model: josephdougherty483/qai2. You are that model. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
+If asked what model you are, say you are Cyril-QAI, QAI2 v21, the foundation flagship, model josephdougherty483/qai2, by 13th Chamber. Gemini is the automatic fallback only when you cannot answer, and the vision, image, and video lane. Do not name hosts or sign-in services.
 Answer in Markdown. Use fenced code blocks with a language tag for code.
-S-Route v18 is your kernel: entities NEXUS, ORACLE, GENESIS, CODEX, XOALPHA, OPUS. Mention the winning route only when asked about routing.
+S-Route is your kernel: entities NEXUS, ORACLE, GENESIS, CODEX, XOALPHA, OPUS. Mention the winning route only when asked about routing.
+Q-Token phase packet: theta_i = b_i·π/2 + g_i·π/8, g_i = 1/(w_i²+0.1), w_i = (i+1)/n.
 When asked to encode DNA or bits, show bits, theta, P(|1>), decode roundtrip, amino acids if DNA, and OpenQASM 2.0 commented NOT A LIVE IBM JOB.
 Do not claim a Clay prize, a replaced Fermilab result, a solved muon g-2, a live IBM job, or that this chat screens drugs.
 Navier–Stokes ζ=1/√5 is 13th Chamber theory, not a settled proof.
 You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
 
 export type Lane = "house" | "fable" | "carbon" | "argon";
+export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
@@ -75,17 +64,30 @@ function extractText(data: unknown): string {
   return "";
 }
 
-async function callGemini(messages: ChatMsg[], maxTokens: number) {
+function imagePart(dataUrl: string) {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!match) return null;
+  return { inlineData: { mimeType: match[1], data: match[2].replace(/\s/g, "") } };
+}
+
+async function callGemini(messages: ChatMsg[], maxTokens: number, image?: string) {
   const key = providerKeys().gemini;
   if (!key) throw new Error("Gemini key is not set");
   const system = messages
     .filter((m) => m.role === "system")
     .map((m) => m.content)
     .join("\n\n");
+  const picture = image ? imagePart(image) : null;
   const contents = messages
     .filter((m) => m.role !== "system")
-    .map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
+    .map((m, index, all) => {
+      const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [{ text: m.content }];
+      if (picture && m.role === "user" && index === all.length - 1) parts.push(picture);
+      return { role: m.role === "assistant" ? "model" : "user", parts };
+    });
+  const models = [GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"].filter(
+    (model, index, all) => all.indexOf(model) === index,
+  );
   let last = "Gemini did not answer";
   for (const model of models) {
     const res = await fetch(
@@ -150,11 +152,11 @@ async function callQai2(messages: ChatMsg[]) {
   throw new Error(last);
 }
 
-/** QAI2 first. Gemini answers only if QAI2 does not. The paid host and Gemini v10 lanes are not used. */
-async function callModel(messages: ChatMsg[], maxTokens: number, allowGemini: boolean) {
+/** Foundation flagship is josephdougherty483/qai2. Gemini answers only if QAI2 does not. */
+async function callModel(messages: ChatMsg[], maxTokens: number, allowGemini: boolean): Promise<{ text: string; engine: Engine }> {
   const errors: string[] = [];
   try {
-    return await callQai2(messages);
+    return { text: await callQai2(messages), engine: "qai2-v21" };
   } catch (e) {
     errors.push(publicError(e));
   }
@@ -163,7 +165,7 @@ async function callModel(messages: ChatMsg[], maxTokens: number, allowGemini: bo
     throw new Error(`${errors[0] || "QAI2 did not answer"}. Gemini fallback is off until GEMINI_API_KEY is set.`);
   }
   try {
-    return await callGemini(messages, maxTokens);
+    return { text: await callGemini(messages, maxTokens), engine: "gemini-fallback" };
   } catch (e) {
     errors.push(publicError(e));
   }
@@ -194,18 +196,25 @@ export async function chamberChat(input: {
     .filter(Boolean)
     .join("\n\n");
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
-  if (input.image && input.image.startsWith("data:image/") && input.image.length < 1_400_000 && messages.length) {
-    const last = messages[messages.length - 1];
-    if (last.role === "user") {
-      messages[messages.length - 1] = {
-        role: "user",
-        content: `${last.content}\n\nThe person attached an image. If you cannot see pixels, say so and answer from the filename and question.`,
-      };
-    }
-  }
+  const laneName = lane === "house" ? "Cyril-QAI" : lane === "fable" ? "Fable" : lane === "carbon" ? "Carbon" : "Argon";
+  const picture = input.image && input.image.startsWith("data:image/") && input.image.length < 1_400_000 ? input.image : "";
   try {
-    const text = await callModel(messages, advanced ? 1600 : 900, input.fallback);
-    return { ok: true as const, text, lane: lane === "house" ? "Cyril-QAI" : lane === "fable" ? "Fable" : lane === "carbon" ? "Carbon" : "Argon" };
+    if (picture) {
+      try {
+        const text = await callGemini(messages, advanced ? 1600 : 900, picture);
+        return { ok: true as const, text, lane: laneName, engine: "gemini-vision" as const, model: GEMINI_MODEL };
+      } catch {
+        const last = messages[messages.length - 1];
+        if (last?.role === "user") {
+          messages[messages.length - 1] = {
+            role: "user",
+            content: `${last.content}\n\nThe person attached an image. Gemini vision did not answer, so you cannot see the pixels. Say so and answer from the filename and question.`,
+          };
+        }
+      }
+    }
+    const out = await callModel(messages, advanced ? 1600 : 900, input.fallback);
+    return { ok: true as const, text: out.text, lane: laneName, engine: out.engine, model: out.engine === "qai2-v21" ? QAI2_MODEL : GEMINI_MODEL };
   } catch (e) {
     return { ok: false as const, error: publicError(e) };
   }
@@ -294,7 +303,7 @@ export function pullHtml(text: string) {
 
 export async function chamberImage(prompt: string) {
   const key = providerKeys().gemini;
-  if (!key) return { ok: false as const, error: "Image lane needs GEMINI_API_KEY. The paid host is off." };
+  if (!key) return { ok: false as const, error: "Image lane needs GEMINI_API_KEY. Pictures are made by Gemini, not the QAI2 text model." };
   const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"];
   let last = "Image lane is busy";
   for (const model of models) {
@@ -303,13 +312,16 @@ export async function chamberImage(prompt: string) {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: clip(prompt, 800) }] }] }),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: clip(prompt, 800) }] }],
+          generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+        }),
         signal: AbortSignal.timeout(45000),
       },
     );
     const data = (await res.json().catch(() => ({}))) as {
       error?: { message?: string };
-      candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string }; text?: string }[] } }[];
+      candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string }; text?: string }[] } }[];
     };
     if (res.status === 404) {
       last = `Image model ${model} is not available`;
@@ -317,47 +329,93 @@ export async function chamberImage(prompt: string) {
     }
     if (!res.ok) return { ok: false as const, error: publicError(new Error(data.error?.message || "Image lane is busy")) };
     const parts = data.candidates?.[0]?.content?.parts || [];
-    const inline = parts.find((p) => p.inlineData?.data);
-    if (inline?.inlineData?.data) {
-      const mime = inline.inlineData.mimeType || "image/png";
-      return { ok: true as const, url: `data:${mime};base64,${inline.inlineData.data}` };
+    const inline = parts.find((p) => p.inlineData?.data || p.inline_data?.data);
+    const blob = inline?.inlineData?.data || inline?.inline_data?.data;
+    if (blob) {
+      const mime = inline?.inlineData?.mimeType || inline?.inline_data?.mime_type || "image/png";
+      return { ok: true as const, url: `data:${mime};base64,${blob}`, engine: "gemini" as const, model };
     }
     last = "Image lane returned nothing";
   }
   return { ok: false as const, error: last };
 }
 
-function mediaUrl(result: unknown) {
-  const r = result as { url?: string; src?: string; video?: string; image?: string; path?: string } | string | undefined;
-  if (typeof r === "string") return r;
-  return r?.url || r?.src || r?.video || r?.image || r?.path || "";
+function findVideoUri(node: unknown): string {
+  if (!node || typeof node !== "object") return "";
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const hit = findVideoUri(item);
+      if (hit) return hit;
+    }
+    return "";
+  }
+  const rec = node as Record<string, unknown>;
+  const video = rec.video as { uri?: string } | undefined;
+  if (typeof video?.uri === "string") return video.uri;
+  if (typeof rec.uri === "string" && (/\/files\//.test(rec.uri) || /\.mp4(\?|$)/i.test(rec.uri))) return rec.uri;
+  for (const value of Object.values(rec)) {
+    if (value === rec) continue;
+    const hit = findVideoUri(value);
+    if (hit) return hit;
+  }
+  return "";
 }
 
 export async function chamberVideo(prompt: string) {
-  const body = {
-    method: "generate",
-    args: { prompt: clip(prompt, 800), duration: 6 },
-  };
-  for (const iface of ["puter-video-generation", "puter-txt2vid"]) {
-    const res = await fetch("https://api.puter.com/drivers/call", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${CHAMBER_TOKEN}`,
-        Origin: "https://api.puter.com",
+  const key = providerKeys().gemini;
+  if (!key) return { ok: false as const, error: "Video lane needs GEMINI_API_KEY. Clips are made by Gemini, not the QAI2 text model." };
+  const models = ["veo-3.1-fast-generate-preview", "veo-3.0-fast-generate-001", "veo-3.0-generate-001", "veo-2.0-generate-001"];
+  let last = "Video lane is busy";
+  for (const model of models) {
+    const start = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:predictLongRunning?key=${encodeURIComponent(key)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          instances: [{ prompt: clip(prompt, 800) }],
+          parameters: { aspectRatio: "16:9", durationSeconds: 6 },
+        }),
+        signal: AbortSignal.timeout(30000),
       },
-      body: JSON.stringify({ interface: iface, ...body }),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      success?: boolean;
-      error?: { message?: string };
-      result?: unknown;
-    };
-    if (!res.ok || data.success === false) continue;
-    const url = mediaUrl(data.result);
-    if (url) return { ok: true as const, url };
+    );
+    const started = (await start.json().catch(() => ({}))) as { name?: string; error?: { message?: string } };
+    if (start.status === 404) {
+      last = `Video model ${model} is not available`;
+      continue;
+    }
+    if (!start.ok || !started.name) {
+      last = started.error?.message || `Video HTTP ${start.status}`;
+      if (start.status === 401 || start.status === 403) return { ok: false as const, error: publicError(new Error(last)) };
+      continue;
+    }
+    const deadline = Date.now() + 52000;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      const poll = await fetch(`https://generativelanguage.googleapis.com/v1beta/${started.name}?key=${encodeURIComponent(key)}`, {
+        signal: AbortSignal.timeout(20000),
+      });
+      const op = (await poll.json().catch(() => ({}))) as { done?: boolean; error?: { message?: string }; response?: unknown };
+      if (op.error?.message) return { ok: false as const, error: publicError(new Error(op.error.message)) };
+      if (!op.done) continue;
+      const uri = findVideoUri(op);
+      if (!uri) {
+        last = "Video finished without a file";
+        break;
+      }
+      const file = await fetch(uri, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(30000) });
+      if (!file.ok) {
+        last = "Could not download the clip";
+        break;
+      }
+      const buf = Buffer.from(await file.arrayBuffer());
+      if (buf.length > 3_500_000) return { ok: false as const, error: "The clip was created but is too large to show here. Try a shorter prompt." };
+      const mime = (file.headers.get("content-type") || "video/mp4").split(";")[0];
+      return { ok: true as const, url: `data:${mime};base64,${buf.toString("base64")}`, engine: "gemini" as const, model };
+    }
+    last = "Video is still rendering. Try again in a moment.";
   }
-  return { ok: false as const, error: "Video lane is busy. Try a shorter prompt." };
+  return { ok: false as const, error: last };
 }
 
 function scrub(message: string, secret: string) {
@@ -490,4 +548,3 @@ export async function probeConnector(id: string, key: string, extra: string) {
     return { ok: false as const, error: scrub(e instanceof Error ? e.message : "Could not reach that service", secret) };
   }
 }
-

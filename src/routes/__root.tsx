@@ -10,7 +10,7 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Nexus" },
       { name: "theme-color", content: "#07080c" },
-      { name: "description", content: "Nexus — QAI2 v18 by 13th Chamber." },
+      { name: "description", content: "Nexus — QAI2 v21 foundation flagship by 13th Chamber. Gemini is the fallback." },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
