@@ -1085,7 +1085,7 @@ export function NexusApp() {
 
 
       {memoryOpen && (
-        <Panel title="Memory bank" onClose={() => setMemoryOpen(false)}>
+        <Panel title="Vector memory bank" onClose={() => setMemoryOpen(false)}>
           <div className="space-y-3 text-sm">
             <div className="rounded-lg border border-line bg-bg px-3 py-2 font-mono text-[12px] text-muted">
               <div>Code: <span className="text-fg">{(bank || loadBank()).personCode}</span></div>
@@ -1145,7 +1145,7 @@ export function NexusApp() {
                     setBank(next);
                     setFacts(next.facts);
                     setMemDraft("");
-                    ping("Saved to memory bank");
+                    ping("Saved + embedded in vector bank");
                   }}
                 >
                   Save

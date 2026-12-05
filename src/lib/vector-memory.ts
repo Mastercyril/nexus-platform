@@ -26,6 +26,12 @@ function hashToken(token: string, seed: number): number {
   return h >>> 0;
 }
 
+const STOP = new Set(
+  "a an the is are was were be been being and or but if then so of to in on for with at by from as it this that these those i you he she we they my your our their".split(
+    " ",
+  ),
+);
+
 function tokenize(text: string): string[] {
   return text
     .toLowerCase()
@@ -55,16 +61,24 @@ export function embed(text: string, dim = VECTOR_DIM): Vector {
     return empty;
   }
 
+  // Unigrams + char n-grams
   for (const tok of tokens) {
+    const base = STOP.has(tok) ? 0.25 : 1;
     const pieces = [tok, ...ngrams(tok, 3)];
     for (const p of pieces) {
       const h = hashToken(p, 0);
       const sign = hashToken(p, 1) & 1 ? 1 : -1;
       const idx = h % dim;
-      // tf-ish: more weight for full token than n-gram
-      const w = p === tok ? 1 : 0.35;
+      const w = (p === tok ? 1 : 0.35) * base;
       v[idx] += sign * w;
     }
+  }
+  // Word bigrams capture phrases ("favorite color", "quantum ai")
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const bg = tokens[i] + "_" + tokens[i + 1];
+    const h = hashToken(bg, 2);
+    const sign = hashToken(bg, 3) & 1 ? 1 : -1;
+    v[h % dim] += sign * 1.15;
   }
 
   // L2 normalize
