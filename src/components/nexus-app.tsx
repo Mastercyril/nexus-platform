@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
-import { askChamber, makeImage, readSite, workSite } from "@/lib/chamber.functions";
+import { askChamber, makeImage, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
 import { QFace, speakAsQ, stopQ } from "@/components/q-face";
@@ -20,6 +21,7 @@ const PREFS = "nexus.v18.prefs";
 const FACTS = "nexus.v18.facts";
 const HISTORY = "nexus.v18.history";
 const SESSIONS = "nexus.v18.sessions";
+const KEYS = "nexus.v18.keys";
 const PERSON = "nexus.person.code";
 const WAKE_NEXT = "nexus.v18.wake.next";
 const WAKE_SEEN = "nexus.v18.wake.seen";
@@ -74,6 +76,13 @@ export function NexusApp() {
   const [siteAnswer, setSiteAnswer] = useState("");
   const [siteHtml, setSiteHtml] = useState("");
   const [siteBusy, setSiteBusy] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [focusId, setFocusId] = useState("gdrive");
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [keyDraft, setKeyDraft] = useState("");
+  const [extraDraft, setExtraDraft] = useState("");
+  const [connectNote, setConnectNote] = useState("");
+  const [connectBusy, setConnectBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -92,6 +101,8 @@ export function NexusApp() {
     const hist = load(HISTORY, [] as Msg[]);
     if (hist.length) setMessages(hist.slice(-30));
     setSessions(load(SESSIONS, [] as Session[]));
+    const bag = load(KEYS, {} as Record<string, { key?: string; extra?: string }>);
+    setSavedIds(Object.keys(bag).filter((id) => (bag[id]?.key || "").length >= 8 || (id === "ollama" && !!bag[id]?.extra)));
     const fill = () => setVoices(window.speechSynthesis?.getVoices?.() || []);
     fill();
     window.speechSynthesis?.addEventListener?.("voiceschanged", fill);
@@ -336,6 +347,21 @@ export function NexusApp() {
 
   async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string }) {
     const q = raw.trim();
+    const wanted = connectorFromPhrase(q);
+    if (wanted) {
+      setFocusId(wanted.id);
+      setKeyDraft("");
+      setExtraDraft("");
+      setConnectNote(`Paste your own ${wanted.name} key. Nexus does not ship one.`);
+      setConnectOpen(true);
+      setMenu(false);
+      setMessages((m) => [
+        ...m,
+        { id: uid(), role: "user", content: q },
+        { id: uid(), role: "assistant", content: `Opening ${wanted.name}. Sign in there, then paste your key here.`, meta: "QAI2 v18 · connector" },
+      ]);
+      return;
+    }
     if (!q && !attached.length) return;
     if (busy) return;
     const lane = pickLane(opts);
@@ -661,6 +687,16 @@ export function NexusApp() {
                 ))}
               </div>
             </Group>
+            <Group title="CONNECTORS">
+              <MenuBtn
+                onClick={() => {
+                  setConnectOpen(true);
+                  setMenu(false);
+                }}
+              >
+                Connect a service{savedIds.length ? ` · ${savedIds.length}` : ""}
+              </MenuBtn>
+            </Group>
             <Group title="SITE">
               <MenuBtn onClick={() => setSiteOpen(true)}>Open a page</MenuBtn>
               <MenuBtn
@@ -951,6 +987,104 @@ export function NexusApp() {
               </button>
             </div>
           ))}
+        </Panel>
+      )}
+
+      {connectOpen && (
+        <Panel title="Connectors" onClose={() => setConnectOpen(false)}>
+          <p className="mb-2 text-xs leading-relaxed text-muted">
+            Say “connect to my Google Drive”. Each key is yours. It is checked once, then kept only in this browser.
+          </p>
+          <div className="mb-2 flex max-h-28 flex-wrap gap-1 overflow-auto">
+            {CONNECTORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`rounded-full border px-2 py-1 text-[11px] ${focusId === c.id ? "border-accent text-accent" : "border-line text-muted"}`}
+                onClick={() => {
+                  setFocusId(c.id);
+                  setConnectNote("");
+                  setKeyDraft("");
+                }}
+              >
+                {c.name}
+                {savedIds.includes(c.id) ? " · on" : ""}
+              </button>
+            ))}
+          </div>
+          {connectorById(focusId) && (
+            <div className="space-y-2">
+              <p className="text-xs text-muted">{connectorById(focusId)?.hint}</p>
+              {connectorById(focusId)?.extraLabel && (
+                <input
+                  value={extraDraft}
+                  onChange={(e) => setExtraDraft(e.target.value)}
+                  placeholder={connectorById(focusId)?.extraLabel}
+                  className="w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm"
+                />
+              )}
+              <input
+                value={keyDraft}
+                onChange={(e) => setKeyDraft(e.target.value)}
+                type="password"
+                autoComplete="off"
+                placeholder={connectorById(focusId)?.keyLabel}
+                className="w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm"
+              />
+              <div className="flex flex-wrap gap-2">
+                <a
+                  className="rounded-lg border border-line px-3 py-2 text-xs"
+                  href={connectorById(focusId)?.signIn}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open sign-in
+                </a>
+                <button
+                  type="button"
+                  disabled={connectBusy}
+                  className="rounded-lg bg-fg px-3 py-2 text-xs font-semibold text-bg"
+                  onClick={() => {
+                    const item = connectorById(focusId);
+                    if (!item) return;
+                    setConnectBusy(true);
+                    setConnectNote("Checking…");
+                    void probeKey({ data: { id: item.id, key: keyDraft, extra: extraDraft } }).then((out) => {
+                      setConnectBusy(false);
+                      if (!out.ok) {
+                        setConnectNote(out.error);
+                        return;
+                      }
+                      const bag = load<Record<string, { key: string; extra: string }>>(KEYS, {});
+                      bag[item.id] = { key: keyDraft, extra: extraDraft };
+                      localStorage.setItem(KEYS, JSON.stringify(bag));
+                      setSavedIds((ids) => [...new Set([...ids, item.id])]);
+                      setKeyDraft("");
+                      setConnectNote(out.detail + ". Saved on this device.");
+                    });
+                  }}
+                >
+                  Test and save
+                </button>
+                {savedIds.includes(focusId) && (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-line px-3 py-2 text-xs"
+                    onClick={() => {
+                      const bag = load<Record<string, { key: string }>>(KEYS, {});
+                      delete bag[focusId];
+                      localStorage.setItem(KEYS, JSON.stringify(bag));
+                      setSavedIds((ids) => ids.filter((id) => id !== focusId));
+                      setConnectNote("Removed from this browser.");
+                    }}
+                  >
+                    Forget
+                  </button>
+                )}
+              </div>
+              {connectNote && <p className="text-xs text-accent">{connectNote}</p>}
+            </div>
+          )}
         </Panel>
       )}
 

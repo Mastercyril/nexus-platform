@@ -98,6 +98,17 @@ export const workSite = createServerFn({ method: "POST" })
     };
   });
 
+export const probeKey = createServerFn({ method: "POST" })
+  .validator((input: { id?: string; key?: string; extra?: string }) => ({
+    id: String(input?.id || "").slice(0, 40),
+    key: String(input?.key || "").slice(0, 800),
+    extra: String(input?.extra || "").slice(0, 300),
+  }))
+  .handler(async ({ data }) => {
+    const { probeConnector } = await import("./chamber.server");
+    return probeConnector(data.id, data.key, data.extra);
+  });
+
 export const makeImage = createServerFn({ method: "POST" })
   .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
   .handler(async ({ data }) => {

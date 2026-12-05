@@ -249,3 +249,135 @@ export async function chamberImage(prompt: string) {
   if (!url) return { ok: false as const, error: "Image lane returned nothing" };
   return { ok: true as const, url };
 }
+
+function scrub(message: string, secret: string) {
+  const raw = secret ? message.split(secret).join("••••") : message;
+  return clip(raw.replace(/https?:\/\/\S+/gi, ""), 180) || "That key was not accepted";
+}
+
+async function getJson(url: string, headers: Record<string, string>) {
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { res, data };
+}
+
+/** Check a key the person pasted. The key is not stored here and is not returned. */
+export async function probeConnector(id: string, key: string, extra: string) {
+  const secret = key.trim();
+  const host = extra.trim();
+  if (id !== "ollama" && secret.length < 8) return { ok: false as const, error: "Paste your own key first" };
+  try {
+    if (id === "gdrive") {
+      const { res, data } = await getJson("https://www.googleapis.com/drive/v3/about?fields=user", {
+        Authorization: `Bearer ${secret}`,
+      });
+      const user = data.user as { emailAddress?: string; displayName?: string } | undefined;
+      if (!res.ok || !user) return { ok: false as const, error: "Google Drive did not accept that token" };
+      return { ok: true as const, detail: user.displayName || user.emailAddress || "Google Drive connected" };
+    }
+    if (id === "github") {
+      const { res, data } = await getJson("https://api.github.com/user", {
+        Authorization: `Bearer ${secret}`,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "Nexus-QAI2",
+      });
+      if (!res.ok || !data.login) return { ok: false as const, error: "GitHub did not accept that token" };
+      return { ok: true as const, detail: "GitHub connected as " + String(data.login) };
+    }
+    if (id === "vercel") {
+      const { res, data } = await getJson("https://api.vercel.com/v2/user", { Authorization: `Bearer ${secret}` });
+      const user = (data.user as { username?: string } | undefined)?.username;
+      if (!res.ok || !user) return { ok: false as const, error: "Vercel did not accept that token" };
+      return { ok: true as const, detail: "Vercel connected as " + user };
+    }
+    if (id === "notion") {
+      const { res, data } = await getJson("https://api.notion.com/v1/users/me", {
+        Authorization: `Bearer ${secret}`,
+        "Notion-Version": "2022-06-28",
+      });
+      if (!res.ok) return { ok: false as const, error: "Notion did not accept that token" };
+      return { ok: true as const, detail: "Notion connected" + (data.name ? " as " + String(data.name) : "") };
+    }
+    if (id === "n8n") {
+      const base = assertPublicUrl(host).replace(/\/$/, "");
+      const { res } = await getJson(base + "/api/v1/workflows?limit=1", { "X-N8N-API-KEY": secret });
+      if (!res.ok) return { ok: false as const, error: "n8n did not accept that key" };
+      return { ok: true as const, detail: "n8n connected" };
+    }
+    if (id === "ibm") {
+      const login = await fetch("https://auth.quantum-computing.ibm.com/api/users/loginWithToken", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiToken: secret }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (login.ok) return { ok: true as const, detail: "IBM Quantum token accepted" };
+      const me = await fetch("https://quantum.cloud.ibm.com/api/users/me", {
+        headers: { Authorization: `Bearer ${secret}` },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (me.ok) return { ok: true as const, detail: "IBM Quantum token accepted" };
+      return { ok: false as const, error: "IBM did not accept that token. Make a new one on your IBM account." };
+    }
+    if (id === "huggingface") {
+      const { res, data } = await getJson("https://huggingface.co/api/whoami-v2", { Authorization: `Bearer ${secret}` });
+      if (!res.ok || !data.name) return { ok: false as const, error: "Hugging Face did not accept that token" };
+      return { ok: true as const, detail: "Hugging Face connected as " + String(data.name) };
+    }
+    if (id === "wordpress") {
+      const site = assertPublicUrl(host).replace(/\/$/, "");
+      const { res } = await getJson(site + "/wp-json/wp/v2/users/me", { Authorization: `Basic ${btoa(secret)}` });
+      if (!res.ok) return { ok: false as const, error: "WordPress did not accept that password" };
+      return { ok: true as const, detail: "WordPress connected" };
+    }
+    if (id === "linear") {
+      const res = await fetch("https://api.linear.app/graphql", {
+        method: "POST",
+        headers: { Authorization: secret, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: "{ viewer { name } }" }),
+        signal: AbortSignal.timeout(12000),
+      });
+      const data = (await res.json().catch(() => ({}))) as { data?: { viewer?: { name?: string } } };
+      if (!res.ok || !data.data?.viewer) return { ok: false as const, error: "Linear did not accept that key" };
+      return { ok: true as const, detail: "Linear connected as " + (data.data.viewer.name || "you") };
+    }
+    if (id === "slack") {
+      const { res, data } = await getJson("https://slack.com/api/auth.test", { Authorization: `Bearer ${secret}` });
+      if (!res.ok || data.ok !== true) return { ok: false as const, error: "Slack did not accept that token" };
+      return { ok: true as const, detail: "Slack connected" };
+    }
+    if (id === "dropbox") {
+      const res = await fetch("https://api.dropboxapi.com/2/users/get_current_account", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}` },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!res.ok) return { ok: false as const, error: "Dropbox did not accept that token" };
+      return { ok: true as const, detail: "Dropbox connected" };
+    }
+    if (id === "cloudflare") {
+      const { res, data } = await getJson("https://api.cloudflare.com/client/v4/user/tokens/verify", {
+        Authorization: `Bearer ${secret}`,
+      });
+      if (!res.ok || data.success !== true) return { ok: false as const, error: "Cloudflare did not accept that token" };
+      return { ok: true as const, detail: "Cloudflare token verified" };
+    }
+    if (id === "figma") {
+      const { res, data } = await getJson("https://api.figma.com/v1/me", { "X-Figma-Token": secret });
+      if (!res.ok || !data.email) return { ok: false as const, error: "Figma did not accept that token" };
+      return { ok: true as const, detail: "Figma connected" };
+    }
+    if (id === "ollama") {
+      const base = assertPublicUrl(host || "https://ollama.com").replace(/\/$/, "");
+      const headers: Record<string, string> = {};
+      if (secret) headers.Authorization = `Bearer ${secret}`;
+      const { res } = await getJson(base + "/api/tags", headers);
+      if (!res.ok) return { ok: false as const, error: "Ollama did not answer at that address" };
+      return { ok: true as const, detail: "Ollama connected" };
+    }
+    return { ok: false as const, error: "That connector is not in this build" };
+  } catch (e) {
+    return { ok: false as const, error: scrub(e instanceof Error ? e.message : "Could not reach that service", secret) };
+  }
+}
+

@@ -1,4 +1,4 @@
-import { encodeQToken, qasOf } from "@/lib/qtoken";
+import { encodeQToken, qasOf } from "./qtoken";
 
 export const ENTITIES = ["NEXUS", "ORACLE", "GENESIS", "CODEX", "XOALPHA", "OPUS"] as const;
 export type Entity = (typeof ENTITIES)[number];
