@@ -11,7 +11,7 @@ import { firstDelay, pickIndex, SUBJECTS, twoHourDelay, unitInterval, wakeQuesti
 type Role = "user" | "assistant";
 type Msg = { id: string; role: Role; content: string; meta?: string; image?: string; video?: string };
 type FileChip = { name: string; text?: string; img?: string };
-type RouteMode = "fast" | "deep" | "math" | "research";
+type RouteMode = "fast" | "deep" | "math" | "research" | "grok";
 type Lane = "house" | "fable" | "carbon" | "argon";
 type Session = { id: number; title: string; turns: { role: Role; text: string }[] };
 
@@ -31,6 +31,7 @@ const MODE_HINT: Record<RouteMode, string> = {
   deep: "Think carefully. Short answer first, then the reasoning.",
   math: "Show every step, then the final answer with units.",
   research: "Give findings, what to check, and what is unverified.",
+  grok: "Grok-bot mode: research, code, or multi-step work with Argon tools, then a clear answer. House QAI2 is the safety net if Argon is offline.",
 };
 
 function uid() {
@@ -338,17 +339,19 @@ export function NexusApp() {
     return null;
   }
 
-  function pickLane(opts?: { lane?: Lane; deep?: boolean }): Lane {
+  function pickLane(opts?: { lane?: Lane; deep?: boolean; mode?: RouteMode }): Lane {
     if (opts?.lane) return opts.lane;
+    const m = opts?.mode || mode;
     // Deep assist / workers → Fable (Puter secondary). House QAI2 is never mixed into this path at the source.
-    if (assist) return "fable";
-    // Math depth → Carbon (Argon reason). Research/deep → Argon. Fast → house QAI2 only.
-    if (mode === "math") return "carbon";
-    if (mode === "research" || mode === "deep" || opts?.deep || deep) return "argon";
+    if (assist && m !== "grok") return "fable";
+    // Grok bot / research / deep → Argon tools. Math → Carbon. Fast → house QAI2 only.
+    if (m === "grok") return "argon";
+    if (m === "math") return "carbon";
+    if (m === "research" || m === "deep" || opts?.deep || deep) return "argon";
     return "house";
   }
 
-  async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string }) {
+  async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string; mode?: RouteMode }) {
     const q = raw.trim();
     const wanted = connectorFromPhrase(q);
     if (wanted) {
@@ -367,7 +370,7 @@ export function NexusApp() {
     }
     if (!q && !attached.length) return;
     if (busy) return;
-    const lane = pickLane(opts);
+    const lane = pickLane({ ...opts, mode: opts?.mode || mode });
     const display = [attached.map((f) => `[${f.name}]`).join(" "), q].filter(Boolean).join("\n");
     const userMsg: Msg = { id: uid(), role: "user", content: display };
     setMessages((m) => [...m, userMsg]);
@@ -417,7 +420,7 @@ export function NexusApp() {
           messages: history,
           lane,
           fallback,
-          mode: lane === "house" ? "fast" : mode === "math" ? "math" : mode === "research" ? "research" : lane === "fable" ? "task" : "deep",
+          mode: (opts?.mode || mode) === "grok" ? "grok" : lane === "house" ? "fast" : (opts?.mode || mode) === "math" ? "math" : (opts?.mode || mode) === "research" ? "research" : lane === "fable" ? "task" : "deep",
           routeHint: `${sr.qlink} ${sr.winner} p=${sr.pWin.toFixed(3)} QAS=${sr.qas.toFixed(3)} R18=${sr.r18.toFixed(3)} Q-Token ${sr.tokens}`,
           extra: hint,
           image,
@@ -428,11 +431,15 @@ export function NexusApp() {
       const gate = scoreText(q, out.text);
       const eng = (out as { engine?: string }).engine || "";
       const engLabel =
-        eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
-          ? "Puter secondary"
-          : eng === "gemini-fallback" || eng === "gemini-vision"
-            ? "Gemini fallback"
-            : "QAI2 house";
+        eng === "grok-bot-argon"
+          ? "Grok bot"
+          : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
+            ? "Puter secondary"
+            : eng === "gemini-fallback" || eng === "gemini-vision"
+              ? "Gemini fallback"
+              : eng === "colab-backup"
+                ? "Colab backup"
+                : "QAI2 house";
       const meta = `QAI2 v21 · ${lane === "house" ? "Cyril-QAI" : lane === "argon" ? "Deep · Argon" : lane === "carbon" ? "Deep assist · Carbon" : "Deep assist · " + out.lane} · ${engLabel} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
       const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
       setMessages((m) => [...m, reply]);
@@ -687,7 +694,7 @@ export function NexusApp() {
             <Group title="ROUTE">
               <MenuBtn
                 onClick={() => {
-                  const order: RouteMode[] = ["fast", "deep", "math", "research"];
+                  const order: RouteMode[] = ["fast", "deep", "math", "research", "grok"];
                   const next = order[(order.indexOf(mode) + 1) % order.length];
                   setMode(next);
                   ping("Route: " + next);
@@ -750,6 +757,12 @@ export function NexusApp() {
               <MenuBtn onClick={() => void clip(text)}>Create video</MenuBtn>
               <MenuBtn onClick={() => void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math" })}>
                 Math / logic
+              </MenuBtn>
+              <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>
+                Grok bot: {mode === "grok" ? "on" : "off"}
+              </MenuBtn>
+              <MenuBtn onClick={() => void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "argon", mode: "grok" })}>
+                Run Grok bot once
               </MenuBtn>
               <MenuBtn onClick={() => void runTurn(text, [], { extra: "Work as a worker. Break the job into steps, do each step, and return what you did, the result, and anything still blocking. Do not invent results.", label: "worker", lane: "fable" })}>
                 Worker bot

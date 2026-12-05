@@ -15,6 +15,7 @@ export default function handler(req, res) {
     gemini_fallback_configured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
     fallback_model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
     colab_backup_configured: Boolean(process.env.COLAB_PROXY_URL),
+    grok_bot_configured: Boolean(process.env.ARGON_MCP_KEY || (process.env.ARGON_MCP_URL || "").includes("key=")),
     colab_notebook: process.env.COLAB_NOTEBOOK_URL || null,
   });
 }

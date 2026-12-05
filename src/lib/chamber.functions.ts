@@ -31,9 +31,9 @@ export const askChamber = createServerFn({ method: "POST" })
     mode?: string;
   }) => {
     const modeRaw = String(input?.mode || "");
-    const mode = (["fast", "deep", "math", "research", "task", "code", "game"].includes(modeRaw)
+    const mode = (["fast", "deep", "math", "research", "task", "code", "game", "grok"].includes(modeRaw)
       ? modeRaw
-      : undefined) as "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | undefined;
+      : undefined) as "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok" | undefined;
     return {
       messages: asMessages(input?.messages),
       deep: !!input?.deep,

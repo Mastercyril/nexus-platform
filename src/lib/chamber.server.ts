@@ -19,7 +19,7 @@ Navier–Stokes ζ=1/√5 is 13th Chamber theory, not a settled proof.
 You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
 
 export type Lane = "house" | "fable" | "carbon" | "argon";
-export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis" | "colab-backup";
+export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis" | "colab-backup" | "grok-bot-argon";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
@@ -198,7 +198,7 @@ export async function chamberChat(input: {
   routeHint?: string;
   extra?: string;
   image?: string;
-  mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game";
+  mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok";
 }) {
   const lane: Lane =
     input.lane === "fable" || input.lane === "carbon" || input.lane === "argon" || input.lane === "house"
@@ -233,6 +233,41 @@ export async function chamberChat(input: {
             content: `${last.content}\n\nThe person attached an image. Gemini vision did not answer, so you cannot see the pixels. Say so and answer from the filename and question.`,
           };
         }
+      }
+    }
+
+    // Grok-bot mode: Argon agent tools (research/code/reason/delegate). Falls back to QAI2 if Argon is down.
+    if (input.mode === "grok") {
+      try {
+        const { runGrokBot, grokBotConfigured } = await import("./engines/grok-bot");
+        if (grokBotConfigured()) {
+          const userText = history
+            .filter((m) => m.role === "user")
+            .map((m) => m.content)
+            .slice(-4)
+            .join("\n\n");
+          const prompt = [input.extra, userText].filter(Boolean).join("\n\n") || "Continue.";
+          const bot = await runGrokBot(prompt);
+          return {
+            ok: true as const,
+            text: bot.text,
+            lane: "Argon",
+            engine: "grok-bot-argon" as const,
+            model: bot.model,
+            note: `Grok bot · ${bot.steps.join(" → ")}`,
+          };
+        }
+      } catch (e) {
+        const note = publicError(e);
+        const out = await callModel(messages, advanced ? 1600 : 900, input.fallback);
+        return {
+          ok: true as const,
+          text: out.text,
+          lane: laneName,
+          engine: out.engine,
+          model: out.engine === "qai2-v21" ? QAI2_MODEL : GEMINI_MODEL,
+          note: `Grok bot offline (${note}). Answered with QAI2 house path.`,
+        };
       }
     }
 

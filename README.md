@@ -25,3 +25,7 @@ See `qai2-v21/README_V21_DEPLOY.md`.
 Puter lives in `src/lib/engines/puter-lanes.ts` and is only dynamically imported for non-house lanes. A Puter outage cannot take down house chat.
 
 Env (Vercel): `ARGON_MCP_URL`, `ARGON_MCP_KEY`, `PUTER_API_TOKEN`, optional `WORDPRESS_URL` + `WORDPRESS_APP_PASSWORD` for memory pages.
+
+### Grok bot
+
+Mode `grok` on the Vercel-hosted Nexus app. Uses Argon MCP tools (research/code/reason/delegate). If Argon is offline, falls back to QAI2. **Mintlify is for docs only** — the bot runtime stays on Vercel with Quantum Nexus.
