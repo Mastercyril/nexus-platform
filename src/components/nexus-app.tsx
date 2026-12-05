@@ -4,7 +4,7 @@ import { askChamber, makeImage, makeVideo, probeKey, readSite, workSite } from "
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
-import { QFace, speakAsQ, stopQ } from "@/components/q-face";
+import { QFace, speakAsQ, stopQ, setQVoicePreference } from "@/components/q-face";
 import { ENTITIES, sroute, type SRoute } from "@/lib/sroute";
 import { firstDelay, pickIndex, SUBJECTS, twoHourDelay, unitInterval, wakeQuestion, wikiUrl } from "@/lib/wakeup";
 
@@ -65,6 +65,10 @@ export function NexusApp() {
   const [settings, setSettings] = useState(false);
   const [toast, setToast] = useState("");
   const [face, setFace] = useState(false);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const camVideoRef = useRef<HTMLVideoElement | null>(null);
+  const camStreamRef = useRef<MediaStream | null>(null);
   const [wakeLeft, setWakeLeft] = useState(0);
   const [faceStatus, setFaceStatus] = useState("Q-Link · hear, route, speak");
   const [faceLog, setFaceLog] = useState("Idle.");
@@ -104,15 +108,31 @@ export function NexusApp() {
     setSessions(load(SESSIONS, [] as Session[]));
     const bag = load(KEYS, {} as Record<string, { key?: string; extra?: string }>);
     setSavedIds(Object.keys(bag).filter((id) => (bag[id]?.key || "").length >= 8 || (id === "ollama" && !!bag[id]?.extra)));
-    const fill = () => setVoices(window.speechSynthesis?.getVoices?.() || []);
-    fill();
-    window.speechSynthesis?.addEventListener?.("voiceschanged", fill);
-    return () => window.speechSynthesis?.removeEventListener?.("voiceschanged", fill);
   }, []);
 
   useEffect(() => {
     localStorage.setItem(PREFS, JSON.stringify({ speak: speakOn, fallback, voice, assist, mode }));
   }, [speakOn, fallback, voice, assist, mode]);
+
+  useEffect(() => {
+    setQVoicePreference(voice);
+  }, [voice]);
+
+  useEffect(() => {
+    // Prefer listing male voices first in settings
+    const fill = () => {
+      const list = window.speechSynthesis?.getVoices?.() || [];
+      const scored = [...list].sort((a, b) => {
+        const am = /male|guy|daniel|david|mark|alex|fred|george|brian|andrew/i.test(a.name) ? 0 : /female|samantha|zira|aria|jenny/i.test(a.name) ? 2 : 1;
+        const bm = /male|guy|daniel|david|mark|alex|fred|george|brian|andrew/i.test(b.name) ? 0 : /female|samantha|zira|aria|jenny/i.test(b.name) ? 2 : 1;
+        return am - bm || a.name.localeCompare(b.name);
+      });
+      setVoices(scored);
+    };
+    fill();
+    window.speechSynthesis?.addEventListener?.("voiceschanged", fill);
+    return () => window.speechSynthesis?.removeEventListener?.("voiceschanged", fill);
+  }, []);
   useEffect(() => {
     localStorage.setItem(FACTS, JSON.stringify(facts.slice(-50)));
   }, [facts]);
@@ -315,8 +335,13 @@ export function NexusApp() {
     if (!speakOn || !window.speechSynthesis || !value) return;
     const clean = value.replace(/```[\s\S]*?```/g, " code ").replace(/[#*_`>/[\]]/g, " ").slice(0, 1600);
     const u = new SpeechSynthesisUtterance(clean);
-    const v = window.speechSynthesis.getVoices().find((x) => x.name === voice);
+    const voicesNow = window.speechSynthesis.getVoices();
+    const v =
+      (voice && voicesNow.find((x) => x.name === voice)) ||
+      voicesNow.find((x) => /male|guy|daniel|david|mark|alex|fred|george|brian|andrew/i.test(x.name) && !/female/i.test(x.name)) ||
+      null;
     if (v) u.voice = v;
+    u.pitch = 0.85;
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(u);
   }
@@ -464,167 +489,145 @@ export function NexusApp() {
     void runTurn(text, files);
   }
 
+  async function startCamera() {
+    setCameraError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+      camStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+      camStreamRef.current = stream;
+      setCameraOn(true);
+      // attach after paint
+      requestAnimationFrame(() => {
+        if (camVideoRef.current) {
+          camVideoRef.current.srcObject = stream;
+          void camVideoRef.current.play().catch(() => {});
+        }
+      });
+      setFaceStatus("Camera on — Q can see you");
+    } catch {
+      setCameraOn(false);
+      setCameraError("Camera blocked — allow camera for this site");
+      setFaceStatus("Camera blocked — allow camera, then try again");
+    }
+  }
+
+  function stopCamera() {
+    camStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+    camStreamRef.current = null;
+    if (camVideoRef.current) camVideoRef.current.srcObject = null;
+    setCameraOn(false);
+  }
+
   function listen(into: "composer" | "face") {
     const w = window as Window & {
-      SpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-        onerror: (() => void) | null;
-        onend: (() => void) | null;
-        start: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-        onerror: (() => void) | null;
-        onend: (() => void) | null;
-        start: () => void;
-      };
+      SpeechRecognition?: new () => SpeechRecognition;
+      webkitSpeechRecognition?: new () => SpeechRecognition;
+    };
+    type SpeechRecognition = {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: ((ev: { error?: string }) => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
     };
     const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Rec) {
-      ping("Voice input is not supported in this browser");
+      ping("Voice input needs Chrome or Edge on HTTPS");
+      if (into === "face") setFaceStatus("Mic not supported in this browser");
       return;
     }
-    const r = new Rec();
-    r.lang = "en-US";
-    r.interimResults = false;
-    setListening(true);
-    if (into === "face") setFaceStatus("Listening…");
-    r.onresult = (ev) => {
-      const heard = ev.results[0][0].transcript;
-      setListening(false);
-      if (into === "composer") {
-        setText(heard);
-        void runTurn(heard, files);
-      } else {
-        setFaceStatus("Heard: " + heard);
-        void (async () => {
-          const sr = sroute(heard);
-          setRoute(sr);
-          setFaceLog(`Q-Link\nS-Route ${sr.winner} · R18 ${sr.r18.toFixed(3)} · Q-Token ${sr.tokens}`);
-          const lane = pickLane();
-          const out = await askChamber({
-            data: {
-              messages: [{ role: "user", content: heard }],
-              lane: "fable",
-              mode: "task",
-              fallback,
-              routeHint: sr.winner,
-              extra: "You are speaking face to face. Keep the spoken answer under 90 words unless asked for detail.",
-            },
-          });
-          const said = out.ok ? out.text : "I am here. Ask again in a moment.";
-          setFaceLog(`${sr.winner}\n${said}`);
-          setFaceStatus("Speaking · Q-Link");
-          speakAsQ(said);
-          setMessages((m) => [
-            ...m,
-            { id: uid(), role: "user", content: heard },
-            { id: uid(), role: "assistant", content: said, meta: `QAI2 v21 · Q-Link · S-Route ${sr.winner} · Q-Token ${sr.tokens}` },
-          ]);
-        })();
-      }
-    };
-    r.onerror = () => {
-      setListening(false);
-      if (into === "face") setFaceStatus("Mic blocked");
-      else ping("Mic blocked");
-    };
-    r.onend = () => setListening(false);
-    try {
-      r.start();
-    } catch {
-      setListening(false);
-    }
-  }
 
-  async function onFiles(list: FileList | null) {
-    if (!list) return;
-    const next: FileChip[] = [];
-    for (const file of Array.from(list)) {
-      if (file.size > 1_200_000) {
-        ping(`${file.name} is over the 1.2 MB limit`);
-        continue;
-      }
-      if (file.type.startsWith("image/")) {
-        const img = await file.arrayBuffer().then((b) => {
-          const bytes = new Uint8Array(b);
-          let binary = "";
-          for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-          return `data:${file.type};base64,${btoa(binary)}`;
-        });
-        next.push({ name: file.name, img });
-      } else {
-        next.push({ name: file.name, text: (await file.text()).slice(0, 16000) });
-      }
-    }
-    setFiles((f) => [...f, ...next].slice(0, 6));
-  }
-
-  async function draw(prompt: string) {
-    const p = prompt.trim() || "Dark chamber emblem, teal light on black, no letters";
-    setBusy(true);
-    setMessages((m) => [...m, { id: uid(), role: "user", content: `Create image: ${p}` }]);
-    const out = await makeImage({ data: { prompt: p } });
-    setBusy(false);
-    if (!out.ok) {
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: out.error, meta: "QAI2 v21" }]);
-      return;
-    }
-    setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Image ready.", image: out.url, meta: "QAI2 v21 · image" }]);
-  }
-
-  async function clip(prompt: string) {
-    const p = prompt.trim() || "Slow camera over a dark chamber, teal light, no text";
-    setBusy(true);
-    setMessages((m) => [...m, { id: uid(), role: "user", content: `Create video: ${p}` }]);
-    const out = await makeVideo({ data: { prompt: p } });
-    setBusy(false);
-    if (!out.ok) {
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: out.error, meta: "QAI2 v21 · video" }]);
-      return;
-    }
-    setMessages((m) => [...m, { id: uid(), role: "assistant", content: "Clip ready.", video: out.url, meta: "QAI2 v21 · video" }]);
-  }
-
-  async function runSite(kind: "read" | "do" | "build") {
-    setSiteBusy(true);
-    setSiteSteps(kind === "read" ? ["Opening the page…"] : ["Opening the page…", "Planning the task…"]);
-    setSiteAnswer("");
-    setSiteHtml("");
-    try {
-      if (kind === "read") {
-        const page = await readSite({ data: { url: siteUrl } });
-        if (!page.ok) {
-          setSiteSteps([page.error]);
-          return;
+    const startRec = () => {
+      const r = new Rec();
+      r.lang = "en-US";
+      r.continuous = false;
+      r.interimResults = false;
+      r.maxAlternatives = 1;
+      setListening(true);
+      if (into === "face") setFaceStatus("Listening… speak now");
+      r.onresult = (ev) => {
+        const heard = ev.results[0][0].transcript;
+        setListening(false);
+        if (into === "composer") {
+          setText(heard);
+          void runTurn(heard, files);
+        } else {
+          setFaceStatus("Heard: " + heard);
+          void (async () => {
+            const sr = sroute(heard);
+            setRoute(sr);
+            setFaceLog(`Q-Link\nS-Route ${sr.winner} · R18 ${sr.r18.toFixed(3)} · Q-Token ${sr.tokens}`);
+            const out = await askChamber({
+              data: {
+                messages: [{ role: "user", content: heard }],
+                lane: "house",
+                mode: "fast",
+                fallback,
+                routeHint: sr.winner,
+                extra: "You are speaking face to face as Q, male humanoid on QAI2. Keep the spoken answer under 90 words unless asked for detail.",
+              },
+            });
+            const said = out.ok ? out.text : "I am here. Ask again in a moment.";
+            setFaceLog(`${sr.winner}\n${said}`);
+            setFaceStatus("Speaking · Q-Link");
+            speakAsQ(said);
+            setMessages((m) => [
+              ...m,
+              { id: uid(), role: "user", content: heard },
+              { id: uid(), role: "assistant", content: said, meta: `QAI2 v21 · Q-Link · S-Route ${sr.winner}` },
+            ]);
+          })();
         }
-        setSiteSteps([`Opened ${page.title}`, `Status ${page.status}`, `${page.links.length} links kept`]);
-        setSiteAnswer(page.text.slice(0, 2500) || "The page had no readable text.");
-        return;
+      };
+      r.onerror = (ev) => {
+        setListening(false);
+        const err = ev?.error || "blocked";
+        const msg =
+          err === "not-allowed"
+            ? "Mic permission denied — allow microphone for this site"
+            : err === "no-speech"
+              ? "No speech heard — tap mic and try again"
+              : err === "audio-capture"
+                ? "No microphone found"
+                : "Mic error: " + err;
+        if (into === "face") setFaceStatus(msg);
+        else ping(msg);
+      };
+      r.onend = () => setListening(false);
+      try {
+        r.start();
+      } catch {
+        setListening(false);
+        if (into === "face") setFaceStatus("Mic busy — tap again");
+        else ping("Mic busy — tap again");
       }
-      const lane = pickLane(kind === "build" ? { lane: "fable" } : undefined);
-      const out = await workSite({ data: { url: siteUrl, task: siteTask, mode: kind, lane } });
-      if (!out.ok) {
-        setSiteSteps(out.steps || ["The task stopped"]);
-        setSiteAnswer(out.error);
-        return;
-      }
-      setSiteSteps(out.steps);
-      setSiteAnswer(out.answer);
-      setSiteHtml(out.html || "");
-      setMessages((m) => [
-        ...m,
-        { id: uid(), role: "user", content: `${kind === "build" ? "Rebuild" : "Do"} · ${siteUrl || "no url"}\n${siteTask}` },
-        { id: uid(), role: "assistant", content: out.answer, meta: `QAI2 v21 · site · ${out.lane}` },
-      ]);
-    } finally {
-      setSiteBusy(false);
+    };
+
+    // Unlock mic permission first (required on many mobile browsers)
+    if (navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({ audio: true })
+        .then((stream) => {
+          stream.getTracks().forEach((tr) => tr.stop());
+          startRec();
+        })
+        .catch(() => {
+          if (into === "face") setFaceStatus("Allow microphone, then tap mic again");
+          else ping("Allow microphone access, then try again");
+          setListening(false);
+        });
+    } else {
+      startRec();
     }
   }
+
 
   function personCode() {
     let c = localStorage.getItem(PERSON) || "";
@@ -957,28 +960,54 @@ export function NexusApp() {
 
       {face && (
         <div className="fixed inset-0 z-50 flex flex-col bg-[#05060a]" role="dialog" aria-label="Face to face with Q">
-          <div className="flex h-11 items-center justify-between px-3 text-sm">
+          <div className="flex h-11 items-center justify-between gap-2 px-3 text-sm">
             <div className="flex min-w-0 items-center gap-2 text-[#9ec4c8]">
-              <span className="size-2 shrink-0 rounded-full bg-[#3ee0a0]" />
+              <span className={`size-2 shrink-0 rounded-full ${listening ? "bg-amber-400" : "bg-[#3ee0a0]"}`} />
               <span className="truncate">Face to face with Q</span>
               <span className="truncate text-[#848d9f]">{wakeLeft > 0 ? `Listening ${Math.floor(wakeLeft / 60)}:${String(wakeLeft % 60).padStart(2, "0")}` : faceStatus}</span>
             </div>
-            <button
-              type="button"
-              className="grid size-9 place-items-center rounded-full text-muted"
-              aria-label="Close and return to chat"
-              onClick={() => {
-                setFace(false);
-                stopQ();
-              }}
-            >
-              <X className="size-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                className={`rounded-full border px-2.5 py-1 text-[11px] ${cameraOn ? "border-accent text-accent" : "border-line text-muted"}`}
+                onClick={() => (cameraOn ? stopCamera() : void startCamera())}
+              >
+                {cameraOn ? "Cam on" : "Cam"}
+              </button>
+              <button
+                type="button"
+                className="grid size-9 place-items-center rounded-full text-muted"
+                aria-label="Close and return to chat"
+                onClick={() => {
+                  stopCamera();
+                  setFace(false);
+                  stopQ();
+                }}
+              >
+                <X className="size-4" />
+              </button>
+            </div>
           </div>
           <div className="relative min-h-0 flex-1">
             <QFace />
             <div className="pointer-events-none absolute bottom-3 left-3 grid size-7 place-items-center rounded-md bg-black/50 text-xs">Q</div>
+            {/* Local camera so you appear on-screen while talking to Q */}
+            <div className="absolute bottom-3 right-3 overflow-hidden rounded-xl border border-white/20 bg-black/80 shadow-lg">
+              {cameraOn ? (
+                <video ref={camVideoRef} className="h-28 w-40 scale-x-[-1] object-cover" muted playsInline autoPlay />
+              ) : (
+                <button
+                  type="button"
+                  className="flex h-28 w-40 flex-col items-center justify-center gap-1 px-2 text-center text-[11px] text-[#9ec4c8]"
+                  onClick={() => void startCamera()}
+                >
+                  <span>Turn on camera</span>
+                  <span className="text-[#848d9f]">{cameraError || "so Q can see you"}</span>
+                </button>
+              )}
+            </div>
           </div>
+          <p className="px-3 pb-1 text-[11px] text-[#848d9f]">{faceLog}</p>
           <form
             className="flex items-center gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))]"
             onSubmit={(e) => {
@@ -989,16 +1018,36 @@ export function NexusApp() {
                 return;
               }
               setText("");
-              void runTurn(heard);
+              setFaceStatus("Speaking · Q-Link");
+              void (async () => {
+                const out = await askChamber({
+                  data: {
+                    messages: [{ role: "user", content: heard }],
+                    lane: "house",
+                    mode: "fast",
+                    fallback,
+                    extra: "You are speaking face to face as Q, male humanoid on QAI2. Keep the spoken answer under 90 words unless asked for detail.",
+                  },
+                });
+                const said = out.ok ? out.text : "I am here.";
+                setFaceLog(said);
+                speakAsQ(said);
+                setMessages((m) => [...m, { id: uid(), role: "user", content: heard }, { id: uid(), role: "assistant", content: said, meta: "QAI2 v21 · Q-Link" }]);
+              })();
             }}
           >
-            <button type="button" className="grid size-11 place-items-center rounded-full border border-line" aria-label="Microphone" onClick={() => listen("face")}>
+            <button
+              type="button"
+              className={`grid size-11 place-items-center rounded-full border ${listening ? "border-accent bg-accent/20 text-accent" : "border-line"}`}
+              aria-label="Microphone"
+              onClick={() => listen("face")}
+            >
               <Mic className="size-4" />
             </button>
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Say something to Q…"
+              placeholder="Tap mic or type to Q…"
               className="h-11 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-sm"
             />
             <button type="submit" className="grid size-11 place-items-center rounded-full bg-fg text-bg" aria-label="Send">
