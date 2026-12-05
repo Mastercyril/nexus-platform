@@ -1,3 +1,6 @@
+import { createGateway } from "@ai-sdk/gateway";
+import { experimental_startVideo as startVideo, experimental_getVideoStatus as getVideoStatus } from "ai";
+
 // Studio lane. Images and video only.
 // Never imports the QAI chamber, never reads GEMINI_API_KEY, never calls QAI2.
 if (typeof window !== "undefined") {
@@ -26,7 +29,7 @@ function xaiKey() {
 }
 
 function gatewayKey() {
-  return process.env.AI_GATEWAY_API_KEY?.trim() || process.env.CHAMBER_TOKEN?.trim() || "";
+  return process.env.AI_GATEWAY_API_KEY?.trim() || "";
 }
 
 function scrub(message: string, secret: string) {
@@ -140,29 +143,54 @@ async function hydrogenImage(prompt: string, key: string): Promise<StudioImage> 
   return { ok: false, error: "Hydrogen returned no picture. QAI chat was not called." };
 }
 
+const GATEWAY_VIDEO_MODEL = "spacexai/grok-imagine-video";
+
+function gatewayVideoModel(key: string) {
+  return createGateway({ apiKey: key }).videoModel(GATEWAY_VIDEO_MODEL);
+}
+
+function gatewayFailure(error: unknown): StudioVideo {
+  // Never forward SDK errors (which can contain request details) to the browser.
+  let cause = error;
+  for (let i = 0; i < 5 && cause && typeof cause === "object"; i++) {
+    const detail = cause as { statusCode?: number; cause?: unknown };
+    if (detail.statusCode) return { ok: false, error: studioError(detail.statusCode, "Studio provider could not complete the request. QAI chat was not called.") };
+    cause = detail.cause;
+  }
+  return { ok: false, error: "Studio could not reach the video provider. QAI chat was not called. Check an existing clip's status instead of submitting it again." };
+}
+
 async function hydrogenVideo(prompt: string, key: string): Promise<StudioVideo> {
-  const response = await fetch("https://ai-gateway.vercel.sh/v4/ai/video-model/start", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${key}`,
-      "ai-gateway-protocol-version": "0.0.1",
-      "ai-video-model-specification-version": "4",
-      "ai-model-id": "spacexai/grok-imagine-video",
-    },
-    body: JSON.stringify({ prompt, duration: 6, aspectRatio: "16:9" }),
-    signal: AbortSignal.timeout(25000),
-  });
-  const data = (await response.json().catch(() => ({}))) as {
-    error?: { message?: string } | string;
-    operation?: string;
-    id?: string;
-  };
-  const errText = typeof data.error === "string" ? data.error : data.error?.message || "";
-  if (!response.ok) return { ok: false, error: studioError(response.status, scrub(errText, key)) };
-  const requestId = data.operation || data.id || "";
-  if (!requestId) return { ok: false, error: "Hydrogen did not start the clip. QAI chat was not called." };
-  return { ok: true, pending: true, requestId, model: "spacexai/grok-imagine-video", engine: "studio-xai" };
+  try {
+    const { operation } = await startVideo({
+      model: gatewayVideoModel(key), prompt, duration: 6, aspectRatio: "16:9",
+      maxRetries: 0, abortSignal: AbortSignal.timeout(25000),
+    });
+    // Keep the opaque operation intact across serverless invocations.
+    const requestId = `gateway:${Buffer.from(JSON.stringify(operation)).toString("base64url")}`;
+    if (requestId.length > 2048) return { ok: false, error: "Studio returned an unsupported clip reference. QAI chat was not called." };
+    return { ok: true, pending: true, requestId, model: GATEWAY_VIDEO_MODEL, engine: "studio-xai" };
+  } catch (error) {
+    return gatewayFailure(error);
+  }
+}
+
+async function pollHydrogenVideo(requestId: string): Promise<StudioVideo> {
+  const key = gatewayKey();
+  if (!key) return { ok: false, error: "Studio Gateway key is not configured in this environment. QAI chat was not called." };
+  try {
+    const operation = JSON.parse(Buffer.from(requestId.slice(8), "base64url").toString("utf8"));
+    const result = await getVideoStatus(gatewayVideoModel(key), {
+      operation, maxRetries: 0, abortSignal: AbortSignal.timeout(20000),
+    });
+    if (result.status === "error") return { ok: false, error: "Studio could not finish that clip. QAI chat was not called." };
+    if (result.status === "pending") return { ok: true, pending: true, requestId, model: GATEWAY_VIDEO_MODEL, engine: "studio-xai" };
+    const video = result.videos[0];
+    if (video?.type === "url") return { ok: true, url: video.url, model: GATEWAY_VIDEO_MODEL, engine: "studio-xai" };
+    return { ok: false, error: "Studio returned no playable video URL. QAI chat was not called." };
+  } catch (error) {
+    return gatewayFailure(error);
+  }
 }
 
 export async function generateStudioImage(promptRaw: string): Promise<StudioImage> {
@@ -266,6 +294,7 @@ export async function generateStudioVideo(promptRaw: string): Promise<StudioVide
 
 export async function pollStudioVideo(requestIdRaw: string): Promise<StudioVideo> {
   const requestId = requestIdRaw.trim();
+  if (requestId.startsWith("gateway:") && /^gateway:[A-Za-z0-9_-]{1,2040}$/.test(requestId)) return pollHydrogenVideo(requestId);
   if (!/^[A-Za-z0-9_-]{8,120}$/.test(requestId)) return { ok: false, error: "That studio clip id is not valid." };
   const key = xaiKey();
   if (!key) return { ok: false, error: "Studio video lane is not configured. QAI chat was not called." };

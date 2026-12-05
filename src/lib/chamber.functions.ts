@@ -142,7 +142,7 @@ export const makeVideo = createServerFn({ method: "POST" })
   });
 
 export const makeVideoStatus = createServerFn({ method: "POST" })
-  .validator((input: { requestId?: string }) => ({ requestId: String(input?.requestId || "").slice(0, 120) }))
+  .validator((input: { requestId?: string }) => ({ requestId: String(input?.requestId || "").slice(0, 2048) }))
   .handler(async ({ data }) => {
     const { pollStudioVideo } = await import("./media-lane.server");
     return pollStudioVideo(data.requestId);
