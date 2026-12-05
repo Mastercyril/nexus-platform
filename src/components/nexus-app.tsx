@@ -31,7 +31,7 @@ const MODE_HINT: Record<RouteMode, string> = {
   deep: "Think carefully. Short answer first, then the reasoning.",
   math: "Show every step, then the final answer with units.",
   research: "Give findings, what to check, and what is unverified.",
-  grok: "Grok-bot mode: research, code, or multi-step work with Argon tools, then a clear answer. House QAI2 is the safety net if Argon is offline.",
+  grok: "Grok-bot mode on QAI2: multi-step agent answers with your josephdougherty483/qai2 model.",
 };
 
 function uid() {
@@ -431,8 +431,8 @@ export function NexusApp() {
       const gate = scoreText(q, out.text);
       const eng = (out as { engine?: string }).engine || "";
       const engLabel =
-        eng === "grok-bot-argon"
-          ? "Grok bot"
+        eng === "grok-bot-qai2"
+          ? "Grok bot · QAI2"
           : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
             ? "Puter secondary"
             : eng === "gemini-fallback" || eng === "gemini-vision"

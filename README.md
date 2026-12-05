@@ -28,4 +28,4 @@ Env (Vercel): `ARGON_MCP_URL`, `ARGON_MCP_KEY`, `PUTER_API_TOKEN`, optional `WOR
 
 ### Grok bot
 
-Mode `grok` on the Vercel-hosted Nexus app. Uses Argon MCP tools (research/code/reason/delegate). If Argon is offline, falls back to QAI2. **Mintlify is for docs only** — the bot runtime stays on Vercel with Quantum Nexus.
+Mode `grok` is **your** Grok-bot on **QAI2** (`josephdougherty483/qai2`). Same foundation model as house chat, agent-style system prompt. Puter/Argon stay on deep-assist lanes only. Runtime is Vercel Quantum Nexus; Mintlify is docs-only if you use it later.
