@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Q-Link · NEXUS</title>
+    <meta name="description" content="S-Route pages for NEXUS. Each entity links straight to its system." />
+    <link rel="stylesheet" href="/qlink/page.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/">NEX<span>US</span></a>
+      <p>Q-Link · S-Route map</p>
+    </header>
+    <main id="map"></main>
+    <script>
+      fetch("/qlink/routes.json")
+        .then((r) => r.json())
+        .then((data) => {
+          const root = document.getElementById("map");
+          for (const page of data.pages) {
+            const a = document.createElement("a");
+            a.href = page.href;
+            a.innerHTML = "<strong>" + page.entity + "</strong><em>" + page.title + "</em><span>" + page.blurb + "</span>";
+            root.appendChild(a);
+          }
+        });
+    </script>
+  </body>
+</html>

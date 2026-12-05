@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Retain · NEXUS</title>
+    <meta name="description" content="Lessons taught to QAI, kept on the page." />
+    <link rel="stylesheet" href="/qlink/page.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/">NEX<span>US</span></a>
+      <p>Retain · lessons stay on this page</p>
+    </header>
+    <main>
+      <p class="muted">Q-Link reads this page instead of asking QAI to recall. New lessons from Teach are stored in this browser and listed below.</p>
+      <div class="lessons" id="lessons"></div>
+    </main>
+    <script>
+      const seed = [
+        { title: "Who answers chat", body: "Everyday chat is Cyril-QAI. Gemini answers only if QAI does not." },
+        { title: "Chamber token", body: "Deep, Assist, Create image, and Create video are the only turns that use the chamber token." },
+        { title: "Q-Token", body: "theta = bit·π/2 + g·π/8. This is an analog, not a live IBM job." },
+      ];
+      let saved = [];
+      try { saved = JSON.parse(localStorage.getItem("nexus.retain.v1") || "[]"); } catch (e) { saved = []; }
+      const root = document.getElementById("lessons");
+      for (const lesson of [...saved].reverse().concat(seed)) {
+        const card = document.createElement("article");
+        card.className = "card";
+        card.innerHTML = "<strong>" + lesson.title + "</strong><p>" + lesson.body + "</p>";
+        root.appendChild(card);
+      }
+    </script>
+  </body>
+</html>

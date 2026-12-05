@@ -5,7 +5,7 @@ if (typeof window !== "undefined") {
 
 const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
 
 const SYS = `You are Cyril-QAI, the foundation flagship of Quantum Nexus at 13th Chamber LLC, speaking as Nexus on QAI2 Standalone v21.
 Foundation model: josephdougherty483/qai2. You are that model. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
@@ -18,7 +18,7 @@ Do not claim a Clay prize, a replaced Fermilab result, a solved muon g-2, a live
 Navier–Stokes ζ=1/√5 is 13th Chamber theory, not a settled proof.
 You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
 
-export type Lane = "house" | "fable" | "carbon" | "argon";
+export type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon";
 export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis" | "colab-backup" | "grok-bot-qai2";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
@@ -34,7 +34,11 @@ function publicError(e: unknown) {
 
 function providerKeys() {
   return {
-    gemini: process.env.GEMINI_API_KEY?.trim() || "",
+    gemini:
+      process.env.AI_GATEWAY_API_KEY?.trim() ||
+      process.env.CHAMBER_TOKEN?.trim() ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      "",
   };
 }
 
@@ -71,6 +75,26 @@ function imagePart(dataUrl: string) {
 }
 
 async function callGemini(messages: ChatMsg[], maxTokens: number, image?: string) {
+  const gateway = process.env.AI_GATEWAY_API_KEY?.trim() || process.env.CHAMBER_TOKEN?.trim() || "";
+  if (gateway && !image) {
+    try {
+      const res = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${gateway}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash",
+          messages: messages.map((m) => ({ role: m.role, content: m.content })),
+          max_tokens: maxTokens,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const data = (await res.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[] };
+      const text = data.choices?.[0]?.message?.content?.trim() || "";
+      if (res.ok && text) return text;
+    } catch {
+      /* fall through to direct Gemini */
+    }
+  }
   const key = providerKeys().gemini;
   if (!key) throw new Error("Gemini key is not set");
   const system = messages
@@ -85,7 +109,7 @@ async function callGemini(messages: ChatMsg[], maxTokens: number, image?: string
       if (picture && m.role === "user" && index === all.length - 1) parts.push(picture);
       return { role: m.role === "assistant" ? "model" : "user", parts };
     });
-  const models = [GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"].filter(
+  const models = [GEMINI_MODEL, "gemini-4-hydrogen", "gemini-flash-lite-latest"].filter(
     (model, index, all) => all.indexOf(model) === index,
   );
   let last = "Gemini did not answer";
@@ -121,6 +145,7 @@ async function callGemini(messages: ChatMsg[], maxTokens: number, image?: string
   throw new Error(last);
 }
 
+/** House chat. 12s cap so a cold host cannot kill the request with Failed to fetch. */
 async function callQai2(messages: ChatMsg[]) {
   const attempts: { url: string; body: unknown }[] = [
     {
@@ -138,7 +163,7 @@ async function callQai2(messages: ChatMsg[]) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(attempt.body),
-      signal: AbortSignal.timeout(90000),
+      signal: AbortSignal.timeout(12000),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
     if (res.status === 404) {
@@ -205,12 +230,12 @@ export async function chamberChat(input: {
   image?: string;
   mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok";
 }) {
-  const lane: Lane =
-    input.lane === "fable" || input.lane === "carbon" || input.lane === "argon" || input.lane === "house"
-      ? input.lane
-      : input.deep
-        ? "argon"
-        : "house";
+  const allowed: Lane[] = ["house", "fable", "carbon", "argon", "hydrogen", "neon"];
+  const lane: Lane = allowed.includes(input.lane as Lane)
+    ? (input.lane as Lane)
+    : input.deep
+      ? "carbon"
+      : "house";
   const advanced = lane !== "house";
   const history = (input.messages || [])
     .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
@@ -220,7 +245,8 @@ export async function chamberChat(input: {
     .filter(Boolean)
     .join("\n\n");
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
-  const laneName = lane === "house" ? "Cyril-QAI" : lane === "fable" ? "Fable" : lane === "carbon" ? "Carbon" : "Argon";
+  const laneName =
+    lane === "house" ? "Cyril-QAI" : lane === "hydrogen" ? "Hydrogen" : lane === "neon" ? "Neon" : lane === "carbon" ? "Carbon" : lane === "argon" ? "Argon" : "Fable";
   const picture = input.image && input.image.startsWith("data:image/") && input.image.length < 1_400_000 ? input.image : "";
 
   // HOUSE FLAGSHIP: QAI2 only (+ Gemini text/vision fallback). Never imports Puter.
@@ -273,42 +299,27 @@ export async function chamberChat(input: {
     }
 
 
-    // Secondary Puter/Argon only when an explicit deep lane is selected — not house.
+    // Gemini 4 lanes only when the person picked one. House QAI2 is never mixed in.
     if (lane !== "house") {
+      const gemLane = lane === "neon" ? "neon" : lane === "hydrogen" || lane === "fable" ? "hydrogen" : lane === "argon" ? "argon" : "carbon";
       try {
-        const { runPuterLane, puterConfigured } = await import("./engines/puter-lanes");
-        if (puterConfigured()) {
-          const userText = history
-            .filter((m) => m.role === "user")
-            .map((m) => m.content)
-            .slice(-3)
-            .join("\n\n");
-          const prompt = [input.extra, input.routeHint, userText].filter(Boolean).join("\n\n");
-          const secondary = await runPuterLane({
-            lane: lane === "fable" ? "fable" : lane === "carbon" ? "carbon" : "argon",
-            prompt: prompt || "Continue.",
-            mode: input.mode && input.mode !== "grok" ? input.mode : lane === "carbon" ? "math" : lane === "fable" ? "task" : "deep",
-          });
-          return {
-            ok: true as const,
-            text: secondary.text,
-            lane: laneName,
-            engine: secondary.engine,
-            model: secondary.model,
-            note: "Secondary Puter/Argon lane. House QAI2 was not used for this turn.",
-          };
-        }
-      } catch (e) {
-        // Puter quota / outage: fall through to QAI2. Do not throw — keep the flagship alive.
-        const note = publicError(e);
-        const out = await callModel(messages, advanced ? 1600 : 900, input.fallback);
+        const { runGeminiLane, geminiLanesReady } = await import("./engines/gemini-lanes");
+        if (!geminiLanesReady()) throw new Error("Gemini lane key is not set");
+        const userText = history.filter((m) => m.role === "user").map((m) => m.content).slice(-3).join("\n\n");
+        const prompt = [input.extra, input.routeHint, userText].filter(Boolean).join("\n\n") || "Continue.";
+        const secondary = await runGeminiLane(gemLane, prompt, sys);
         return {
           ok: true as const,
-          text: out.text,
+          text: secondary.text,
           lane: laneName,
-          engine: out.engine,
-          model: out.engine === "qai2-v21" ? QAI2_MODEL : GEMINI_MODEL,
-          note: `Secondary lane unavailable (${note}). Answered with QAI2 house path.`,
+          engine: "gemini-fallback" as const,
+          model: secondary.model,
+          note: secondary.note,
+        };
+      } catch (e) {
+        return {
+          ok: false as const,
+          error: `That lane did not answer (${publicError(e)}). QAI chat was not called.`,
         };
       }
     }

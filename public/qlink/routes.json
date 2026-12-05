@@ -1,0 +1,48 @@
+{
+  "name": "NEXUS",
+  "version": "18.0.0",
+  "pages": [
+    {
+      "entity": "NEXUS",
+      "title": "Nexus chat",
+      "href": "/",
+      "blurb": "Everyday chat is Cyril-QAI. Gemini is not on this page.",
+      "hold": "Q-Link opened Nexus chat. S-Route is NEXUS. This page is the flagship. QAI answers here. Deep, Assist, pictures, and video are the only turns that use the chamber token."
+    },
+    {
+      "entity": "ORACLE",
+      "title": "Retain",
+      "href": "/retain/",
+      "blurb": "Lessons QAI has been taught, kept on this page.",
+      "hold": "Q-Link opened Retain. Lessons live on this page so the next turn can read them without asking the model to remember."
+    },
+    {
+      "entity": "GENESIS",
+      "title": "Game Maker",
+      "href": "/game-maker/",
+      "blurb": "Playable builds. Data is already on the Game Maker page.",
+      "hold": "Q-Link opened Game Maker. The build data is on that page. S-Route GENESIS does not wait on QAI to find it."
+    },
+    {
+      "entity": "CODEX",
+      "title": "Quantum",
+      "href": "/quantum/",
+      "blurb": "Local quantum calculator. Not a live IBM job.",
+      "hold": "Q-Link opened the Quantum page. The calculator is already there. Q-Token stays an analog: theta = bit·π/2 + g·π/8. Not a live IBM job."
+    },
+    {
+      "entity": "XOALPHA",
+      "title": "Q-Link map",
+      "href": "/qlink/",
+      "blurb": "The map that ties each S-Route entity to a page.",
+      "hold": "Q-Link opened the route map. Each entity is a page: Nexus, Retain, Game Maker, Quantum, Q-Link, Opus."
+    },
+    {
+      "entity": "OPUS",
+      "title": "Opus notes",
+      "href": "/opus/",
+      "blurb": "Research notes kept on the page, not recomputed.",
+      "hold": "Q-Link opened Opus. Strategy notes are stored on that page. Deep mode can use the chamber token. Everyday chat does not."
+    }
+  ]
+}

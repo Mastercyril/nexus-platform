@@ -6,6 +6,7 @@ import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
 import { QFace, speakAsQ, stopQ, setQVoicePreference } from "@/components/q-face";
 import { ENTITIES, sroute, type SRoute } from "@/lib/sroute";
+import { splitJob, studioIntent, type TaskStep } from "@/lib/task-split";
 import { firstDelay, pickIndex, SUBJECTS, twoHourDelay, unitInterval, wakeQuestion, wikiUrl } from "@/lib/wakeup";
 import {
   loadBank,
@@ -28,7 +29,7 @@ type Role = "user" | "assistant";
 type Msg = { id: string; role: Role; content: string; meta?: string; image?: string; video?: string };
 type FileChip = { name: string; text?: string; img?: string };
 type RouteMode = "fast" | "deep" | "math" | "research" | "grok";
-type Lane = "house" | "fable" | "carbon" | "argon";
+type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon";
 type Session = { id: number; title: string; turns: { role: Role; text: string }[] };
 
 const QUANTUM = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/quantum/";
@@ -78,12 +79,16 @@ export function NexusApp() {
   const [mode, setMode] = useState<RouteMode>("fast");
   const [route, setRoute] = useState<SRoute>(() => sroute("QAI2 v21 Nexus"));
   const [menu, setMenu] = useState(false);
+  const [studioAsk, setStudioAsk] = useState<null | "image" | "video">(null);
+  const [studioDraft, setStudioDraft] = useState("");
+  const [plan, setPlan] = useState<TaskStep[] | null>(null);
   const [settings, setSettings] = useState(false);
   const [toast, setToast] = useState("");
   const [face, setFace] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const camVideoRef = useRef<HTMLVideoElement | null>(null);
+  const studioDialogRef = useRef<HTMLDialogElement | null>(null);
   const camStreamRef = useRef<MediaStream | null>(null);
   const [wakeLeft, setWakeLeft] = useState(0);
   const [faceStatus, setFaceStatus] = useState("Q-Link · hear, route, speak");
@@ -395,13 +400,9 @@ export function NexusApp() {
 
   function pickLane(opts?: { lane?: Lane; deep?: boolean; mode?: RouteMode }): Lane {
     if (opts?.lane) return opts.lane;
-    const m = opts?.mode || mode;
-    // Deep assist / workers → Fable (Puter secondary). House QAI2 is never mixed into this path at the source.
-    if (assist && m !== "grok") return "fable";
-    // Grok bot / research / deep → Argon tools. Math → Carbon. Fast → house QAI2 only.
-    if (m === "grok") return "argon";
-    if (m === "math") return "carbon";
-    if (m === "research" || m === "deep" || opts?.deep || deep) return "argon";
+    // Everyday chat is QAI v21. Deep and assist are the only automatic Gemini lanes.
+    if (assist) return "hydrogen";
+    if (opts?.deep || deep) return "carbon";
     return "house";
   }
 
@@ -470,6 +471,13 @@ export function NexusApp() {
 
   async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string; mode?: RouteMode }) {
     const q = raw.trim();
+    const intent = studioIntent(q);
+    if (intent && !attached.length) {
+      setText("");
+      if (intent.kind === "video") void clip(intent.prompt || q);
+      else void draw(intent.prompt || q);
+      return;
+    }
     const wanted = connectorFromPhrase(q);
     if (wanted) {
       setFocusId(wanted.id);
@@ -558,7 +566,8 @@ export function NexusApp() {
               : eng === "colab-backup"
                 ? "Colab backup"
                 : "QAI2 house";
-      const meta = `QAI2 v21 · ${lane === "house" ? "Cyril-QAI" : lane === "argon" ? "Deep · Argon" : lane === "carbon" ? "Deep assist · Carbon" : "Deep assist · " + out.lane} · ${engLabel} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
+      const who = lane === "house" ? "Cyril-QAI" : lane === "hydrogen" ? "Hydrogen" : lane === "neon" ? "Neon" : lane === "carbon" ? "Carbon" : lane === "argon" ? "Argon" : out.lane;
+      const meta = `QAI2 v21 · ${who} · ${engLabel} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
       const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
       setMessages((m) => [...m, reply]);
       rememberTurn("assistant", out.text);
@@ -566,7 +575,10 @@ export function NexusApp() {
       else speak(out.text);
     } catch (e) {
       const stopped = e instanceof DOMException && e.name === "AbortError";
-      const msg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
+      const rawMsg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
+      const msg = /failed to fetch|network|abort/i.test(rawMsg)
+        ? "QAI did not answer in time. Chat is still here. Try again, or turn on Gemini fallback in Settings. Pictures and video stay on their own buttons."
+        : rawMsg;
       setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v21" }]);
     } finally {
       setBusy(false);
@@ -582,12 +594,26 @@ export function NexusApp() {
     void runTurn(text, files);
   }
 
+  function askStudio(kind: "image" | "video") {
+    const prompt = text.trim();
+    setMenu(false);
+    if (prompt) {
+      if (kind === "video") void clip(prompt);
+      else void draw(prompt);
+      return;
+    }
+    setStudioDraft("");
+    setStudioAsk(kind);
+    requestAnimationFrame(() => studioDialogRef.current?.showModal());
+  }
+
   /** Image-only lane — never calls video models. */
   async function draw(promptRaw: string) {
     const prompt = (promptRaw || text || "").trim();
     if (!prompt) {
-      ping("Type what to draw first");
       setMenu(false);
+      setStudioDraft("");
+      setStudioAsk("image");
       return;
     }
     if (busy) return;
@@ -624,8 +650,9 @@ export function NexusApp() {
   async function clip(promptRaw: string) {
     const prompt = (promptRaw || text || "").trim();
     if (!prompt) {
-      ping("Type what the clip should show first");
       setMenu(false);
+      setStudioDraft("");
+      setStudioAsk("video");
       return;
     }
     if (busy) return;
@@ -834,7 +861,7 @@ export function NexusApp() {
             Quantum
           </a>
           <span className="hidden rounded-full border border-line px-2.5 py-1 font-mono text-[10px] tracking-wide text-muted sm:inline">
-            v18 · {route.winner} · QT {route.tokens}
+            v21 · {route.winner} · QT {route.tokens}
           </span>
           <button type="button" className="grid size-11 place-items-center rounded-full text-muted hover:bg-white/5 hover:text-fg" aria-label="Settings" onClick={() => setSettings(true)}>
             <Settings className="size-5" />
@@ -842,135 +869,19 @@ export function NexusApp() {
         </div>
       </header>
 
-      <div className="relative z-30 px-3 pt-2">
-        <button
-          type="button"
-          className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold tracking-wide text-accent"
-          onClick={() => setMenu((v) => !v)}
-        >
-          Options {menu ? "▴" : "▾"}
+      <div className="z-40 flex flex-wrap items-center gap-2 px-3 pt-2">
+        <input
+          value={studioDraft}
+          onChange={(e) => setStudioDraft(e.target.value)}
+          placeholder="What should the picture or clip show?"
+          className="h-9 min-w-[180px] flex-1 rounded-lg border border-line bg-bg px-3 text-[13px] outline-none"
+        />
+        <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" onClick={() => void draw(studioDraft || text)}>
+          Create image
         </button>
-        {menu && (
-          <div className="absolute left-3 top-12 z-40 max-h-[62vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
-            <Group title="STUDIO">
-              <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">
-                Pictures and clips. This lane never calls QAI, so a 401 or 402 here does not touch chat.
-              </p>
-              <MenuBtn onClick={() => void draw(text)}>Create image</MenuBtn>
-              <MenuBtn onClick={() => void clip(text)}>Create video</MenuBtn>
-            </Group>
-            <Group title="VOICE">
-              <MenuBtn
-                on={speakOn}
-                onClick={() => {
-                  setSpeakOn((v) => !v);
-                  if (speakOn) window.speechSynthesis?.cancel();
-                }}
-              >
-                Read aloud: {speakOn ? "on" : "off"}
-              </MenuBtn>
-              <MenuBtn onClick={() => listen("composer")}>Talk</MenuBtn>
-            </Group>
-            <Group title="SESSION">
-              <MenuBtn onClick={() => setArchive(true)}>Archive</MenuBtn>
-              <MenuBtn onClick={() => setFace(true)}>Face to face with Q</MenuBtn>
-              <MenuBtn onClick={() => { setBank(loadBank()); setMemoryOpen(true); setMenu(false); }}>Memory bank</MenuBtn>
-              <MenuBtn onClick={personCode}>My memory code</MenuBtn>
-            </Group>
-            <Group title="ROUTE">
-              <MenuBtn
-                onClick={() => {
-                  const order: RouteMode[] = ["fast", "deep", "math", "research", "grok"];
-                  const next = order[(order.indexOf(mode) + 1) % order.length];
-                  setMode(next);
-                  ping("Route: " + next);
-                }}
-              >
-                Route: {mode}
-              </MenuBtn>
-            </Group>
-            <Group title="S-ROUTE">
-              <div className="rounded-lg border border-line bg-bg px-2.5 py-2">
-                <div className="mb-1 font-mono text-[11px] text-accent">
-                  {route.winner} · QAS {route.qas.toFixed(3)} · R18 {route.r18.toFixed(3)} · Q-Token {route.tokens}
-                </div>
-                {bars.slice(0, 4).map((b) => (
-                  <div key={b.e} className="mt-1 grid grid-cols-[72px_1fr_36px] items-center gap-1 text-[10px] text-muted">
-                    <span>{b.e}</span>
-                    <span className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                      <span className="block h-full bg-accent" style={{ width: `${Math.round(b.p * 100)}%` }} />
-                    </span>
-                    <span className="text-right">{b.p.toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-            </Group>
-            <Group title="CONNECTORS">
-              <MenuBtn
-                onClick={() => {
-                  setConnectOpen(true);
-                  setMenu(false);
-                }}
-              >
-                Connect a service{savedIds.length ? ` · ${savedIds.length}` : ""}
-              </MenuBtn>
-            </Group>
-            <Group title="SITE">
-              <MenuBtn onClick={() => setSiteOpen(true)}>Open a page</MenuBtn>
-              <MenuBtn
-                onClick={() => {
-                  setSiteOpen(true);
-                  setSiteTask((t) => t || "Do the useful next step on this page and show the result.");
-                }}
-              >
-                Do the task
-              </MenuBtn>
-              <MenuBtn
-                onClick={() => {
-                  setSiteOpen(true);
-                  setSiteTask((t) => t || "Rebuild this page as a cleaner phone-ready page.");
-                }}
-              >
-                Build on this site
-              </MenuBtn>
-            </Group>
-            <Group title="ASSIST">
-              <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>
-                Deep assist: {assist ? "on" : "off"}
-              </MenuBtn>
-              <MenuBtn onClick={() => fileRef.current?.click()}>Analyze image</MenuBtn>
-              <MenuBtn onClick={() => void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math" })}>
-                Math / logic
-              </MenuBtn>
-              <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>
-                Grok bot: {mode === "grok" ? "on" : "off"}
-              </MenuBtn>
-              <MenuBtn onClick={() => void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "argon", mode: "grok" })}>
-                Run Grok bot once
-              </MenuBtn>
-              <MenuBtn onClick={() => void runTurn(text, [], { extra: "Work as a worker. Break the job into steps, do each step, and return what you did, the result, and anything still blocking. Do not invent results.", label: "worker", lane: "fable" })}>
-                Worker bot
-              </MenuBtn>
-              <MenuBtn onClick={() => void runTurn(text, [], { extra: "Handle this task end to end. If code is needed, give complete runnable code.", label: "task" })}>
-                Handle task
-              </MenuBtn>
-            </Group>
-            <Group title="GAME">
-              <MenuBtn onClick={() => void runTurn(text || "Design the first playable for the 13th Chamber game studio.", [], { extra: "One-page game design: loop, controls, first playable. No filler.", label: "game design", lane: "carbon" })}>
-                Game design
-              </MenuBtn>
-              <MenuBtn onClick={() => void runTurn(text || "A player moves a light through a dark chamber.", [], { extra: "Write runnable Unity C# for this job.", label: "unity", lane: "fable" })}>
-                Unity code
-              </MenuBtn>
-              <MenuBtn onClick={() => void runTurn(text || "A player moves a light through a dark chamber.", [], { extra: "Write Unreal C++ plus the Blueprint wiring for this job.", label: "unreal", lane: "fable" })}>
-                Unreal code
-              </MenuBtn>
-              <MenuBtn onClick={() => void runTurn(text || "Chamber exploration, first playable.", [], { extra: "Return JSON a Unity builder can take as its brief: title, loop, controls, scenes, assets.", label: "spec", lane: "argon" })}>
-                Studio spec
-              </MenuBtn>
-            </Group>
-          </div>
-        )}
+        <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" onClick={() => void clip(studioDraft || text)}>
+          Create video
+        </button>
       </div>
 
       <div ref={logRef} className="min-h-0 flex-1 overflow-y-auto">
@@ -978,7 +889,7 @@ export function NexusApp() {
           {messages.length === 0 && (
             <div className="m-auto flex max-w-lg flex-col items-center gap-3 px-2 text-center">
               <h1 className="text-2xl font-semibold tracking-tight">What can I help with?</h1>
-              <p className="text-[13px] text-muted">Nexus · QAI2 v21 · 13th Chamber</p>
+              <p className="text-[13px] text-muted">Nexus · QAI2 v21 · foundation chat</p>
               <div className="flex flex-wrap justify-center gap-2">
                 {["encode ATGCCGTAA", "What is 13th Chamber?", "Write a Python function to reverse a string"].map((c) => (
                   <button key={c} type="button" className="rounded-full border border-line bg-surface px-3.5 py-2 text-[13px] hover:border-accent" onClick={() => void runTurn(c)}>
@@ -1067,6 +978,12 @@ export function NexusApp() {
           <IconBtn label={listening ? "Listening" : "Voice input"} onClick={() => listen("composer")}>
             <Mic className={`size-[18px] ${listening ? "text-accent" : ""}`} />
           </IconBtn>
+          <button type="button" className="mb-0.5 h-9 shrink-0 rounded-full px-2.5 text-[12px] font-semibold text-accent" onClick={() => askStudio("image")}>
+            Picture
+          </button>
+          <button type="button" className="mb-0.5 h-9 shrink-0 rounded-full px-2.5 text-[12px] font-semibold text-accent" onClick={() => askStudio("video")}>
+            Video
+          </button>
           <IconBtn label="Face to face with Q" onClick={() => setFace(true)}>
             <Video className="size-[18px]" />
           </IconBtn>
@@ -1081,6 +998,78 @@ export function NexusApp() {
           </button>
         </div>
       </div>
+
+      {studioAsk && (
+        <dialog
+          ref={studioDialogRef}
+          open
+          className="z-[90] w-full max-w-md rounded-2xl border border-line bg-surface p-4 text-fg backdrop:bg-black/50"
+          onClose={() => setStudioAsk(null)}
+          onClick={(e) => { if (e.target === e.currentTarget) setStudioAsk(null); }}
+        >
+          <form
+            className="w-full max-w-md rounded-2xl border border-line bg-surface p-4"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const prompt = studioDraft.trim();
+              if (!prompt) return;
+              const kind = studioAsk;
+              setStudioAsk(null);
+              setStudioDraft("");
+              if (kind === "video") void clip(prompt);
+              else void draw(prompt);
+            }}
+          >
+            <h2 className="mb-2 font-display text-lg font-bold">{studioAsk === "video" ? "Create video" : "Create image"}</h2>
+            <p className="mb-2 text-xs text-muted">Studio lane. This does not call QAI. /pic and "draw a picture" land here too.</p>
+            <input
+              autoFocus
+              value={studioDraft}
+              onChange={(e) => setStudioDraft(e.target.value)}
+              placeholder={studioAsk === "video" ? "What should the clip show?" : "What should the picture show?"}
+              className="mb-3 w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => setStudioAsk(null)}>Cancel</button>
+              <button type="submit" className="rounded-lg bg-fg px-3 py-2 text-xs font-semibold text-bg">Create</button>
+            </div>
+          </form>
+        </dialog>
+      )}
+
+      {plan && (
+        <div className="fixed inset-x-3 bottom-3 z-50 max-h-[70vh] overflow-auto rounded-2xl border border-line bg-[#0f0f18] p-3 shadow-2xl sm:inset-x-auto sm:right-4 sm:w-[380px]">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="font-display font-bold">Plan</h2>
+            <button type="button" className="rounded-lg border border-line px-2 py-1 text-xs" onClick={() => setPlan(null)}>close</button>
+          </div>
+          <p className="mb-2 text-xs text-muted">Local split. Heavy steps go to Argon. Chat stays on QAI.</p>
+          <ol className="mb-2 list-decimal pl-4 text-sm">
+            {plan.map((step) => (
+              <li key={step.id} className="mb-2">
+                <div>{step.title}</div>
+                <div className="text-[11px] text-muted">{step.lane} · {step.detail}</div>
+                {step.lane === "argon" && (
+                  <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => void runTurn(step.title, [], { lane: "argon", mode: "research", extra: "Heavy step. Keep it short." })}>
+                    Run on Argon
+                  </button>
+                )}
+                {step.lane === "qai" && (
+                  <button type="button" className="mt-1 rounded-lg border border-line px-2 py-1 text-[11px]" onClick={() => void runTurn(step.title)}>
+                    Run on QAI
+                  </button>
+                )}
+                {step.lane === "studio" && (
+                  <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => askStudio("image")}>
+                    Open studio
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       {toast && (
         <div className="pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-line bg-surface px-3 py-2 text-xs text-fg">

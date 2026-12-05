@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
-type Lane = "house" | "fable" | "carbon" | "argon";
+type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon";
 
 function asLane(value: unknown, deep: boolean): Lane {
-  if (value === "fable" || value === "carbon" || value === "argon" || value === "house") return value;
+  if (value === "fable" || value === "carbon" || value === "argon" || value === "hydrogen" || value === "neon" || value === "house") return value;
   return deep ? "carbon" : "house";
 }
 
