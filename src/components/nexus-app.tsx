@@ -34,6 +34,7 @@ type Session = { id: number; title: string; turns: { role: Role; text: string }[
 
 const QUANTUM = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/quantum/";
 const GAMES = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/game-maker/";
+const BUILDER = "/game-builder/";
 const PREFS = "nexus.v18.prefs";
 const FACTS = "nexus.v18.facts";
 const HISTORY = "nexus.v18.history";
@@ -865,6 +866,9 @@ export function NexusApp() {
           NEX<span className="text-accent">US</span>
         </div>
         <div className="flex items-center gap-1">
+          <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href={BUILDER}>
+            Unity builder
+          </a>
           <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href={GAMES} target="_blank" rel="noreferrer">
             Game Maker
           </a>
@@ -963,6 +967,7 @@ export function NexusApp() {
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Handle this task.", [], { extra: "Handle this task end to end. If code is needed, give complete runnable code.", label: "task", lane: "fable" }); }}>Handle task</MenuBtn>
             </Group>
             <Group title="GAME">
+              <MenuBtn onClick={() => { setMenu(false); window.location.href = BUILDER; }}>Unity game builder</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Design the first playable for the 13th Chamber game studio.", [], { extra: "One-page game design: loop, controls, first playable.", label: "game design", lane: "carbon" }); }}>Game design</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "A player moves a light through a dark chamber.", [], { extra: "Write runnable Unity C# for this job.", label: "unity", lane: "fable" }); }}>Unity code</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "A player moves a light through a dark chamber.", [], { extra: "Write Unreal C++ plus the Blueprint wiring for this job.", label: "unreal", lane: "fable" }); }}>Unreal code</MenuBtn>

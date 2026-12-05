@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Unity Game Builder · NEXUS</title>
+<style>
+  :root { color-scheme: dark; --bg:#07080c; --line:#2a3140; --text:#e8eef8; --muted:#8b97ab; --accent:#7ee0c6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text); font: 15px/1.45 Inter, system-ui, sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header a { color: var(--muted); text-decoration: none; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
+  main { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 14px; padding: 14px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { border: 1px solid var(--line); border-radius: 12px; background: #10141c; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, select { background: #07080c; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  form { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button { border: 0; border-radius: 8px; padding: 9px 12px; font-weight: 700; cursor: pointer; }
+  button.primary { background: #fff; color: #111; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  canvas { width: 100%; height: auto; display: block; background: #000; border-radius: 12px; }
+  .play { padding: 12px; }
+  .hud { display: flex; justify-content: space-between; gap: 8px; font: 12px ui-monospace, monospace; color: var(--muted); margin-bottom: 8px; }
+  pre { margin: 0; padding: 12px 14px 14px; max-height: 280px; overflow: auto; font: 12px/1.4 ui-monospace, monospace; color: #c9d4e8; white-space: pre-wrap; }
+  h2 { margin: 0; padding: 10px 14px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+  p.note { margin: 0; padding: 0 14px 12px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← NEXUS</a>
+  <h1>UNITY GAME BUILDER</h1>
+</header>
+<main>
+  <section>
+    <h2>Brief</h2>
+    <form id="brief">
+      <label>Title<input id="title" value="Chamber Light" maxlength="48" /></label>
+      <label>What the player does<textarea id="pitch" rows="3" style="background:#07080c;color:#e8eef8;border:1px solid #2a3140;border-radius:8px;padding:8px 10px;font:inherit">Move a light through a dark chamber, collect lamps, and stay away from the creature.</textarea></label>
+      <div class="row">
+        <label>Lamps<input id="lamps" type="number" min="3" max="12" value="6" /></label>
+        <label>Creatures<input id="foes" type="number" min="0" max="4" value="1" /></label>
+      </div>
+      <label>Speed
+        <select id="speed">
+          <option value="1">Walk</option>
+          <option value="1.35" selected>Jog</option>
+          <option value="1.7">Sprint</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button class="primary" type="submit">Build playable</button>
+        <button class="ghost" type="button" id="dl">Download Unity scripts</button>
+      </div>
+    </form>
+    <p class="note">WASD or arrows move. Collect every lamp. Touching a creature restarts the run. The download is C# you drop into an empty Unity project. QAI is not called.</p>
+  </section>
+  <div>
+    <section class="play">
+      <div class="hud"><span id="stat">Build to play</span><span id="score">lamps 0/0</span></div>
+      <canvas id="view" width="960" height="540"></canvas>
+    </section>
+    <section style="margin-top:14px">
+      <h2>Unity export</h2>
+      <pre id="code"></pre>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const canvas = $("view");
+const ctx = canvas.getContext("2d");
+let spec = readSpec();
+let world = null;
+let keys = {};
+let raf = 0;
+
+function readSpec() {
+  const title = $("title").value.trim().slice(0, 48) || "Chamber Light";
+  const pitch = $("pitch").value.trim().slice(0, 240);
+  const lamps = Math.max(3, Math.min(12, Number($("lamps").value) || 6));
+  const foes = Math.max(0, Math.min(4, Number($("foes").value) || 0));
+  const speed = Number($("speed").value) || 1.35;
+  const slug = title.replace(/[^A-Za-z0-9]+/g, "") || "ChamberLight";
+  return { title, pitch, lamps, foes, speed, slug };
+}
+
+function buildWorld(s) {
+  const rooms = [];
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) rooms.push({ x: 40 + x * 220, y: 40 + y * 150, w: 190, h: 120 });
+  const lamps = [];
+  for (let i = 0; i < s.lamps; i++) {
+    const r = rooms[i % rooms.length];
+    lamps.push({ x: r.x + 30 + (i * 37) % (r.w - 50), y: r.y + 30 + (i * 19) % (r.h - 50), on: false });
+  }
+  const foes = [];
+  for (let i = 0; i < s.foes; i++) foes.push({ x: 760 - i * 40, y: 80 + i * 70, vx: 1.2 + i * 0.2, vy: 0.8 });
+  return { rooms, lamps, foes, player: { x: 80, y: 90 }, got: 0, over: "" };
+}
+
+function draw() {
+  const w = world;
+  ctx.fillStyle = "#05060a";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#243044";
+  ctx.lineWidth = 2;
+  for (const r of w.rooms) {
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+  }
+  for (const lamp of w.lamps) {
+    ctx.fillStyle = lamp.on ? "#7ee0c6" : "#3a4658";
+    ctx.beginPath();
+    ctx.arc(lamp.x, lamp.y, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const foe of w.foes) {
+    ctx.fillStyle = "#e07070";
+    ctx.fillRect(foe.x - 10, foe.y - 10, 20, 20);
+  }
+  ctx.fillStyle = "#f4f7ff";
+  ctx.beginPath();
+  ctx.arc(w.player.x, w.player.y, 11, 0, Math.PI * 2);
+  ctx.fill();
+  if (w.over) {
+    ctx.fillStyle = "rgba(0,0,0,.55)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fff";
+    ctx.font = "28px sans-serif";
+    ctx.fillText(w.over, 280, 260);
+  }
+}
+
+function step() {
+  const w = world;
+  const s = spec;
+  if (!w.over) {
+    let dx = (keys.ArrowRight || keys.d || keys.D ? 1 : 0) - (keys.ArrowLeft || keys.a || keys.A ? 1 : 0);
+    let dy = (keys.ArrowDown || keys.s || keys.S ? 1 : 0) - (keys.ArrowUp || keys.w || keys.W ? 1 : 0);
+    const len = Math.hypot(dx, dy) || 1;
+    w.player.x = Math.max(20, Math.min(940, w.player.x + (dx / len) * 3.2 * s.speed));
+    w.player.y = Math.max(20, Math.min(520, w.player.y + (dy / len) * 3.2 * s.speed));
+    for (const lamp of w.lamps) {
+      if (!lamp.on && Math.hypot(lamp.x - w.player.x, lamp.y - w.player.y) < 18) {
+        lamp.on = true;
+        w.got += 1;
+      }
+    }
+    for (const foe of w.foes) {
+      foe.x += foe.vx * 1.6;
+      foe.y += foe.vy * 1.4;
+      if (foe.x < 30 || foe.x > 930) foe.vx *= -1;
+      if (foe.y < 30 || foe.y > 510) foe.vy *= -1;
+      if (Math.hypot(foe.x - w.player.x, foe.y - w.player.y) < 20) w.over = "Caught. Press R";
+    }
+    if (w.got === w.lamps.length) w.over = "Chamber clear. Press R";
+  }
+  $("stat").textContent = s.title;
+  $("score").textContent = "lamps " + w.got + "/" + w.lamps.length;
+  draw();
+  raf = requestAnimationFrame(step);
+}
+
+function unityFiles(s) {
+  const klass = s.slug;
+  const player = `using UnityEngine;
+
+public class ${klass}Player : MonoBehaviour
+{
+    public float speed = ${(2.8 * s.speed).toFixed(1)}f;
+
+    void Update()
+    {
+        float x = Input.GetAxisRaw("Horizontal");
+        float y = Input.GetAxisRaw("Vertical");
+        Vector3 step = new Vector3(x, 0f, y);
+        if (step.sqrMagnitude > 1f) step.Normalize();
+        transform.position += step * speed * Time.deltaTime;
+    }
+}
+`;
+  const lamp = `using UnityEngine;
+
+public class ${klass}Lamp : MonoBehaviour
+{
+    public ${klass}Director director;
+
+    void OnTriggerEnter(Collider other)
+    {
+        if (!other.GetComponent<${klass}Player>()) return;
+        director.Collect(this);
+        gameObject.SetActive(false);
+    }
+}
+`;
+  const foe = `using UnityEngine;
+
+public class ${klass}Creature : MonoBehaviour
+{
+    public float speed = 1.6f;
+    public ${klass}Director director;
+    Vector3 dir = new Vector3(1f, 0f, 0.6f).normalized;
+
+    void Update()
+    {
+        transform.position += dir * speed * Time.deltaTime;
+        if (Mathf.Abs(transform.position.x) > 12f) dir.x *= -1f;
+        if (Mathf.Abs(transform.position.z) > 8f) dir.z *= -1f;
+    }
+
+    void OnTriggerEnter(Collider other)
+    {
+        if (other.GetComponent<${klass}Player>()) director.Caught();
+    }
+}
+`;
+  const director = `using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public class ${klass}Director : MonoBehaviour
+{
+    public int lamps = ${s.lamps};
+    int got;
+
+    public void Collect(${klass}Lamp lamp)
+    {
+        got += 1;
+        if (got >= lamps) Debug.Log("${s.title}: chamber clear");
+    }
+
+    public void Caught()
+    {
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+}
+`;
+  const readme = `${s.title}
+${s.pitch}
+
+Unity setup
+1. Create a 3D project.
+2. Put these scripts in Assets/Scripts.
+3. Add a plane, a player capsule with ${klass}Player, a ${klass}Director on an empty object.
+4. Place ${s.lamps} lamps (sphere + trigger collider + ${klass}Lamp).
+5. Place ${s.foes} creatures (cube + trigger + ${klass}Creature).
+6. Point each lamp and creature at the director.
+7. Press Play. Horizontal and Vertical axes move the light.
+
+This file was built by the Nexus Unity Game Builder. It does not call QAI.
+`;
+  return [
+    { name: "Assets/Scripts/" + klass + "Player.cs", text: player },
+    { name: "Assets/Scripts/" + klass + "Lamp.cs", text: lamp },
+    { name: "Assets/Scripts/" + klass + "Creature.cs", text: foe },
+    { name: "Assets/Scripts/" + klass + "Director.cs", text: director },
+    { name: "README.txt", text: readme },
+  ];
+}
+
+function showCode(files) {
+  $("code").textContent = files.map((f) => "// " + f.name + "\n" + f.text).join("\n");
+}
+
+function crc32(bytes) {
+  let c = ~0;
+  for (let i = 0; i < bytes.length; i++) {
+    c ^= bytes[i];
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
+
+function zip(files) {
+  const enc = new TextEncoder();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = enc.encode(file.name);
+    const data = enc.encode(file.text);
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + name.length);
+    const v = new DataView(local.buffer);
+    v.setUint32(0, 0x04034b50, true);
+    v.setUint16(4, 20, true);
+    v.setUint32(14, crc, true);
+    v.setUint32(18, data.length, true);
+    v.setUint32(22, data.length, true);
+    v.setUint16(26, name.length, true);
+    local.set(name, 30);
+    parts.push(local, data);
+    const cen = new Uint8Array(46 + name.length);
+    const c = new DataView(cen.buffer);
+    c.setUint32(0, 0x02014b50, true);
+    c.setUint16(4, 20, true);
+    c.setUint16(6, 20, true);
+    c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true);
+    c.setUint32(24, data.length, true);
+    c.setUint16(28, name.length, true);
+    c.setUint32(42, offset, true);
+    cen.set(name, 46);
+    central.push(cen);
+    offset += local.length + data.length;
+  }
+  const centralSize = central.reduce((n, b) => n + b.length, 0);
+  const end = new Uint8Array(22);
+  const e = new DataView(end.buffer);
+  e.setUint32(0, 0x06054b50, true);
+  e.setUint16(8, files.length, true);
+  e.setUint16(10, files.length, true);
+  e.setUint32(12, centralSize, true);
+  e.setUint32(16, offset, true);
+  const blob = new Blob([...parts, ...central, end], { type: "application/zip" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = spec.slug + "-unity.zip";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function start(s) {
+  spec = s;
+  world = buildWorld(s);
+  showCode(unityFiles(s));
+  cancelAnimationFrame(raf);
+  step();
+}
+
+$("brief").onsubmit = (e) => { e.preventDefault(); start(readSpec()); };
+$("dl").onclick = () => { spec = readSpec(); zip(unityFiles(spec)); };
+addEventListener("keydown", (e) => {
+  keys[e.key] = true;
+  if ((e.key === "r" || e.key === "R") && world) world = buildWorld(spec);
+});
+addEventListener("keyup", (e) => { keys[e.key] = false; });
+start(spec);
+</script>
+</body>
+</html>
