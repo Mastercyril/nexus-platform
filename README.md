@@ -4,7 +4,7 @@ Cyril-QAI is the foundation flagship: Ollama model `josephdougherty483/qai2` (QA
 
 - Everyday chat: `josephdougherty483/qai2` on the QAI2 host (`QAI2_BASE`, default Modal Ollama)
 - Fallback: Gemini text only (`GEMINI_API_KEY`, default `gemini-2.5-flash`)
-- Pictures and video: **Studio lane**, separate from QAI. Images may use `GEMINI_MEDIA_API_KEY`. Images and video can use the existing Hydrogen / AI Gateway studio route (`AI_GATEWAY_API_KEY`), or a separate xAI key. Neither reads `GEMINI_API_KEY`.
+- Pictures and video: **Studio lane**, separate from QAI. Puter generation uses only `PUTER_MEDIA_TOKEN`; never the house or Fable credentials.
 - Deep assist: Fable. Deep: Argon. Q-Link is the spoken face.
 
 Set `GEMINI_API_KEY` on the host. Do not commit it. Optional: `QAI2_MODEL`, `GEMINI_MODEL`, `QAI2_BASE`, `OLLAMA_HOST`, `QAI2_API_URL`.
@@ -18,7 +18,7 @@ See `qai2-v21/README_V21_DEPLOY.md`.
 | Lane | When | Engine |
 |---|---|---|
 | **house** | Fast / default | **QAI2 only** (`josephdougherty483/qai2`). Gemini text/vision fallback. **Never Puter. Never the studio lane.** |
-| **studio** | Create image / Create video | Separate from QAI. `GEMINI_MEDIA_API_KEY` for stills, xAI for video. A 401/402 here does not call QAI. |
+| **studio** | Create image / Create video | Puter media API with `PUTER_MEDIA_TOKEN` only. No fallback into QAI or other providers. |
 | **fable** | Deep assist, workers, Q-Link, site build | Puter secondary (Argon delegate / Fable). If Puter quota fails → QAI2 safety net. |
 | **carbon** | Math depth | Argon `argon_reason`. Quota fail → QAI2. |
 | **argon** | Deep / research | Argon reason/research. Quota fail → QAI2. |
@@ -35,6 +35,10 @@ Mode `grok` is **your** Grok-bot on **QAI2** (`josephdougherty483/qai2`). Same f
 
 Use **Options → Create image / Create video**, or the dedicated Studio prompt and buttons. An empty prompt opens a dialog. Studio has its own request state: QAI chat remains available while media renders, and new Studio messages/errors are excluded from QAI conversation context and memory.
 
-Studio accepts only provider-specific credentials: `GEMINI_MEDIA_API_KEY` (images), `XAI_API_KEY`, or `AI_GATEWAY_API_KEY` (Hydrogen route). `CHAMBER_TOKEN` and the house `GEMINI_API_KEY` are never reused for Studio authorization. Credentials must exist in the deployment's environment; a production-only Gateway key does not enable preview generation. No credential values are exposed to the browser.
+Studio uses Puter's image/video generation API, not the Photo Studio or Video Studio editor websites. The menu and result labels remain neutral. Set `PUTER_MEDIA_TOKEN` as a server-only Secret in the deployment environment; never paste it into chat, source, browser storage, or a `VITE_` variable. Do not reuse `PUTER_API_TOKEN` (Fable), house Gemini, or Gateway credentials. Rotate any token exposed in chat. No credential value is returned to the browser.
 
-Gateway clips use the SDK's asynchronous start/status protocol and preserve their operation references between requests. **Check video status** resumes the same clip without starting another paid job. The reference lasts for this page session; keep the page open while it renders. Authentication, billing, rate-limit, and network failures remain Studio errors and do not trigger a QAI fallback. Provider credit/access requirements still apply; error isolation cannot guarantee a successful paid generation.
+Images use GPT Image 2.6 Flare; video requests one five-second Seedance 1.0 Lite clip at 864×480. Provider credits/access are required. A production-only credential does not enable preview generation. There are no automatic generation retries or fallback providers.
+
+Puter can take up to 14 minutes for video, while this deployment's function budget is five minutes. Studio stops waiting after four minutes and reports that generation may still be running. It does not claim success, retry a paid job, or invoke QAI. Avoid immediately resubmitting after that error; check the media account first. Long-running durable job support is not part of this change. Keep the page open while rendering; generated asset URLs can be temporary.
+
+Studio does not change or repair QAI chat authentication. Verify a real QAI model reply independently from media generation.

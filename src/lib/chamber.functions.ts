@@ -140,10 +140,3 @@ export const makeVideo = createServerFn({ method: "POST" })
     if (!data.prompt.trim()) return { ok: false as const, error: "Say what the clip should show" };
     return generateStudioVideo(data.prompt);
   });
-
-export const makeVideoStatus = createServerFn({ method: "POST" })
-  .validator((input: { requestId?: string }) => ({ requestId: String(input?.requestId || "").slice(0, 2048) }))
-  .handler(async ({ data }) => {
-    const { pollStudioVideo } = await import("./media-lane.server");
-    return pollStudioVideo(data.requestId);
-  });

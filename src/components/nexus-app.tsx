@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
-import { askChamber, makeImage, makeVideo, makeVideoStatus, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { askChamber, makeImage, makeVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
@@ -84,7 +84,6 @@ export function NexusApp() {
   const [studioDraft, setStudioDraft] = useState("");
   const [studioBusy, setStudioBusy] = useState(false);
   const studioRunning = useRef(false);
-  const [pendingVideo, setPendingVideo] = useState<{ requestId: string; prompt: string } | null>(null);
   const [plan, setPlan] = useState<TaskStep[] | null>(null);
   const [settings, setSettings] = useState(false);
   const [toast, setToast] = useState("");
@@ -669,11 +668,11 @@ export function NexusApp() {
     const message = error instanceof Error ? error.message : "";
     return /^(Studio |Hydrogen |That studio |Say what)/.test(message)
       ? message
-      : "Studio could not complete the request. QAI chat is unchanged. Check an existing clip's status before submitting again.";
+      : "Studio could not complete the request. QAI chat is unchanged. Check media access and credits before submitting again.";
   }
 
-  /** Video-only lane. Resume checks never start another billable generation. */
-  async function clip(promptRaw: string, requestId?: string) {
+  /** Video-only lane; never invokes QAI or text fallback. */
+  async function clip(promptRaw: string) {
     const prompt = (promptRaw || text || "").trim();
     if (!prompt) {
       setMenu(false);
@@ -685,28 +684,14 @@ export function NexusApp() {
     studioRunning.current = true;
     setMenu(false);
     setStudioBusy(true);
-    if (!requestId) setMessages((m) => [...m, { id: uid(), role: "user", lane: "studio", content: `Create video: ${prompt}` }]);
+    setMessages((m) => [...m, { id: uid(), role: "user", lane: "studio", content: `Create video: ${prompt}` }]);
     try {
-      let out = requestId
-        ? await makeVideoStatus({ data: { requestId } })
-        : await makeVideo({ data: { prompt } });
-      const started = Date.now();
-      while (out.ok && out.pending && Date.now() - started < 110_000) {
-        setPendingVideo({ requestId: out.requestId, prompt });
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-        out = await makeVideoStatus({ data: { requestId: out.requestId } });
-      }
+      const out = await makeVideo({ data: { prompt } });
       if (!out.ok) throw new Error(out.error);
-      if (out.pending) {
-        setPendingVideo({ requestId: out.requestId, prompt });
-        ping("Studio is still rendering. Use Check video status; no need to pay for another clip.");
-        return;
-      }
       setMessages((m) => [...m, {
         id: uid(), role: "assistant", lane: "studio", content: `Clip from: ${prompt}`,
         meta: `Studio · video · ${out.model}`, video: out.url,
       }]);
-      setPendingVideo(null);
       setStudioDraft("");
     } catch (e) {
       const msg = studioMessage(e);
@@ -906,7 +891,7 @@ export function NexusApp() {
           <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" disabled={studioBusy} onClick={() => studioDraft.trim() || text.trim() ? void draw(studioDraft || text) : askStudio("image")}>
             Create image
           </button>
-          <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" disabled={studioBusy || !!pendingVideo} onClick={() => studioDraft.trim() || text.trim() ? void clip(studioDraft || text) : askStudio("video")}>
+          <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" disabled={studioBusy} onClick={() => studioDraft.trim() || text.trim() ? void clip(studioDraft || text) : askStudio("video")}>
             Create video
           </button>
           <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => void runTurn(text || "What's up.", [], { lane: "house", label: "Q", mode: "fast" })}>
@@ -921,14 +906,13 @@ export function NexusApp() {
         </div>
         <div className="text-xs text-muted" role="status">
           {studioBusy ? "Studio is working separately. QAI chat is available." : "Images and video use Studio, not QAI chat."}
-          {pendingVideo && <button type="button" disabled={studioBusy} className="ml-2 underline" onClick={() => void clip(pendingVideo.prompt, pendingVideo.requestId)}>Check video status</button>}
         </div>
         {menu && (
           <div className="absolute left-3 top-full z-50 max-h-[70vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
             <Group title="STUDIO">
               <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">Pictures and clips. This lane never calls QAI.</p>
               <MenuBtn onClick={() => askStudio("image")}>Create image</MenuBtn>
-              <MenuBtn onClick={() => pendingVideo ? void clip(pendingVideo.prompt, pendingVideo.requestId) : askStudio("video")}>{pendingVideo ? "Check video status" : "Create video"}</MenuBtn>
+              <MenuBtn onClick={() => askStudio("video")}>Create video</MenuBtn>
               <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Argon takes the heavy steps</MenuBtn>
             </Group>
             <Group title="LANES">
