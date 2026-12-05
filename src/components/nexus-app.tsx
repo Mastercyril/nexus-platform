@@ -892,7 +892,7 @@ export function NexusApp() {
             </div>
             <label className="mb-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} />
-              If an advanced lane is busy, try the other advanced lanes
+              If QAI2 is busy, fall back to Gemini
             </label>
             <label className="mb-3 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={speakOn} onChange={(e) => setSpeakOn(e.target.checked)} />
@@ -910,7 +910,7 @@ export function NexusApp() {
               </select>
             </label>
             <p className="mb-3 text-xs leading-relaxed text-muted">
-              Everyday chat is Cyril-QAI, QAI2 v18, with S-Route and a Q-Token. Q-Link is the male humanoid. Deep assist uses Fable, then Carbon. Deep uses Argon. Say "remember that …" to save a fact.
+              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini answers only if QAI2 does not. Say "remember that …" to save a fact.
               {facts.length ? ` ${facts.length} facts saved.` : ""}
             </p>
             <button

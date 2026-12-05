@@ -17,10 +17,8 @@ function loadToken() {
 
 const CHAMBER_TOKEN = loadToken();
 
-const HOUSE = ["qwen3.5-27b", "qwen3.5-plus", "qwen3.5-flash"];
-const FABLE = ["claude-fable-5-2", "claude-fable-5-1", "claude-fable-5"];
-const CARBON = ["gemini-4-carbon", "gemini-4-neon"];
-const ARGON = ["gemini-4-argon", "gemini-4-neon"];
+const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
+const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
 
 const SYS = `You are Cyril-QAI, the flagship of 13th Chamber LLC, speaking as Nexus on QAI2 v18.
 You represent the company. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
@@ -48,7 +46,6 @@ function publicError(e: unknown) {
 function providerKeys() {
   return {
     gemini: process.env.GEMINI_API_KEY?.trim() || "",
-    xai: process.env.XAI_API_KEY?.trim() || "",
   };
 }
 
@@ -117,50 +114,60 @@ async function callGemini(messages: ChatMsg[], maxTokens: number) {
   throw new Error(last);
 }
 
-async function callXai(messages: ChatMsg[], maxTokens: number) {
-  const key = providerKeys().xai;
-  if (!key) throw new Error("xAI key is not set");
-  const res = await fetch("https://api.x.ai/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model: "grok-4-fast",
-      messages,
-      max_tokens: maxTokens,
-      temperature: maxTokens > 1200 ? 0.5 : 0.3,
-    }),
-    signal: AbortSignal.timeout(45000),
-  });
-  const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
-  const err = typeof data.error === "string" ? data.error : data.error?.message;
-  if (!res.ok) throw new Error(err || `xAI HTTP ${res.status}`);
-  const text = extractText(data).trim();
-  if (!text) throw new Error("Empty reply");
-  return text;
+async function callQai2(messages: ChatMsg[]) {
+  const attempts: { url: string; body: unknown }[] = [
+    {
+      url: `${QAI2_BASE}/api/chat`,
+      body: { model: QAI2_MODEL, stream: false, messages },
+    },
+    {
+      url: `${QAI2_BASE}/v1/chat/completions`,
+      body: { model: QAI2_MODEL, stream: false, messages },
+    },
+  ];
+  let last = "QAI2 did not answer";
+  for (const attempt of attempts) {
+    const res = await fetch(attempt.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(attempt.body),
+      signal: AbortSignal.timeout(90000),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
+    if (res.status === 404) {
+      last = "QAI2 path is not on that host";
+      continue;
+    }
+    const err = typeof data.error === "string" ? data.error : data.error?.message;
+    if (!res.ok) {
+      last = err || `QAI2 HTTP ${res.status}`;
+      continue;
+    }
+    const text = extractText(data).trim();
+    if (text) return text;
+    last = "QAI2 returned an empty reply";
+  }
+  throw new Error(last);
 }
 
-/** Direct provider calls. The paid host that returns 402 is not used. */
-async function callModel(_model: string, messages: ChatMsg[], maxTokens: number) {
-  const keys = providerKeys();
+/** QAI2 first. Gemini answers only if QAI2 does not. The paid host and Gemini v10 lanes are not used. */
+async function callModel(messages: ChatMsg[], maxTokens: number, allowGemini: boolean) {
   const errors: string[] = [];
-  if (keys.gemini) {
-    try {
-      return await callGemini(messages, maxTokens);
-    } catch (e) {
-      errors.push(publicError(e));
-    }
+  try {
+    return await callQai2(messages);
+  } catch (e) {
+    errors.push(publicError(e));
   }
-  if (keys.xai) {
-    try {
-      return await callXai(messages, maxTokens);
-    } catch (e) {
-      errors.push(publicError(e));
-    }
+  if (!allowGemini) throw new Error(errors[0] || "QAI2 did not answer");
+  if (!providerKeys().gemini) {
+    throw new Error(`${errors[0] || "QAI2 did not answer"}. Gemini fallback is off until GEMINI_API_KEY is set.`);
   }
-  if (!keys.gemini && !keys.xai) {
-    throw new Error("Chat needs GEMINI_API_KEY or XAI_API_KEY on the server. The paid host is off.");
+  try {
+    return await callGemini(messages, maxTokens);
+  } catch (e) {
+    errors.push(publicError(e));
   }
-  throw new Error(errors[errors.length - 1] || "Chat lane is busy");
+  throw new Error(errors[errors.length - 1] || "QAI2 and Gemini did not answer");
 }
 
 export async function chamberChat(input: {
@@ -178,10 +185,6 @@ export async function chamberChat(input: {
       : input.deep
         ? "argon"
         : "house";
-  const chosen = lane === "fable" ? FABLE : lane === "carbon" ? CARBON : lane === "argon" ? ARGON : HOUSE;
-  const partners = lane === "fable" ? CARBON : lane === "carbon" ? FABLE : lane === "argon" ? [...CARBON, ...FABLE] : [];
-  const backup = lane === "house" || !input.fallback ? [] : partners;
-  const models = [...chosen, ...backup.filter((m) => !chosen.includes(m))];
   const advanced = lane !== "house";
   const history = (input.messages || [])
     .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
@@ -200,16 +203,12 @@ export async function chamberChat(input: {
       };
     }
   }
-  let last = "Chamber engine is busy";
-  for (const model of models) {
-    try {
-      const text = await callModel(model, messages, advanced ? 1600 : 900);
-      return { ok: true as const, text, lane: lane === "house" ? "Cyril-QAI" : lane === "fable" ? "Fable" : lane === "carbon" ? "Carbon" : "Argon" };
-    } catch (e) {
-      last = publicError(e);
-    }
+  try {
+    const text = await callModel(messages, advanced ? 1600 : 900, input.fallback);
+    return { ok: true as const, text, lane: lane === "house" ? "Cyril-QAI" : lane === "fable" ? "Fable" : lane === "carbon" ? "Carbon" : "Argon" };
+  } catch (e) {
+    return { ok: false as const, error: publicError(e) };
   }
-  return { ok: false as const, error: last };
 }
 
 function blockedHost(host: string) {
