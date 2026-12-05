@@ -11,3 +11,17 @@ Set `GEMINI_API_KEY` on the host. Do not commit it. Optional: `QAI2_MODEL`, `GEM
 
 The standalone kernel lives in `qai2-v21/`. Drop-in Vercel routes: `api/chat.js` and `api/health.js`.
 See `qai2-v21/README_V21_DEPLOY.md`.
+
+
+## Lane isolation (QAI2 vs Puter)
+
+| Lane | When | Engine |
+|---|---|---|
+| **house** | Fast / default | **QAI2 only** (`josephdougherty483/qai2`). Gemini text/vision fallback. **Never Puter.** |
+| **fable** | Deep assist, workers, Q-Link, site build | Puter secondary (Argon delegate / Fable). If Puter quota fails → QAI2 safety net. |
+| **carbon** | Math depth | Argon `argon_reason`. Quota fail → QAI2. |
+| **argon** | Deep / research | Argon reason/research. Quota fail → QAI2. |
+
+Puter lives in `src/lib/engines/puter-lanes.ts` and is only dynamically imported for non-house lanes. A Puter outage cannot take down house chat.
+
+Env (Vercel): `ARGON_MCP_URL`, `ARGON_MCP_KEY`, `PUTER_API_TOKEN`, optional `WORDPRESS_URL` + `WORDPRESS_APP_PASSWORD` for memory pages.

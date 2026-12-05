@@ -19,7 +19,7 @@ Navier–Stokes ζ=1/√5 is 13th Chamber theory, not a settled proof.
 You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
 
 export type Lane = "house" | "fable" | "carbon" | "argon";
-export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision";
+export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
@@ -180,6 +180,7 @@ export async function chamberChat(input: {
   routeHint?: string;
   extra?: string;
   image?: string;
+  mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game";
 }) {
   const lane: Lane =
     input.lane === "fable" || input.lane === "carbon" || input.lane === "argon" || input.lane === "house"
@@ -198,6 +199,9 @@ export async function chamberChat(input: {
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
   const laneName = lane === "house" ? "Cyril-QAI" : lane === "fable" ? "Fable" : lane === "carbon" ? "Carbon" : "Argon";
   const picture = input.image && input.image.startsWith("data:image/") && input.image.length < 1_400_000 ? input.image : "";
+
+  // HOUSE FLAGSHIP: QAI2 only (+ Gemini text/vision fallback). Never imports Puter.
+  // Deep lanes may try Puter/Argon first; on quota/outage they fall back to QAI2 so the app stays up.
   try {
     if (picture) {
       try {
@@ -213,6 +217,47 @@ export async function chamberChat(input: {
         }
       }
     }
+
+    // Secondary Puter/Argon only when an explicit deep lane is selected — not house.
+    if (lane !== "house") {
+      try {
+        const { runPuterLane, puterConfigured } = await import("./engines/puter-lanes");
+        if (puterConfigured()) {
+          const userText = history
+            .filter((m) => m.role === "user")
+            .map((m) => m.content)
+            .slice(-3)
+            .join("\n\n");
+          const prompt = [input.extra, input.routeHint, userText].filter(Boolean).join("\n\n");
+          const secondary = await runPuterLane({
+            lane: lane === "fable" ? "fable" : lane === "carbon" ? "carbon" : "argon",
+            prompt: prompt || "Continue.",
+            mode: input.mode || (lane === "carbon" ? "math" : lane === "fable" ? "task" : "deep"),
+          });
+          return {
+            ok: true as const,
+            text: secondary.text,
+            lane: laneName,
+            engine: secondary.engine,
+            model: secondary.model,
+            note: "Secondary Puter/Argon lane. House QAI2 was not used for this turn.",
+          };
+        }
+      } catch (e) {
+        // Puter quota / outage: fall through to QAI2. Do not throw — keep the flagship alive.
+        const note = publicError(e);
+        const out = await callModel(messages, advanced ? 1600 : 900, input.fallback);
+        return {
+          ok: true as const,
+          text: out.text,
+          lane: laneName,
+          engine: out.engine,
+          model: out.engine === "qai2-v21" ? QAI2_MODEL : GEMINI_MODEL,
+          note: `Secondary lane unavailable (${note}). Answered with QAI2 house path.`,
+        };
+      }
+    }
+
     const out = await callModel(messages, advanced ? 1600 : 900, input.fallback);
     return { ok: true as const, text: out.text, lane: laneName, engine: out.engine, model: out.engine === "qai2-v21" ? QAI2_MODEL : GEMINI_MODEL };
   } catch (e) {

@@ -340,8 +340,11 @@ export function NexusApp() {
 
   function pickLane(opts?: { lane?: Lane; deep?: boolean }): Lane {
     if (opts?.lane) return opts.lane;
+    // Deep assist / workers → Fable (Puter secondary). House QAI2 is never mixed into this path at the source.
     if (assist) return "fable";
-    if (opts?.deep || deep || mode === "deep") return "argon";
+    // Math depth → Carbon (Argon reason). Research/deep → Argon. Fast → house QAI2 only.
+    if (mode === "math") return "carbon";
+    if (mode === "research" || mode === "deep" || opts?.deep || deep) return "argon";
     return "house";
   }
 
@@ -414,6 +417,7 @@ export function NexusApp() {
           messages: history,
           lane,
           fallback,
+          mode: lane === "house" ? "fast" : mode === "math" ? "math" : mode === "research" ? "research" : lane === "fable" ? "task" : "deep",
           routeHint: `${sr.qlink} ${sr.winner} p=${sr.pWin.toFixed(3)} QAS=${sr.qas.toFixed(3)} R18=${sr.r18.toFixed(3)} Q-Token ${sr.tokens}`,
           extra: hint,
           image,
@@ -422,7 +426,14 @@ export function NexusApp() {
       if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
       if (!out.ok) throw new Error(out.error);
       const gate = scoreText(q, out.text);
-      const meta = `QAI2 v21 · ${lane === "house" ? "Cyril-QAI" : lane === "argon" ? "Deep · Argon" : "Deep assist · " + out.lane} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
+      const eng = (out as { engine?: string }).engine || "";
+      const engLabel =
+        eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
+          ? "Puter secondary"
+          : eng === "gemini-fallback" || eng === "gemini-vision"
+            ? "Gemini fallback"
+            : "QAI2 house";
+      const meta = `QAI2 v21 · ${lane === "house" ? "Cyril-QAI" : lane === "argon" ? "Deep · Argon" : lane === "carbon" ? "Deep assist · Carbon" : "Deep assist · " + out.lane} · ${engLabel} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
       const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
       setMessages((m) => [...m, reply]);
       rememberTurn("assistant", out.text);
@@ -492,6 +503,7 @@ export function NexusApp() {
             data: {
               messages: [{ role: "user", content: heard }],
               lane: "fable",
+              mode: "task",
               fallback,
               routeHint: sr.winner,
               extra: "You are speaking face to face. Keep the spoken answer under 90 words unless asked for detail.",

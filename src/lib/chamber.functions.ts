@@ -20,15 +20,31 @@ function asMessages(value: unknown): Msg[] {
 }
 
 export const askChamber = createServerFn({ method: "POST" })
-  .validator((input: { messages?: Msg[]; deep?: boolean; lane?: string; fallback?: boolean; routeHint?: string; extra?: string; image?: string }) => ({
-    messages: asMessages(input?.messages),
-    deep: !!input?.deep,
-    lane: asLane(input?.lane, !!input?.deep),
-    fallback: input?.fallback !== false,
-    routeHint: typeof input?.routeHint === "string" ? input.routeHint.slice(0, 400) : "",
-    extra: typeof input?.extra === "string" ? input.extra.slice(0, 2000) : "",
-    image: typeof input?.image === "string" && input.image.startsWith("data:image/") ? input.image.slice(0, 1_400_000) : "",
-  }))
+  .validator((input: {
+    messages?: Msg[];
+    deep?: boolean;
+    lane?: string;
+    fallback?: boolean;
+    routeHint?: string;
+    extra?: string;
+    image?: string;
+    mode?: string;
+  }) => {
+    const modeRaw = String(input?.mode || "");
+    const mode = (["fast", "deep", "math", "research", "task", "code", "game"].includes(modeRaw)
+      ? modeRaw
+      : undefined) as "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | undefined;
+    return {
+      messages: asMessages(input?.messages),
+      deep: !!input?.deep,
+      lane: asLane(input?.lane, !!input?.deep),
+      fallback: input?.fallback !== false,
+      routeHint: typeof input?.routeHint === "string" ? input.routeHint.slice(0, 400) : "",
+      extra: typeof input?.extra === "string" ? input.extra.slice(0, 2000) : "",
+      image: typeof input?.image === "string" && input.image.startsWith("data:image/") ? input.image.slice(0, 1_400_000) : "",
+      mode,
+    };
+  })
   .handler(async ({ data }) => {
     const { chamberChat } = await import("./chamber.server");
     return chamberChat(data);
