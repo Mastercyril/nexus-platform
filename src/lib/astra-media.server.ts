@@ -50,17 +50,29 @@ export async function generateAstraMedia(kind: AstraMediaKind, rawPrompt: string
 async function generate(kind: AstraMediaKind, prompt: string, token: string): Promise<AstraMediaResult> {
   // Astra directs the visual brief; the actual renderer is truthfully labelled Puter.
   // Model and billing options are fixed by code, not by model-generated tool calls.
-  const brief = await runAstra({
+  let brief;
+  try {
+    brief = await runAstra({
     prompt,
     system: `Prepare a ${kind} generation prompt for Puter. Preserve the user's subject and intent. ${kind === "video" ? "Describe motion and camera for a five-second clip." : "Describe composition and visual style."} Return only the visual prompt, at most 800 characters. Do not claim to generate media, call tools, or include credentials.`,
-    reasoning_effort: "low",
-  });
+      reasoning_effort: "low",
+    });
+  } catch (error) {
+    logFailure("astra-brief", error);
+    return { ok: false, error: "Astra could not prepare the visual brief. No Puter generation was started. QAI chat is unchanged." };
+  }
   const visualPrompt = brief.text.trim();
   if (!visualPrompt || visualPrompt.length > 800) return { ok: false, error: "Astra did not return a usable visual brief. No Puter generation was started." };
   const puter = initPuterMedia(token);
-  const result = kind === "image"
-    ? await puter.ai.txt2img(visualPrompt, { model: IMAGE_MODEL, quality: "low" })
-    : await puter.ai.txt2vid(visualPrompt, { model: VIDEO_MODEL, seconds: 5, size: "1280x720" });
+  let result;
+  try {
+    result = kind === "image"
+      ? await puter.ai.txt2img(visualPrompt, { model: IMAGE_MODEL, quality: "low" })
+      : await puter.ai.txt2vid(visualPrompt, { model: VIDEO_MODEL, seconds: 5, size: "1280x720" });
+  } catch (error) {
+    logFailure("puter-render", error);
+    return { ok: false, error: mediaError(error) };
+  }
   const url = result?.src;
   const inline = kind === "image"
     ? /^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/
@@ -77,4 +89,16 @@ function validHttps(value: string): boolean {
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password;
   } catch { return false; }
+}
+
+function logFailure(stage: "astra-brief" | "puter-render", error: unknown) {
+  const e = error as { code?: unknown; message?: unknown; status?: unknown; error?: { code?: unknown } } | null;
+  const code = e?.error?.code ?? e?.code;
+  const allowed = ["insufficient_funds", "moderation_flagged", "token_auth_failed", "reauth_required", "access_denied", "bad_request", "upstream_timeout", "upstream_failed", "request_timeout"];
+  const category = typeof code === "string" && allowed.includes(code) ? code
+    : typeof e?.message === "string" && /invalid.*url/i.test(e.message) ? "invalid_url"
+    : typeof e?.message === "string" && /401|unauthori[sz]ed|access token|bearer|403|forbidden/i.test(e.message) ? "authentication"
+    : "upstream_error";
+  // Never log the upstream message, raw code, token, prompt, or URL.
+  console.error("Astra media request failed", { stage, category });
 }
