@@ -1,7 +1,7 @@
 import { ATTACHMENT_ACCEPT, prepareAttachment, validateAttachments, type ChatAttachment } from "@/lib/chat-attachments";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
-import { askChamber, makeImage, makeVideo, pollVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { askChamber, makeImage, makeVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
@@ -72,6 +72,7 @@ export function NexusApp() {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<FileChip[]>([]);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   const [selfEvolve, setSelfEvolve] = useState(true);
   const [deep, setDeep] = useState(false);
   const [assist, setAssist] = useState(false);
@@ -434,15 +435,18 @@ export function NexusApp() {
   async function onFiles(list: FileList | null) {
     if (!list?.length || uploadBusy) return;
     setUploadBusy(true);
+    setUploadError("");
+    const errors: string[] = [];
     try {
       let next = [...files];
       for (const file of Array.from(list)) {
         try {
           const attachment = await prepareAttachment(file);
           next = validateAttachments([...next, attachment]);
-        } catch (e) { ping(e instanceof Error ? e.message : `Could not read ${file.name}`); }
+        } catch (e) { errors.push(e instanceof Error ? e.message : `Could not read ${file.name}`); }
       }
       setFiles(next);
+      setUploadError(errors.join(" "));
     } finally {
       setUploadBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -548,7 +552,7 @@ export function NexusApp() {
     const memCtx = memoryContextForPrompt(bNow, q);
     const hint = [MODE_HINT[mode], opts?.extra || "", memCtx].filter(Boolean).join("\n");
     const history = [...messages, userMsg]
-      .filter((m) => m.lane !== "studio" && !m.meta?.startsWith("Studio ·") && (m.role === "user" || m.role === "assistant"))
+      .filter((m) => m.lane !== "studio" && !m.meta?.startsWith("Studio ·") && !m.meta?.startsWith("Astra · Puter ·") && (m.role === "user" || m.role === "assistant"))
       .slice(-10)
       .map((m) => ({ role: m.role, content: m.content }));
     if (attached.length) history[history.length - 1] = { role: "user", content: q || "Analyze the attached files and photos. Summarize their contents and key findings." };
@@ -576,13 +580,15 @@ export function NexusApp() {
             ? "Grok bot · QAI2"
             : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
               ? "Deep Assist"
-              : eng === "gemini-fallback" || eng === "gemini-vision"
-                ? "Deep Assist"
+              : eng === "gemini-vision"
+                ? "Gemini · file/photo analysis"
+                : eng === "gemini-fallback"
+                ? "Gemini fallback"
                 : eng === "colab-backup"
                   ? "Colab backup"
                   : "QAI2 house";
       const who =
-        lane === "house"
+        attached.length ? "File / photo analysis" : lane === "house"
           ? "Cyril-QAI"
           : lane === "astra"
             ? "QAI SUPREME MORE"
@@ -609,7 +615,7 @@ export function NexusApp() {
       const stopped = e instanceof DOMException && e.name === "AbortError";
       const rawMsg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
       const msg = /failed to fetch|network|abort|\b40[123]\b/i.test(rawMsg)
-        ? "QAI did not answer in time. Chat is still here. Try again. Pictures and video stay on their own buttons."
+        ? attached.length ? "Gemini file analysis did not finish. Your attachments are still here; try again." : "QAI did not answer in time. Chat is still here. Try again. Pictures and video stay on their own buttons."
         : rawMsg;
       setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v21" }]);
     } finally {
@@ -663,15 +669,15 @@ export function NexusApp() {
         id: uid(),
         lane: "studio",
         role: "assistant",
-        content: `Drawn from: ${prompt}`,
-        meta: `Studio · image · ${(out as { model?: string }).model || "separate from QAI"}`,
+        content: `Image from: ${prompt}`,
+        meta: `Astra 6.2 → Puter · image · ${out.model}`,
         image: out.url,
       };
       setMessages((m) => [...m, reply]);
       setStudioDraft("");
     } catch (e) {
       const msg = studioMessage(e);
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, lane: "studio", meta: "Studio · image" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, lane: "studio", meta: "Astra · Puter · image" }]);
       ping(msg);
     } finally {
       setStudioBusy(false);
@@ -702,22 +708,16 @@ export function NexusApp() {
     setStudioBusy(true);
     setMessages((m) => [...m, { id: uid(), role: "user", lane: "studio", content: `Create video: ${prompt}` }]);
     try {
-      let out = await makeVideo({ data: { prompt } });
-      const started = Date.now();
-      while (out.ok && "pending" in out && out.pending && out.requestId && Date.now() - started < 110000) {
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-        out = await pollVideo({ data: { requestId: out.requestId } });
-      }
+      const out = await makeVideo({ data: { prompt } });
       if (!out.ok) throw new Error(out.error);
-      if (!("url" in out) || !out.url) throw new Error("The clip is still rendering. Chat was not called. Try the same prompt again in a moment.");
       setMessages((m) => [...m, {
         id: uid(), role: "assistant", lane: "studio", content: `Clip from: ${prompt}`,
-        meta: `Studio · video · ${out.model}`, video: out.url,
+        meta: `Astra 6.2 → Puter · video · ${out.model}`, video: out.url,
       }]);
       setStudioDraft("");
     } catch (e) {
       const msg = studioMessage(e);
-      setMessages((m) => [...m, { id: uid(), role: "assistant", lane: "studio", content: msg, meta: "Studio · video" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", lane: "studio", content: msg, meta: "Astra · Puter · video" }]);
       ping(msg);
     } finally {
       setStudioBusy(false);
@@ -906,8 +906,8 @@ export function NexusApp() {
           <input
             value={studioDraft}
             onChange={(e) => setStudioDraft(e.target.value)}
-            aria-label="Studio prompt"
-            placeholder="What should the picture or clip show?"
+            aria-label="Astra media prompt"
+            placeholder="Ask Astra to create a picture or clip…"
             className="h-9 min-w-[160px] flex-1 rounded-lg border border-line bg-bg px-3 text-[13px] outline-none"
           />
           <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" disabled={studioBusy} onClick={() => studioDraft.trim() || text.trim() ? void draw(studioDraft || text) : askStudio("image")}>
@@ -927,17 +927,12 @@ export function NexusApp() {
           </button>
         </div>
         <div className="text-xs text-muted" role="status">
-          {studioBusy ? "Studio is working separately. QAI chat is available." : "Images and video use Studio, not QAI chat."}
+          {studioBusy ? "Astra/Puter is creating media. Video can take several minutes. QAI chat is available." : "Astra directs images and video via Puter. Uses your Puter credits; no Studio/Gateway required."}
         </div>
         {menu && (
           <div className="absolute left-3 top-full z-50 max-h-[70vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
-            <Group title="STUDIO">
-              <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">Pictures and clips. This lane never calls QAI.</p>
-              <MenuBtn onClick={() => askStudio("image")}>Create image</MenuBtn>
-              <MenuBtn onClick={() => askStudio("video")}>Create video</MenuBtn>
-              <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Argon takes the heavy steps</MenuBtn>
-            </Group>
             <Group title="AI">
+              <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Argon takes the heavy steps</MenuBtn>
               <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">
                 Deep Assist auto-picks the right model for the task. QAI SUPREME MORE is Astra 6.2 with full capability.
               </p>
@@ -1005,7 +1000,6 @@ export function NexusApp() {
             <Group title="ASSIST">
               <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>Deep assist · Fable: {assist ? "on" : "off"}</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work this in the Argon chain: plan, research, reason, code, then compress.", [], { lane: "argon", label: "argon-chain", extra: "Run as Argon. Plan, research, reason, code, then compress into the final answer." }); }}>Argon chain</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); fileRef.current?.click(); }}>Analyze image</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math", lane: "carbon" }); }}>Math / logic</MenuBtn>
               <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>Grok bot: {mode === "grok" ? "on" : "off"}</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "house", mode: "grok" }); }}>Run Grok bot once</MenuBtn>
@@ -1051,7 +1045,7 @@ export function NexusApp() {
               </div>
             ) : (
               <div key={m.id} className="w-full text-[15px] leading-relaxed">
-                {m.image && <img src={m.image} alt="" className="mb-3 max-h-80 w-full rounded-xl border border-line object-cover" />}
+                {m.image && <img src={m.image} alt={m.content} className="mb-3 max-h-80 w-full rounded-xl border border-line object-cover" />}
                 {m.video && (
                   <video src={m.video} controls playsInline className="mb-3 max-h-80 w-full rounded-xl border border-line" />
                 )}
@@ -1071,6 +1065,8 @@ export function NexusApp() {
       </div>
 
       <div className="mx-auto w-full max-w-3xl px-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+        {uploadError && <p role="alert" className="px-3 py-1 text-xs text-red-300">{uploadError}</p>}
+        {files.length > 0 && <p className="px-3 py-1 text-xs text-muted">{files.length} file(s) ready · Gemini analyzes uploads when you send.</p>}
         {uploadBusy && <p role="status" className="px-3 py-1 text-xs text-muted">Reading attachments…</p>}
         {files.length > 0 && (
           <div className="mb-1.5 flex flex-wrap gap-1.5 px-1">
@@ -1118,12 +1114,6 @@ export function NexusApp() {
           <IconBtn label={listening ? "Listening" : "Voice input"} onClick={() => listen("composer")}>
             <Mic className={`size-[18px] ${listening ? "text-accent" : ""}`} />
           </IconBtn>
-          <button type="button" className="mb-0.5 h-9 shrink-0 rounded-full px-2.5 text-[12px] font-semibold text-accent" onClick={() => askStudio("image")}>
-            Picture
-          </button>
-          <button type="button" className="mb-0.5 h-9 shrink-0 rounded-full px-2.5 text-[12px] font-semibold text-accent" onClick={() => askStudio("video")}>
-            Video
-          </button>
           <IconBtn label="Face to face with Q" onClick={() => setFace(true)}>
             <Video className="size-[18px]" />
           </IconBtn>
@@ -1162,7 +1152,7 @@ export function NexusApp() {
             }}
           >
             <h2 id="studio-title" className="mb-2 font-display text-lg font-bold">{studioAsk === "video" ? "Create video" : "Create image"}</h2>
-            <p className="mb-2 text-xs text-muted">Studio lane. This does not call QAI. /pic and "draw a picture" land here too.</p>
+            <p className="mb-2 text-xs text-muted">Astra prepares your prompt; Puter renders it using your account credits. QAI is not called. /pic and /video work too.</p>
             <input
               autoFocus
               value={studioDraft}
@@ -1201,8 +1191,8 @@ export function NexusApp() {
                   </button>
                 )}
                 {step.lane === "studio" && (
-                  <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => askStudio("image")}>
-                    Open studio
+                  <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => { setStudioDraft(step.title); setPlan([]); }}>
+                    Use media prompt
                   </button>
                 )}
               </li>
@@ -1232,7 +1222,7 @@ export function NexusApp() {
               <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} />
               If QAI2 is busy, fall back to Gemini
             </label>
-            <p className="mb-3 text-xs text-muted">Photos and PDFs use a configured vision provider, separately from text fallback. Attach up to 6 files: text/code (60,000 characters each), PDF (1.5 MB each), or JPEG/PNG/WebP photos (resized before analysis). Files are included for the current request only.</p>
+            <p className="mb-3 text-xs text-muted">Files, photos, and PDFs use Gemini, independently of the selected chat mode. Attach up to 6 files: text/code (60,000 characters each), PDF (1.5 MB each), JPEG/PNG/WebP photos (resized before analysis), or ZIPs containing text/code. Files are included for the current request only.</p>
             <label className="mb-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={selfEvolve} onChange={(e) => setSelfEvolve(e.target.checked)} />
               Self-evolve through conversation memory
@@ -1254,7 +1244,7 @@ export function NexusApp() {
               </select>
             </label>
             <p className="mb-3 text-xs leading-relaxed text-muted">
-              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini text answers only if QAI2 does not. Create image and Create video are a separate studio and do not use QAI. Say "remember that …" to save a fact.
+              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini text answers only if QAI2 does not. Astra directs Create image and Create video through Puter; they do not use QAI or require Studio/Gateway. Say "remember that …" to save a fact.
               {facts.length ? ` ${facts.length} facts saved.` : ""}
             </p>
             <button

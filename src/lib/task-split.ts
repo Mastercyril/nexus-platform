@@ -27,20 +27,20 @@ export function splitJob(raw: string): TaskStep[] {
       id: `s${i + 1}`,
       title: part.slice(0, 80),
       lane,
-      detail: lane === "argon" ? "Heavy. One Argon call, then stop." : lane === "studio" ? "Studio lane. Does not call QAI." : "Short QAI turn.",
+      detail: lane === "argon" ? "Heavy. One Argon call, then stop." : lane === "studio" ? "Astra directs Puter media. Does not call QAI." : "Short QAI turn.",
     };
   });
 }
 
 export function studioIntent(raw: string): { kind: "image" | "video"; prompt: string } | null {
-  const q = raw.trim();
+  const q = raw.trim().replace(/^astra(?:\s+6\.2)?[,:]?\s+/i, "");
   const slash = q.match(/^\/(pic|picture|image|draw|img)\b[:\s-]*(.*)$/i);
   if (slash) return { kind: "image", prompt: slash[2].trim() };
   const vslash = q.match(/^\/(video|clip|vid)\b[:\s-]*(.*)$/i);
   if (vslash) return { kind: "video", prompt: vslash[2].trim() };
-  const draw = q.match(/^(?:please\s+)?(?:draw|paint|sketch|create|make|generate)\s+(?:me\s+)?(?:a\s+)?(?:picture|image|pic|drawing|illustration)\s*(?:of\s+)?(.*)$/i);
+  const draw = q.match(/^(?:please\s+)?(?:draw|paint|sketch|create|make|generate)\s+(?:me\s+)?(?:(?:a|an)\s+)?(?:picture|image|pic|drawing|illustration)\s*(?:of\s+)?(.*)$/i);
   if (draw) return { kind: "image", prompt: (draw[1] || "").trim() };
-  const vid = q.match(/^(?:please\s+)?(?:make|create|generate|draw)\s+(?:me\s+)?(?:a\s+)?(?:video|clip)\s*(?:of\s+)?(.*)$/i);
+  const vid = q.match(/^(?:please\s+)?(?:make|create|generate|draw)\s+(?:me\s+)?(?:(?:a|an)\s+)?(?:video|clip)\s*(?:of\s+)?(.*)$/i);
   if (vid) return { kind: "video", prompt: (vid[1] || "").trim() };
   return null;
 }

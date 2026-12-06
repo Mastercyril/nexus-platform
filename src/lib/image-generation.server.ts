@@ -1,2 +1,2 @@
-// Kept so older imports stay on the studio lane and cannot see QAI's Gemini key.
+// Compatibility alias: Astra-directed Puter media, never QAI/Gateway.
 export { generateStudioImage as generateNexusImage } from "./media-lane.server";

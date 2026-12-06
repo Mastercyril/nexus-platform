@@ -1,3 +1,4 @@
+import { zipSync, strToU8 } from "fflate";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { attachmentText, prepareAttachment, validateAttachments } from './chat-attachments.ts';
@@ -33,4 +34,37 @@ test('PDF bytes are represented as PDF rather than decoded as text', async () =>
   assert.equal(result.mimeType, 'application/pdf');
   assert.equal(result.text, undefined);
   assert.equal(result.dataUrl, 'data:application/pdf;base64,JVBERi0xLjQgdGVzdA==');
+});
+
+test('ordinary DEFLATE ZIPs preserve complete text instead of failing or truncating', async () => {
+  const text = 'a'.repeat(25_000) + 'IMPORTANT_TAIL';
+  const zip = zipSync({ 'source.py': strToU8(text), 'notes.md': strToU8('notes') });
+  const result = await prepareAttachment(new File([zip], 'code.zip', { type: 'application/zip' }));
+  assert.ok(result.text?.includes(text));
+  assert.ok(result.text?.includes('notes'));
+});
+test('ZIP expansion is bounded and never silently drops the tail', async () => {
+  const zip = zipSync({ 'huge.txt': strToU8('a'.repeat(100_000)) });
+  await assert.rejects(prepareAttachment(new File([zip], 'huge.zip')), /extracted text exceeds/);
+});
+test('raw ZIP bytes cannot bypass extraction and reach Gemini as an image', () => {
+  assert.throws(() => validateAttachments([{name:'a.zip', mimeType:'application/zip', dataUrl:'data:application/zip;base64,UEs='}]), /unsupported/);
+});
+
+test('a photo with no browser MIME type is decoded and normalized', async () => {
+  const bitmap = globalThis.createImageBitmap;
+  const doc = globalThis.document;
+  let closed = false;
+  Object.assign(globalThis, {
+    createImageBitmap: async () => ({ width: 3200, height: 1600, close() { closed = true; } }),
+    document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillRect() {}, drawImage() {} }), toDataURL: () => 'data:image/jpeg;base64,aGVsbG8=' }) },
+  });
+  try {
+    const result = await prepareAttachment(new File(['photo bytes'], 'PHONE.JPG', { type: '' }));
+    assert.equal(result.mimeType, 'image/jpeg');
+    assert.equal(result.dataUrl, 'data:image/jpeg;base64,aGVsbG8=');
+    assert.equal(closed, true);
+  } finally {
+    Object.assign(globalThis, { createImageBitmap: bitmap, document: doc });
+  }
 });
