@@ -42,3 +42,19 @@ Images use GPT Image 2.6 Flare; video requests one five-second Seedance 1.0 Lite
 Puter can take up to 14 minutes for video, while this deployment's function budget is five minutes. Studio stops waiting after four minutes and reports that generation may still be running. It does not claim success, retry a paid job, or invoke QAI. Avoid immediately resubmitting after that error; check the media account first. Long-running durable job support is not part of this change. Keep the page open while rendering; generated asset URLs can be temporary.
 
 Studio does not change or repair QAI chat authentication. Verify a real QAI model reply independently from media generation.
+
+## Forge workspace
+
+Open `/forge` (or **Forge** in the Nexus header) for Photo creator, Video creator,
+and File analyzer. This is an additive workspace; existing Nexus tools are unchanged.
+
+- Prompt refinement and text/code analysis use the existing house QAI2 path with Gemini text fallback disabled. The configured Colab backup may still answer; actual engine/model attribution is shown.
+- Images/PDFs use existing Gemini vision analysis, not QAI2. Text/CSV/code and limited store-method ZIP extraction use the shared attachment validation contract. Six attachments maximum; 3 MB combined encoded payload. Nothing is sent for inference until Analyze is clicked.
+- Photo/video generation reuses the existing AI Gateway Studio server functions and credentials. Generation is user-initiated, may incur provider charges, and never retries automatically. There is no claim that QAI2 is an image/video model.
+- Pending video references survive refresh in this tab via sessionStorage. Check status retrieves the existing job rather than starting another. Forget reference explicitly does not cancel the provider job.
+- Files/results are not saved to a database. The latest eight results remain in page memory; save them before leaving. Provider asset URLs may expire. No new account system or public file store is introduced.
+
+UI checks (no paid inference): run `node scripts/forge-smoke.mjs http://127.0.0.1:8081`
+against the local dev server or built preview. This exercises desktop/mobile navigation,
+separate tool drafts, file selection/removal/errors/limits, prompt ideas, pending-job
+restoration, duplicate prevention, horizontal overflow, and uncaught browser errors.

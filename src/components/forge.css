@@ -1,0 +1,846 @@
+.forge-app {
+  --forge-ink: #edeae4;
+  --forge-muted: #a8a59e;
+  --forge-line: #34332e;
+  --forge-orange: #f9a46b;
+  min-height: 100dvh;
+  background: #181a18;
+  color: var(--forge-ink);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+}
+.forge-app * {
+  box-sizing: border-box;
+}
+.forge-app button,
+.forge-app a {
+  -webkit-tap-highlight-color: transparent;
+}
+.forge-app a {
+  color: inherit;
+  text-decoration: none;
+}
+.forge-app button {
+  font: inherit;
+}
+.forge-app button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.forge-app :focus-visible {
+  outline: 2px solid var(--forge-orange);
+  outline-offset: 5px;
+}
+.forge-header {
+  height: 82px;
+  border-bottom: 1px solid var(--forge-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 42px;
+  gap: 15px;
+}
+.forge-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 28px;
+  letter-spacing: -1.5px;
+}
+.forge-brand > span:first-child {
+  color: var(--forge-orange);
+  display: grid;
+  place-items: center;
+}
+.forge-brand .forge-beta {
+  border: 1px solid #5e4d3e;
+  border-radius: 4px;
+  font-size: 9px;
+  letter-spacing: 1.8px;
+  padding: 5px 7px;
+  color: var(--forge-orange);
+  margin-left: 6px;
+}
+.forge-back {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  color: var(--forge-muted) !important;
+}
+.forge-layout {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.forge-sidebar {
+  padding: 42px 22px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--forge-line);
+  min-height: calc(100dvh - 82px);
+}
+.forge-eyebrow {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 1.8px;
+  color: var(--forge-muted);
+  margin: 0;
+}
+.forge-sidebar > .forge-eyebrow {
+  padding: 0 13px 23px;
+}
+.forge-sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.forge-sidebar nav button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 11px;
+  padding: 14px 13px;
+  background: none;
+  color: var(--forge-muted);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.forge-sidebar nav button small {
+  margin-left: auto;
+  font-size: 9px;
+  opacity: 0.55;
+}
+.forge-sidebar nav button.is-active {
+  border-color: #5d4b38;
+  background: #312a22;
+  color: #ffc397;
+}
+.forge-sidebar nav button:not(:disabled):hover {
+  background: #2c2c27;
+  color: #fff;
+}
+.forge-engine {
+  margin: 44px 12px 30px;
+  border-top: 1px solid var(--forge-line);
+  padding-top: 23px;
+  font-size: 11px;
+}
+.forge-engine-dot {
+  display: inline-block;
+  height: 6px;
+  width: 6px;
+  background: #aed7a9;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.forge-engine strong {
+  font-weight: 500;
+}
+.forge-engine p {
+  color: var(--forge-muted);
+  line-height: 1.9;
+  margin-top: 13px;
+}
+.forge-engine-note {
+  font-size: 10px;
+  line-height: 1.6;
+  color: #8f9088;
+  display: block;
+}
+.forge-sidebar-footer {
+  margin-top: auto;
+  padding: 50px 13px 0;
+  color: var(--forge-muted) !important;
+  font-size: 9px;
+  letter-spacing: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.forge-main {
+  width: 100%;
+  max-width: 1120px;
+  padding: 42px 60px 22px;
+  margin: 0 auto;
+  min-width: 0;
+}
+.forge-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.forge-intro > .forge-eyebrow {
+  color: var(--forge-orange);
+}
+.forge-session {
+  font-size: 8px;
+  letter-spacing: 1.5px;
+  color: #85867e;
+}
+.forge-main h1 {
+  font-size: clamp(42px, 5.5vw, 70px);
+  font-weight: 500;
+  line-height: 1.03;
+  letter-spacing: -3.8px;
+  margin: 34px 0 18px;
+}
+.forge-main h1 span {
+  color: var(--forge-orange);
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -2px;
+}
+.forge-subtitle {
+  color: var(--forge-muted);
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 0 0 30px;
+}
+.forge-composer {
+  background: #20221f;
+  border: 1px solid #444238;
+  border-radius: 12px;
+  padding: 22px;
+  box-shadow: 0 12px 38px #0000000d;
+}
+.forge-composer-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.forge-composer-title > svg {
+  color: var(--forge-orange);
+}
+.forge-composer-title h2 {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0;
+}
+.forge-composer-title > span {
+  margin-left: auto;
+  color: var(--forge-muted);
+  letter-spacing: 1px;
+  font-size: 8px;
+}
+.forge-composer > p:first-of-type {
+  font-size: 11px;
+  color: var(--forge-muted);
+  line-height: 1.7;
+  margin: 13px 0;
+}
+.forge-composer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 112px;
+  max-height: 350px;
+  background: #191b18;
+  border: 1px solid #34362f;
+  border-radius: 7px;
+  color: var(--forge-ink);
+  padding: 15px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.forge-composer textarea::placeholder {
+  color: #92948a;
+}
+.forge-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 15px;
+}
+.forge-refine {
+  background: none;
+  border: 0;
+  color: var(--forge-orange);
+  font-size: 11px !important;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+}
+.forge-count {
+  font-size: 10px;
+  color: var(--forge-muted);
+  margin-left: auto;
+}
+.forge-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  background: var(--forge-orange);
+  color: #272017;
+  border: 0;
+  border-radius: 6px;
+  padding: 10px 18px;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+.forge-primary:not(:disabled):hover {
+  background: #ffc498;
+}
+.forge-disclosure {
+  color: #a0a194;
+  font-size: 10px;
+  line-height: 1.7;
+  margin: 17px 0 0;
+  border-top: 1px solid #34362e;
+  padding-top: 13px;
+}
+.forge-status {
+  font-size: 11px;
+  color: #b6d8af;
+  line-height: 1.7;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.forge-status:empty {
+  display: none;
+}
+.forge-status svg {
+  flex-shrink: 0;
+}
+.forge-error {
+  border: 1px solid #82564c;
+  background: #352621;
+  padding: 15px;
+  border-radius: 8px;
+  color: #f9c8b2;
+  font-size: 12px;
+  line-height: 1.8;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+.forge-upload {
+  margin-top: 12px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #252820;
+  border: 1px dashed #61674f;
+  border-radius: 7px;
+  color: #d6dbcb;
+  padding: 17px;
+  font-size: 11px !important;
+  text-align: left;
+}
+.forge-upload strong {
+  font-weight: 500;
+}
+.forge-upload span {
+  font-size: 10px;
+  color: var(--forge-muted);
+}
+.forge-file-limits {
+  font-size: 10px;
+  line-height: 1.8;
+  color: var(--forge-muted);
+  margin-bottom: 0;
+}
+.forge-file-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.forge-file-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #4b4d3f;
+  border-radius: 5px;
+  padding: 5px 7px;
+  font-size: 10px;
+  max-width: 100%;
+}
+.forge-file-list li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forge-file-list button {
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 4px;
+}
+.forge-private {
+  font-size: 10px;
+  color: var(--forge-muted);
+  max-width: 210px;
+  line-height: 1.6;
+}
+.forge-pending {
+  padding: 20px;
+  border: 1px solid #75603b;
+  border-radius: 8px;
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  color: #edc483;
+}
+.forge-pending > div {
+  flex: 1;
+  min-width: 0;
+}
+.forge-pending h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.forge-pending p {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forge-pending small {
+  font-size: 10px;
+  color: var(--forge-muted);
+  line-height: 1.7;
+  display: block;
+}
+.forge-pending button {
+  background: none;
+  border: 1px solid #75603b;
+  color: inherit;
+  border-radius: 4px;
+  padding: 12px;
+  font-size: 11px;
+  min-height: 44px;
+}
+.forge-results {
+  margin-top: 35px;
+}
+.forge-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 15px;
+}
+.forge-section-heading h2 {
+  font-size: 14px;
+  font-weight: 500;
+  margin: 0;
+}
+.forge-section-heading > span {
+  font-size: 8px;
+  color: var(--forge-muted);
+  letter-spacing: 0.8px;
+  text-align: right;
+  line-height: 1.7;
+}
+.forge-ideas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.forge-idea {
+  position: relative;
+  overflow: hidden;
+  min-height: 200px;
+  border: 1px solid #494337;
+  border-radius: 8px;
+  text-align: left;
+  color: #f6ebda;
+  background: #28251f;
+  isolation: isolate;
+  padding: 0;
+}
+.forge-idea-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.forge-art-orbit .forge-idea-art {
+  background:
+    radial-gradient(ellipse at 69% 17%, #857056 0, transparent 60%),
+    linear-gradient(110deg, #171b19, #494336);
+}
+.forge-art-orbit .forge-idea-art i {
+  position: absolute;
+  width: 115px;
+  height: 115px;
+  border-radius: 50%;
+  top: 15px;
+  right: 35px;
+  box-shadow:
+    inset 8px 8px 20px #ffe0a8ab,
+    inset -20px -25px 24px #35190d99,
+    7px 24px 26px #0005;
+  border: 1px solid #ffd39c91;
+  background: radial-gradient(circle at 29% 21%, #fff1b8a1 0, #dca6644d 21%, #a85e2d 65%, #48291a);
+  transform: rotate(-20deg);
+}
+.forge-art-orbit .forge-idea-art b {
+  position: absolute;
+  width: 108px;
+  height: 100px;
+  background: linear-gradient(100deg, #545144, #242923);
+  right: 42px;
+  top: 131px;
+  transform: skewY(-9deg);
+}
+.forge-art-land .forge-idea-art {
+  background: linear-gradient(#495e6e, #76828a 45%, #a07d5b 46%, #493c2e);
+}
+.forge-art-land .forge-idea-art i {
+  position: absolute;
+  width: 130%;
+  height: 160px;
+  top: 92px;
+  left: -10%;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(160deg, #ce9a67, #694936);
+  transform: rotate(-13deg);
+}
+.forge-art-land .forge-idea-art b {
+  position: absolute;
+  width: 130%;
+  height: 160px;
+  top: 140px;
+  right: -20%;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(175deg, #dda275, #684531);
+  transform: rotate(16deg);
+}
+.forge-idea-text {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset: 0;
+  padding: 21px;
+  justify-content: flex-end;
+  background: linear-gradient(transparent 20%, #121813c9);
+}
+.forge-idea-text small {
+  font-size: 8px;
+  letter-spacing: 1.7px;
+  color: #f1be8d;
+}
+.forge-idea-text strong {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+  font-weight: 500;
+  margin: 6px 0 11px;
+}
+.forge-idea-text > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: #d0d0c2;
+}
+.forge-idea:not(:disabled):hover .forge-idea-art {
+  transform: scale(1.04);
+}
+.forge-idea-art {
+  transition: transform 0.3s;
+}
+.forge-result-grid {
+  display: grid;
+  gap: 20px;
+}
+.forge-result {
+  min-width: 0;
+  border: 1px solid var(--forge-line);
+  background: #20221f;
+  border-radius: 8px;
+  padding: 19px;
+}
+.forge-result-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 15px;
+  align-items: center;
+  font-size: 12px;
+}
+.forge-result-heading strong {
+  font-weight: 500;
+}
+.forge-result-heading > span {
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: #b6d8af;
+}
+.forge-result > img,
+.forge-result > video {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  max-height: 620px;
+  margin: 0 auto;
+  background: #141613;
+  border-radius: 5px;
+}
+.forge-result-prompt {
+  font-size: 11px;
+  line-height: 1.8;
+  color: #d1cfc5;
+  overflow-wrap: anywhere;
+}
+.forge-result > small {
+  display: block;
+  font-size: 9px;
+  color: var(--forge-muted);
+  overflow-wrap: anywhere;
+}
+.forge-asset-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  color: var(--forge-orange) !important;
+  background: none;
+  border: 0;
+  padding: 7px 0;
+  font-size: 11px !important;
+}
+.forge-markdown {
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.forge-markdown pre {
+  overflow: auto;
+  padding: 15px;
+  background: #171915;
+  border-radius: 5px;
+}
+.forge-markdown a {
+  color: var(--forge-orange);
+}
+.forge-footer {
+  border-top: 1px solid var(--forge-line);
+  margin-top: 34px;
+  padding-top: 19px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 9px;
+  line-height: 1.8;
+  color: var(--forge-muted);
+}
+.forge-footer > span {
+  margin-left: auto;
+  font-size: 8px;
+  letter-spacing: 1px;
+}
+.forge-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.forge-spin {
+  animation: forge-spin 1s linear infinite;
+}
+@keyframes forge-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (min-width: 1450px) {
+  .forge-main {
+    padding-top: 55px;
+  }
+  .forge-main h1 {
+    font-size: 78px;
+  }
+}
+@media (max-width: 1050px) {
+  .forge-main {
+    padding: 32px;
+  }
+  .forge-layout {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .forge-sidebar {
+    padding: 34px 14px;
+  }
+  .forge-session {
+    display: none;
+  }
+  .forge-private {
+    max-width: 150px;
+  }
+}
+@media (max-width: 700px) {
+  .forge-header {
+    height: 70px;
+    padding: 0 20px;
+  }
+  .forge-brand {
+    font-size: 25px;
+  }
+  .forge-brand .forge-beta {
+    font-size: 8px;
+  }
+  .forge-back {
+    font-size: 10px;
+    gap: 5px;
+  }
+  .forge-layout {
+    display: block;
+  }
+  .forge-sidebar {
+    display: block;
+    min-height: 0;
+    padding: 13px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--forge-line);
+  }
+  .forge-sidebar > .forge-eyebrow,
+  .forge-engine,
+  .forge-sidebar-footer {
+    display: none !important;
+  }
+  .forge-sidebar nav {
+    flex-direction: row;
+    gap: 5px;
+  }
+  .forge-sidebar nav button {
+    flex: 1;
+    justify-content: center;
+    gap: 7px;
+    padding: 12px 5px;
+    font-size: 10px;
+  }
+  .forge-sidebar nav button small {
+    display: none;
+  }
+  .forge-sidebar nav button svg {
+    width: 16px;
+    flex-shrink: 0;
+  }
+  .forge-main {
+    padding: 28px 20px 24px;
+  }
+  .forge-intro > .forge-eyebrow {
+    font-size: 8px;
+  }
+  .forge-main h1 {
+    font-size: 57px;
+    letter-spacing: -3px;
+    margin: 27px 0 15px;
+  }
+  .forge-subtitle {
+    font-size: 12px;
+    margin-bottom: 25px;
+    max-width: 290px;
+  }
+  .forge-composer {
+    padding: 17px;
+  }
+  .forge-composer-title h2 {
+    font-size: 12px;
+  }
+  .forge-composer-title > span {
+    font-size: 7px;
+  }
+  .forge-composer textarea {
+    min-height: 135px;
+    font-size: 16px;
+  }
+  .forge-composer-actions {
+    gap: 10px;
+  }
+  .forge-refine {
+    font-size: 10px !important;
+  }
+  .forge-primary {
+    padding: 10px 13px;
+    font-size: 11px !important;
+    min-height: 44px;
+  }
+  .forge-count {
+    font-size: 8px;
+  }
+  .forge-private {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .forge-ideas {
+    gap: 11px;
+  }
+  .forge-idea {
+    min-height: 200px;
+  }
+  .forge-idea-text {
+    padding: 14px;
+  }
+  .forge-idea-text strong {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  .forge-section-heading > span {
+    font-size: 7px;
+    max-width: 145px;
+  }
+  .forge-art-orbit .forge-idea-art i {
+    right: -15px;
+  }
+  .forge-art-orbit .forge-idea-art b {
+    right: -5px;
+  }
+  .forge-footer > span {
+    display: none;
+  }
+  .forge-pending {
+    flex-wrap: wrap;
+    padding: 16px;
+  }
+  .forge-pending button {
+    width: 100%;
+  }
+  .forge-upload {
+    gap: 8px;
+  }
+  .forge-upload > span {
+    flex-basis: 100%;
+    line-height: 1.7;
+  }
+  .forge-disclosure {
+    font-size: 9px;
+  }
+  .forge-result {
+    padding: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forge-spin {
+    animation: none;
+  }
+  .forge-idea-art {
+    transition: none;
+  }
+}
