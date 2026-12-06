@@ -670,14 +670,14 @@ export function NexusApp() {
         lane: "studio",
         role: "assistant",
         content: `Image from: ${prompt}`,
-        meta: `Astra 6.2 → Puter · image · ${out.model}`,
+        meta: `Gemini · Puter · image · ${out.model}`,
         image: out.url,
       };
       setMessages((m) => [...m, reply]);
       setStudioDraft("");
     } catch (e) {
       const msg = studioMessage(e);
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, lane: "studio", meta: "Astra · Puter · image" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, lane: "studio", meta: "Gemini · Puter · image" }]);
       ping(msg);
     } finally {
       setStudioBusy(false);
@@ -712,12 +712,12 @@ export function NexusApp() {
       if (!out.ok) throw new Error(out.error);
       setMessages((m) => [...m, {
         id: uid(), role: "assistant", lane: "studio", content: `Clip from: ${prompt}`,
-        meta: `Astra 6.2 → Puter · video · ${out.model}`, video: out.url,
+        meta: `Gemini · Puter · video · ${out.model}`, video: out.url,
       }]);
       setStudioDraft("");
     } catch (e) {
       const msg = studioMessage(e);
-      setMessages((m) => [...m, { id: uid(), role: "assistant", lane: "studio", content: msg, meta: "Astra · Puter · video" }]);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", lane: "studio", content: msg, meta: "Gemini · Puter · video" }]);
       ping(msg);
     } finally {
       setStudioBusy(false);
@@ -906,8 +906,8 @@ export function NexusApp() {
           <input
             value={studioDraft}
             onChange={(e) => setStudioDraft(e.target.value)}
-            aria-label="Astra media prompt"
-            placeholder="Ask Astra to create a picture or clip…"
+            aria-label="Gemini media prompt"
+            placeholder="Ask Gemini to create a picture or clip…"
             className="h-9 min-w-[160px] flex-1 rounded-lg border border-line bg-bg px-3 text-[13px] outline-none"
           />
           <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" disabled={studioBusy} onClick={() => studioDraft.trim() || text.trim() ? void draw(studioDraft || text) : askStudio("image")}>
@@ -927,7 +927,7 @@ export function NexusApp() {
           </button>
         </div>
         <div className="text-xs text-muted" role="status">
-          {studioBusy ? "Astra/Puter is creating media. Video can take several minutes. QAI chat is available." : "Astra directs images and video via Puter. Uses your Puter credits; no Studio/Gateway required."}
+          {studioBusy ? "Gemini/Puter is creating media. Video can take several minutes. QAI chat is available." : "Gemini creates images and video via Puter using your Puter credits. QAI chat stays separate."}
         </div>
         {menu && (
           <div className="absolute left-3 top-full z-50 max-h-[70vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
@@ -1152,7 +1152,7 @@ export function NexusApp() {
             }}
           >
             <h2 id="studio-title" className="mb-2 font-display text-lg font-bold">{studioAsk === "video" ? "Create video" : "Create image"}</h2>
-            <p className="mb-2 text-xs text-muted">Astra prepares your prompt; Puter renders it using your account credits. QAI is not called. /pic and /video work too.</p>
+            <p className="mb-2 text-xs text-muted">Gemini renders your prompt via Puter using your account credits. QAI and Astra are not called. /pic and /video work too.</p>
             <input
               autoFocus
               value={studioDraft}
@@ -1244,7 +1244,7 @@ export function NexusApp() {
               </select>
             </label>
             <p className="mb-3 text-xs leading-relaxed text-muted">
-              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini text answers only if QAI2 does not. Astra directs Create image and Create video through Puter; they do not use QAI or require Studio/Gateway. Say "remember that …" to save a fact.
+              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini text answers only if QAI2 does not. Gemini handles uploads and creates images and video through Puter; they do not use QAI or require Studio/Gateway. Say "remember that …" to save a fact.
               {facts.length ? ` ${facts.length} facts saved.` : ""}
             </p>
             <button
