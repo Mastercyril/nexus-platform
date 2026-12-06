@@ -72,6 +72,7 @@ export function NexusApp() {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<FileChip[]>([]);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   const [selfEvolve, setSelfEvolve] = useState(true);
   const [deep, setDeep] = useState(false);
   const [assist, setAssist] = useState(false);
@@ -434,15 +435,18 @@ export function NexusApp() {
   async function onFiles(list: FileList | null) {
     if (!list?.length || uploadBusy) return;
     setUploadBusy(true);
+    setUploadError("");
+    const errors: string[] = [];
     try {
       let next = [...files];
       for (const file of Array.from(list)) {
         try {
           const attachment = await prepareAttachment(file);
           next = validateAttachments([...next, attachment]);
-        } catch (e) { ping(e instanceof Error ? e.message : `Could not read ${file.name}`); }
+        } catch (e) { errors.push(e instanceof Error ? e.message : `Could not read ${file.name}`); }
       }
       setFiles(next);
+      setUploadError(errors.join(" "));
     } finally {
       setUploadBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -576,13 +580,15 @@ export function NexusApp() {
             ? "Grok bot · QAI2"
             : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
               ? "Deep Assist"
-              : eng === "gemini-fallback" || eng === "gemini-vision"
-                ? "Deep Assist"
+              : eng === "gemini-vision"
+                ? "Gemini · file/photo analysis"
+                : eng === "gemini-fallback"
+                ? "Gemini fallback"
                 : eng === "colab-backup"
                   ? "Colab backup"
                   : "QAI2 house";
       const who =
-        lane === "house"
+        attached.length ? "File / photo analysis" : lane === "house"
           ? "Cyril-QAI"
           : lane === "astra"
             ? "QAI SUPREME MORE"
@@ -609,7 +615,7 @@ export function NexusApp() {
       const stopped = e instanceof DOMException && e.name === "AbortError";
       const rawMsg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
       const msg = /failed to fetch|network|abort|\b40[123]\b/i.test(rawMsg)
-        ? "QAI did not answer in time. Chat is still here. Try again. Pictures and video stay on their own buttons."
+        ? attached.length ? "Gemini file analysis did not finish. Your attachments are still here; try again." : "QAI did not answer in time. Chat is still here. Try again. Pictures and video stay on their own buttons."
         : rawMsg;
       setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v21" }]);
     } finally {
@@ -994,7 +1000,6 @@ export function NexusApp() {
             <Group title="ASSIST">
               <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>Deep assist · Fable: {assist ? "on" : "off"}</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work this in the Argon chain: plan, research, reason, code, then compress.", [], { lane: "argon", label: "argon-chain", extra: "Run as Argon. Plan, research, reason, code, then compress into the final answer." }); }}>Argon chain</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); fileRef.current?.click(); }}>Analyze image</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math", lane: "carbon" }); }}>Math / logic</MenuBtn>
               <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>Grok bot: {mode === "grok" ? "on" : "off"}</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "house", mode: "grok" }); }}>Run Grok bot once</MenuBtn>
@@ -1060,6 +1065,8 @@ export function NexusApp() {
       </div>
 
       <div className="mx-auto w-full max-w-3xl px-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+        {uploadError && <p role="alert" className="px-3 py-1 text-xs text-red-300">{uploadError}</p>}
+        {files.length > 0 && <p className="px-3 py-1 text-xs text-muted">{files.length} file(s) ready · Gemini analyzes uploads when you send.</p>}
         {uploadBusy && <p role="status" className="px-3 py-1 text-xs text-muted">Reading attachments…</p>}
         {files.length > 0 && (
           <div className="mb-1.5 flex flex-wrap gap-1.5 px-1">
@@ -1215,7 +1222,7 @@ export function NexusApp() {
               <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} />
               If QAI2 is busy, fall back to Gemini
             </label>
-            <p className="mb-3 text-xs text-muted">Photos and PDFs use a configured vision provider, separately from text fallback. Attach up to 6 files: text/code (60,000 characters each), PDF (1.5 MB each), or JPEG/PNG/WebP photos (resized before analysis). Files are included for the current request only.</p>
+            <p className="mb-3 text-xs text-muted">Files, photos, and PDFs use Gemini, independently of the selected chat mode. Attach up to 6 files: text/code (60,000 characters each), PDF (1.5 MB each), JPEG/PNG/WebP photos (resized before analysis), or ZIPs containing text/code. Files are included for the current request only.</p>
             <label className="mb-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={selfEvolve} onChange={(e) => setSelfEvolve(e.target.checked)} />
               Self-evolve through conversation memory

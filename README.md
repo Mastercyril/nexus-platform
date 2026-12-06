@@ -44,3 +44,17 @@ Video: https://docs.puter.com/AI/txt2vid/ — Wan 2.7 T2V, five seconds, 1280×7
 Each explicit generation uses Astra plus the Puter token owner's credits. No application-level automatic regeneration or fallback provider is used. Keep the page open while rendering and save results promptly: hosted URLs may expire. Inline results over 4 MB are rejected to stay within the deployment response budget.
 
 Video can take up to 14 minutes at Puter. This app stops waiting after four minutes, within its five-minute function budget, and warns that the upstream job may still be running. It does not automatically submit another paid job. Check the Puter account before resubmitting. Durable long-running jobs and image/video editing are not included.
+
+### File and photo uploads
+
+Use the single **Attach files** control, then Send. Every attached text/code file,
+PDF, JPEG/PNG/WebP photo, and extracted ZIP is analyzed by Gemini regardless of
+Astra/Deep/house mode. `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) takes priority over
+Gateway/chamber credentials for uploads. It is server-only and sent in a header,
+not in the request URL. With no direct key, the existing Gemini Gateway route can
+still be used. Failures never fall through to blind text chat.
+
+Limits remain six attachments / 3 MB encoded total, text up to 60,000 characters,
+PDF up to 1.5 MB, and photos up to 15 MB before resizing. ZIPs support stored and
+DEFLATE text/code members, with bounded expansion (60,000 bytes / 200 entries);
+unsupported/binary or excessive archives fail visibly instead of truncating.
