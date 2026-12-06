@@ -1,3 +1,4 @@
+import { validateAttachments, type ChatAttachment } from "./chat-attachments";
 import { createServerFn } from "@tanstack/react-start";
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
@@ -27,7 +28,7 @@ export const askChamber = createServerFn({ method: "POST" })
     fallback?: boolean;
     routeHint?: string;
     extra?: string;
-    image?: string;
+    attachments?: ChatAttachment[];
     mode?: string;
   }) => {
     const modeRaw = String(input?.mode || "");
@@ -41,7 +42,7 @@ export const askChamber = createServerFn({ method: "POST" })
       fallback: input?.fallback !== false,
       routeHint: typeof input?.routeHint === "string" ? input.routeHint.slice(0, 400) : "",
       extra: typeof input?.extra === "string" ? input.extra.slice(0, 2000) : "",
-      image: typeof input?.image === "string" && input.image.startsWith("data:image/") ? input.image.slice(0, 1_400_000) : "",
+      attachments: validateAttachments(input?.attachments),
       mode,
     };
   })

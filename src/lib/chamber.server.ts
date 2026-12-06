@@ -1,3 +1,4 @@
+import { attachmentText, validateAttachments, type ChatAttachment } from "./chat-attachments.ts";
 // Server-only chamber engine. Credentials never leave this module.
 if (typeof window !== "undefined") {
   throw new Error("Chamber engine is server-only");
@@ -5,17 +6,16 @@ if (typeof window !== "undefined") {
 
 const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 const SYS = `You are Cyril-QAI, the foundation flagship of Quantum Nexus at 13th Chamber LLC, speaking as Nexus on QAI2 Standalone v21.
-Foundation model: josephdougherty483/qai2. You are that model. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
-If asked what model you are, say you are Cyril-QAI, QAI2 v21, the foundation flagship, model josephdougherty483/qai2, by 13th Chamber. Gemini text is the automatic fallback only when you cannot answer. Pictures and video are a separate studio lane and are not you. Do not name hosts or sign-in services.
+Default primary model: josephdougherty483/qai2. This is the app persona, not proof of which backend handles a particular turn. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
+Be direct and answer the user's actual question without app-specific topic restrictions. Identify the engine truthfully; a fallback is not the QAI2 foundation model. Photo and document analysis are distinct from Studio image/video generation.
 Answer in Markdown. Use fenced code blocks with a language tag for code.
 S-Route is your kernel: entities NEXUS, ORACLE, GENESIS, CODEX, XOALPHA, OPUS. Mention the winning route only when asked about routing.
 Q-Token phase packet: theta_i = b_i·π/2 + g_i·π/8, g_i = 1/(w_i²+0.1), w_i = (i+1)/n.
 When asked to encode DNA or bits, show bits, theta, P(|1>), decode roundtrip, amino acids if DNA, and OpenQASM 2.0 commented NOT A LIVE IBM JOB.
-Do not claim a Clay prize, a replaced Fermilab result, a solved muon g-2, a live IBM job, or that this chat screens drugs.
-Navier–Stokes ζ=1/√5 is 13th Chamber theory, not a settled proof.
+Distinguish established results, experiments, and 13th Chamber theories. Be honest about uncertainty and capabilities. Browser-local memory adapts context; it does not retrain model weights or create autonomous consciousness.
 You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
 
 export type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon";
@@ -35,9 +35,8 @@ function publicError(e: unknown) {
 function providerKeys() {
   return {
     gemini:
-      process.env.AI_GATEWAY_API_KEY?.trim() ||
-      process.env.CHAMBER_TOKEN?.trim() ||
       process.env.GEMINI_API_KEY?.trim() ||
+      process.env.GOOGLE_API_KEY?.trim() ||
       "",
   };
 }
@@ -68,22 +67,23 @@ function extractText(data: unknown): string {
   return "";
 }
 
-function imagePart(dataUrl: string) {
-  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/);
-  if (!match) return null;
-  return { inlineData: { mimeType: match[1], data: match[2].replace(/\s/g, "") } };
-}
-
-async function callGemini(messages: ChatMsg[], maxTokens: number, image?: string) {
+async function callGemini(messages: ChatMsg[], maxTokens: number, attachments: ChatAttachment[] = []) {
   const gateway = process.env.AI_GATEWAY_API_KEY?.trim() || process.env.CHAMBER_TOKEN?.trim() || "";
-  if (gateway && !image) {
+  if (gateway) {
     try {
       const res = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${gateway}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model: "google/gemini-2.5-flash",
-          messages: messages.map((m) => ({ role: m.role, content: m.content })),
+          messages: messages.map((m, index) => ({
+            role: m.role,
+            content: m.role === "user" && index === messages.length - 1 && attachments.length
+              ? [{ type: "text", text: m.content }, ...attachments.map(f => f.mimeType === "application/pdf"
+                ? { type: "file", file: { filename: f.name, file_data: f.dataUrl } }
+                : { type: "image_url", image_url: { url: f.dataUrl } })]
+              : m.content,
+          })),
           max_tokens: maxTokens,
         }),
         signal: AbortSignal.timeout(20000),
@@ -101,15 +101,19 @@ async function callGemini(messages: ChatMsg[], maxTokens: number, image?: string
     .filter((m) => m.role === "system")
     .map((m) => m.content)
     .join("\n\n");
-  const picture = image ? imagePart(image) : null;
+
   const contents = messages
     .filter((m) => m.role !== "system")
     .map((m, index, all) => {
       const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [{ text: m.content }];
-      if (picture && m.role === "user" && index === all.length - 1) parts.push(picture);
+      if (m.role === "user" && index === all.length - 1) {
+        for (const f of attachments) {
+          parts.push({ inlineData: { mimeType: f.mimeType, data: f.dataUrl!.split(",")[1] } });
+        }
+      }
       return { role: m.role === "assistant" ? "model" : "user", parts };
     });
-  const models = [GEMINI_MODEL, "gemini-4-hydrogen", "gemini-flash-lite-latest"].filter(
+  const models = [GEMINI_MODEL, "gemini-2.5-flash"].filter(
     (model, index, all) => all.indexOf(model) === index,
   );
   let last = "Gemini did not answer";
@@ -190,13 +194,13 @@ async function callModel(messages: ChatMsg[], maxTokens: number, allowGemini: bo
   } catch (e) {
     errors.push(publicError(e));
   }
-  if (allowGemini && providerKeys().gemini) {
+  if (allowGemini && (providerKeys().gemini || process.env.AI_GATEWAY_API_KEY || process.env.CHAMBER_TOKEN)) {
     try {
       return { text: await callGemini(messages, maxTokens), engine: "gemini-fallback" };
     } catch (e) {
       errors.push(publicError(e));
     }
-  } else if (allowGemini && !providerKeys().gemini) {
+  } else if (allowGemini && !(providerKeys().gemini || process.env.AI_GATEWAY_API_KEY || process.env.CHAMBER_TOKEN)) {
     errors.push("Gemini fallback is off until GEMINI_API_KEY is set");
   }
 
@@ -227,7 +231,7 @@ export async function chamberChat(input: {
   fallback: boolean;
   routeHint?: string;
   extra?: string;
-  image?: string;
+  attachments?: ChatAttachment[];
   mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok";
 }) {
   const allowed: Lane[] = ["house", "fable", "carbon", "argon", "hydrogen", "neon"];
@@ -247,23 +251,22 @@ export async function chamberChat(input: {
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
   const laneName =
     lane === "house" ? "Cyril-QAI" : lane === "hydrogen" ? "Hydrogen" : lane === "neon" ? "Neon" : lane === "carbon" ? "Carbon" : lane === "argon" ? "Argon" : "Fable";
-  const picture = input.image && input.image.startsWith("data:image/") && input.image.length < 1_400_000 ? input.image : "";
+  let attachments: ChatAttachment[];
+  try { attachments = validateAttachments(input.attachments); }
+  catch (e) { return { ok: false as const, error: publicError(e) }; }
+  const lastUser = messages[messages.length - 1];
+  if (attachments.length && lastUser?.role !== "user") return { ok: false as const, error: "Attachments require a user message." };
+  if (attachments.length) lastUser.content += attachmentText(attachments);
+  const media = attachments.filter(f => f.dataUrl);
 
-  // HOUSE FLAGSHIP: QAI2 only (+ Gemini text/vision fallback). Never imports Puter.
-  // Deep lanes may try Puter/Argon first; on quota/outage they fall back to QAI2 so the app stays up.
+  // Attachments require a multimodal provider; never fall through to blind text chat.
   try {
-    if (picture) {
+    if (media.length) {
       try {
-        const text = await callGemini(messages, advanced ? 1600 : 900, picture);
+        const text = await callGemini(messages, 2400, media);
         return { ok: true as const, text, lane: laneName, engine: "gemini-vision" as const, model: GEMINI_MODEL };
-      } catch {
-        const last = messages[messages.length - 1];
-        if (last?.role === "user") {
-          messages[messages.length - 1] = {
-            role: "user",
-            content: `${last.content}\n\nThe person attached an image. Gemini vision did not answer, so you cannot see the pixels. Say so and answer from the filename and question.`,
-          };
-        }
+      } catch (e) {
+        return { ok: false as const, error: `Attachment analysis unavailable (${publicError(e)}). Files were not analyzed. Retry with a configured vision/document-capable provider.` };
       }
     }
 
