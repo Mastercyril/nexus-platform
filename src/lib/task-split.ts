@@ -27,7 +27,7 @@ export function splitJob(raw: string): TaskStep[] {
       id: `s${i + 1}`,
       title: part.slice(0, 80),
       lane,
-      detail: lane === "argon" ? "Heavy. One Argon call, then stop." : lane === "studio" ? "Astra directs Puter media. Does not call QAI." : "Short QAI turn.",
+      detail: lane === "argon" ? "Heavy. One Argon call, then stop." : lane === "studio" ? "Gemini creates media via Puter. Does not call QAI." : "Short QAI turn.",
     };
   });
 }

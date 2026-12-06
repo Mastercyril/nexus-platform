@@ -164,7 +164,7 @@ export const makeImage = createServerFn({ method: "POST" })
       return await generateStudioImage(data.prompt);
     } catch (error) {
       const failure = error as { name?: string; code?: string };
-      console.error("Astra media module failure", { name: failure?.name, code: failure?.code });
+      console.error("Gemini media module failure", { name: failure?.name, code: failure?.code });
       return { ok: false as const, error: "Picture did not finish. QAI chat is unchanged." };
     }
   });
@@ -178,7 +178,7 @@ export const makeVideo = createServerFn({ method: "POST" })
       return await generateStudioVideo(data.prompt);
     } catch (error) {
       const failure = error as { name?: string; code?: string };
-      console.error("Astra media module failure", { name: failure?.name, code: failure?.code });
+      console.error("Gemini media module failure", { name: failure?.name, code: failure?.code });
       return { ok: false as const, error: "Video did not finish. QAI chat is unchanged." };
     }
   });

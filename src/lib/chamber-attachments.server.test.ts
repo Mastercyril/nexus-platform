@@ -94,3 +94,31 @@ test('invalid attachment rejected before any provider call', async () => {
   const result = await chamberChat({ messages, fallback: true, attachments: [{ ...image, dataUrl: 'broken' }] });
   assert.equal(result.ok, false);
 });
+
+test('uploads use a current dedicated Gemini model without altering house fallback configuration', async () => {
+  process.env.GEMINI_API_KEY = 'test-analysis-key';
+  delete process.env.GEMINI_ANALYSIS_MODEL;
+  process.env.GEMINI_MODEL = 'old-house-model';
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent');
+    assert.equal(new Headers(options?.headers).get('x-goog-api-key'), 'test-analysis-key');
+    return Response.json({ candidates: [{ content: { parts: [{ text: 'The photo shows a balloon.' }] } }] });
+  };
+  const result = await chamberChat({ messages, fallback: false, attachments: [image] });
+  assert.ok(result.ok);
+  assert.equal(result.model, 'gemini-3.5-flash');
+});
+
+test('upload-model override is respected and an unavailable model never claims analysis', async () => {
+  process.env.GEMINI_API_KEY = 'test-analysis-key';
+  process.env.GEMINI_ANALYSIS_MODEL = 'gemini-3.5-flash';
+  let calls = 0;
+  globalThis.fetch = async url => {
+    calls++;
+    assert.match(String(url), /gemini-3.5-flash:generateContent$/);
+    return Response.json({ error: { message: 'unavailable' } }, { status: 404 });
+  };
+  const result = await chamberChat({ messages, fallback: true, attachments: [pdf] });
+  assert.equal(result.ok, false);
+  assert.equal(calls, 1);
+});
