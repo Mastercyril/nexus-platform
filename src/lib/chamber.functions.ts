@@ -162,7 +162,9 @@ export const makeImage = createServerFn({ method: "POST" })
       const { generateStudioImage } = await import("./media-lane.server");
       if (!data.prompt.trim()) return { ok: false as const, error: "Say what to draw." };
       return await generateStudioImage(data.prompt);
-    } catch {
+    } catch (error) {
+      const failure = error as { name?: string; code?: string };
+      console.error("Astra media module failure", { name: failure?.name, code: failure?.code });
       return { ok: false as const, error: "Picture did not finish. QAI chat is unchanged." };
     }
   });
@@ -174,7 +176,9 @@ export const makeVideo = createServerFn({ method: "POST" })
       const { generateStudioVideo } = await import("./media-lane.server");
       if (!data.prompt.trim()) return { ok: false as const, error: "Say what the clip should show." };
       return await generateStudioVideo(data.prompt);
-    } catch {
+    } catch (error) {
+      const failure = error as { name?: string; code?: string };
+      console.error("Astra media module failure", { name: failure?.name, code: failure?.code });
       return { ok: false as const, error: "Video did not finish. QAI chat is unchanged." };
     }
   });
