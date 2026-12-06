@@ -22,6 +22,7 @@ function astraMcpUrl() {
 function astraToken() {
   return (
     process.env.ASTRA_MCP_TOKEN ||
+    process.env.ASTRA_TOKEN ||
     process.env.ASTRA_BEARER ||
     process.env.PUTER_ASTRA_TOKEN ||
     ""
