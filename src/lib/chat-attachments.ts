@@ -3,9 +3,17 @@ export type ChatAttachment = { name: string; mimeType: string; text?: string; da
 export const MAX_ATTACHMENTS = 6;
 export const MAX_ATTACHMENT_PAYLOAD = 3_000_000;
 export const MAX_TEXT_LENGTH = 60_000;
-export const ATTACHMENT_ACCEPT = '.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.py,.html,.css,.xml,.yaml,.yml,.qasm,.log,.pdf,image/jpeg,image/png,image/webp';
+export const ATTACHMENT_ACCEPT =
+  '.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.py,.html,.css,.xml,.yaml,.yml,.qasm,.log,.pdf,.zip,image/jpeg,image/png,image/webp,application/zip';
 const TEXT_EXTENSION = /\.(txt|md|json|csv|js|ts|tsx|jsx|py|html|css|xml|yaml|yml|qasm|log)$/i;
-const BINARY_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const BINARY_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+  'application/zip',
+  'application/x-zip-compressed',
+];
 
 export function validateAttachments(value: unknown): ChatAttachment[] {
   if (value === undefined) return [];
@@ -63,7 +71,52 @@ export async function prepareAttachment(file: File): Promise<ChatAttachment> {
     if (file.size > 240_000) throw new Error(`${file.name}: text file is too large.`);
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
     out = { name: file.name, mimeType: 'text/plain', text };
-  } else { throw new Error(`${file.name}: use a text/code file, PDF, JPEG, PNG, or WebP.`); }
+  } else if (
+    file.type === 'application/zip' ||
+    file.type === 'application/x-zip-compressed' ||
+    /\.zip$/i.test(file.name)
+  ) {
+    if (file.size > 2_500_000) throw new Error(`${file.name}: ZIP exceeds 2.5 MB.`);
+    // Best-effort: pull store-compressed text members so code/docs inside zips can be read.
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const texts: string[] = [];
+    let offset = 0;
+    const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    while (offset + 30 <= buf.length) {
+      if (view.getUint32(offset, true) !== 0x04034b50) break;
+      const method = view.getUint16(offset + 8, true);
+      const compSize = view.getUint32(offset + 18, true);
+      const nameLen = view.getUint16(offset + 26, true);
+      const extraLen = view.getUint16(offset + 28, true);
+      const nameStart = offset + 30;
+      const name = new TextDecoder().decode(buf.subarray(nameStart, nameStart + nameLen));
+      const dataStart = nameStart + nameLen + extraLen;
+      const dataEnd = dataStart + compSize;
+      if (dataEnd > buf.length) break;
+      if (method === 0 && TEXT_EXTENSION.test(name) && !name.endsWith('/')) {
+        try {
+          const body = new TextDecoder('utf-8', { fatal: false }).decode(buf.subarray(dataStart, dataEnd));
+          if (body.trim()) texts.push(`--- ${name} ---\n${body.slice(0, 20_000)}`);
+        } catch {
+          /* skip binary-ish */
+        }
+      }
+      offset = dataEnd;
+      if (texts.join('\n').length > MAX_TEXT_LENGTH) break;
+    }
+    if (!texts.length) {
+      throw new Error(
+        `${file.name}: no readable text/code files found inside (store-method .txt/.md/.js/.py etc.). Unzip and attach those files directly.`,
+      );
+    }
+    out = {
+      name: file.name,
+      mimeType: 'text/plain',
+      text: `ZIP archive ${file.name} (extracted text members):\n\n${texts.join('\n\n')}`.slice(0, MAX_TEXT_LENGTH),
+    };
+  } else {
+    throw new Error(`${file.name}: use a text/code file, PDF, JPEG, PNG, WebP, or ZIP of text/code.`);
+  }
   return validateAttachments([out])[0];
 }
 

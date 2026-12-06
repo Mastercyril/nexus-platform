@@ -2,10 +2,19 @@ import { validateAttachments, type ChatAttachment } from "./chat-attachments";
 import { createServerFn } from "@tanstack/react-start";
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
-type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon";
+type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon" | "astra";
 
 function asLane(value: unknown, deep: boolean): Lane {
-  if (value === "fable" || value === "carbon" || value === "argon" || value === "hydrogen" || value === "neon" || value === "house") return value;
+  if (
+    value === "fable" ||
+    value === "carbon" ||
+    value === "argon" ||
+    value === "hydrogen" ||
+    value === "neon" ||
+    value === "house" ||
+    value === "astra"
+  )
+    return value;
   return deep ? "carbon" : "house";
 }
 
@@ -32,9 +41,29 @@ export const askChamber = createServerFn({ method: "POST" })
     mode?: string;
   }) => {
     const modeRaw = String(input?.mode || "");
-    const mode = (["fast", "deep", "math", "research", "task", "code", "game", "grok"].includes(modeRaw)
+    const mode = ([
+      "fast",
+      "deep",
+      "math",
+      "research",
+      "task",
+      "code",
+      "game",
+      "grok",
+      "supreme",
+    ].includes(modeRaw)
       ? modeRaw
-      : undefined) as "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok" | undefined;
+      : undefined) as
+      | "fast"
+      | "deep"
+      | "math"
+      | "research"
+      | "task"
+      | "code"
+      | "game"
+      | "grok"
+      | "supreme"
+      | undefined;
     return {
       messages: asMessages(input?.messages),
       deep: !!input?.deep,

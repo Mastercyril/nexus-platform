@@ -18,8 +18,17 @@ When asked to encode DNA or bits, show bits, theta, P(|1>), decode roundtrip, am
 Distinguish established results, experiments, and 13th Chamber theories. Be honest about uncertainty and capabilities. Browser-local memory adapts context; it does not retrain model weights or create autonomous consciousness.
 You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
 
-export type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon";
-export type Engine = "qai2-v21" | "gemini-fallback" | "gemini-vision" | "puter-argon" | "puter-fable" | "puter-genesis" | "colab-backup" | "grok-bot-qai2";
+export type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon" | "astra";
+export type Engine =
+  | "qai2-v21"
+  | "gemini-fallback"
+  | "gemini-vision"
+  | "puter-argon"
+  | "puter-fable"
+  | "puter-genesis"
+  | "colab-backup"
+  | "grok-bot-qai2"
+  | "astra-6.2";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
@@ -234,7 +243,7 @@ export async function chamberChat(input: {
   attachments?: ChatAttachment[];
   mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok";
 }) {
-  const allowed: Lane[] = ["house", "fable", "carbon", "argon", "hydrogen", "neon"];
+  const allowed: Lane[] = ["house", "fable", "carbon", "argon", "hydrogen", "neon", "astra"];
   const lane: Lane = allowed.includes(input.lane as Lane)
     ? (input.lane as Lane)
     : input.deep
@@ -250,7 +259,19 @@ export async function chamberChat(input: {
     .join("\n\n");
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
   const laneName =
-    lane === "house" ? "Cyril-QAI" : lane === "hydrogen" ? "Hydrogen" : lane === "neon" ? "Neon" : lane === "carbon" ? "Carbon" : lane === "argon" ? "Argon" : "Fable";
+    lane === "house"
+      ? "Cyril-QAI"
+      : lane === "hydrogen"
+        ? "Hydrogen"
+        : lane === "neon"
+          ? "Neon"
+          : lane === "carbon"
+            ? "Carbon"
+            : lane === "argon"
+              ? "Argon"
+              : lane === "astra"
+                ? "QAI SUPREME MORE"
+                : "Deep Assist";
   let attachments: ChatAttachment[];
   try { attachments = validateAttachments(input.attachments); }
   catch (e) { return { ok: false as const, error: publicError(e) }; }
@@ -302,8 +323,68 @@ export async function chamberChat(input: {
     }
 
 
-    // Gemini 4 lanes only when the person picked one. House QAI2 is never mixed in.
+    // QAI SUPREME MORE — Astra 6.2 via dedicated MCP worker (streamable Puter).
+    if (lane === "astra") {
+      try {
+        const { runAstra, astraConfigured } = await import("./engines/astra-mcp");
+        if (!astraConfigured()) throw new Error("Astra MCP token is not configured");
+        const userText = history
+          .filter((m) => m.role === "user")
+          .map((m) => m.content)
+          .slice(-4)
+          .join("\n\n");
+        const prompt = [input.extra, input.routeHint, userText].filter(Boolean).join("\n\n") || "Continue.";
+        const astra = await runAstra({
+          prompt,
+          system: sys,
+          reasoning_effort: input.mode === "research" || input.deep ? "xhigh" : "high",
+        });
+        return {
+          ok: true as const,
+          text: astra.text,
+          lane: laneName,
+          engine: "astra-6.2" as const,
+          model: astra.model,
+        };
+      } catch (e) {
+        return {
+          ok: false as const,
+          error: `QAI SUPREME MORE (Astra) did not answer (${publicError(e)}).`,
+        };
+      }
+    }
+
+    // Deep Assist auto-routes secondary work. House QAI2 is never mixed in.
     if (lane !== "house") {
+      // Prefer Puter/Argon deep path when configured, else Gemini lanes.
+      try {
+        const { runPuterLane, puterConfigured } = await import("./engines/puter-lanes");
+        if (puterConfigured()) {
+          const userText = history.filter((m) => m.role === "user").map((m) => m.content).slice(-3).join("\n\n");
+          const prompt = [input.extra, input.routeHint, userText].filter(Boolean).join("\n\n") || "Continue.";
+          const puterLane =
+            lane === "argon" || input.mode === "research" || input.mode === "deep"
+              ? "argon"
+              : lane === "carbon" || input.mode === "math"
+                ? "carbon"
+                : "fable";
+          const secondary = await runPuterLane({
+            lane: puterLane,
+            prompt,
+            mode: (input.mode as "fast" | "deep" | "math" | "research" | "task" | "code" | "game") || "deep",
+          });
+          return {
+            ok: true as const,
+            text: secondary.text,
+            lane: laneName,
+            engine: secondary.engine as Engine,
+            model: secondary.model,
+          };
+        }
+      } catch {
+        // fall through to Gemini lanes
+      }
+
       const gemLane = lane === "neon" ? "neon" : lane === "hydrogen" || lane === "fable" ? "hydrogen" : lane === "argon" ? "argon" : "carbon";
       try {
         const { runGeminiLane, geminiLanesReady } = await import("./engines/gemini-lanes");
@@ -322,7 +403,7 @@ export async function chamberChat(input: {
       } catch (e) {
         return {
           ok: false as const,
-          error: `That lane did not answer (${publicError(e)}). QAI chat was not called.`,
+          error: `Deep Assist did not answer (${publicError(e)}). QAI chat was not called.`,
         };
       }
     }

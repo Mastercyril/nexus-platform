@@ -29,8 +29,8 @@ import {
 type Role = "user" | "assistant";
 type Msg = { id: string; role: Role; content: string; meta?: string; image?: string; video?: string; lane?: "studio" };
 type FileChip = ChatAttachment;
-type RouteMode = "fast" | "deep" | "math" | "research" | "grok";
-type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon";
+type RouteMode = "fast" | "deep" | "math" | "research" | "grok" | "supreme";
+type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon" | "astra";
 type Session = { id: number; title: string; turns: { role: Role; text: string }[] };
 
 const QUANTUM = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/quantum/";
@@ -51,6 +51,7 @@ const MODE_HINT: Record<RouteMode, string> = {
   math: "Show every step, then the final answer with units.",
   research: "Give findings, what to check, and what is unverified.",
   grok: "Grok-bot mode on QAI2: multi-step agent answers with your josephdougherty483/qai2 model.",
+  supreme: "QAI SUPREME MORE — Astra 6.2 full capability. Use maximum reasoning and complete the task end to end.",
 };
 
 function uid() {
@@ -422,7 +423,9 @@ export function NexusApp() {
 
   function pickLane(opts?: { lane?: Lane; deep?: boolean; mode?: RouteMode }): Lane {
     if (opts?.lane) return opts.lane;
-    // Everyday chat is QAI v21. Deep and assist are the only automatic Gemini lanes.
+    // Everyday chat is QAI v21 (house). Deep Assist auto-picks the right secondary model.
+    // QAI SUPREME MORE is explicit Astra 6.2.
+    if (opts?.mode === "supreme") return "astra";
     if (assist) return "fable";
     if (opts?.deep || deep) return "argon";
     return "house";
@@ -567,16 +570,25 @@ export function NexusApp() {
       const gate = scoreText(q, out.text);
       const eng = (out as { engine?: string }).engine || "";
       const engLabel =
-        eng === "grok-bot-qai2"
-          ? "Grok bot · QAI2"
-          : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
-            ? "Puter secondary"
-            : eng === "gemini-fallback" || eng === "gemini-vision"
-              ? "Gemini fallback"
-              : eng === "colab-backup"
-                ? "Colab backup"
-                : "QAI2 house";
-      const who = lane === "house" ? "Cyril-QAI" : lane === "hydrogen" ? "Hydrogen" : lane === "neon" ? "Neon" : lane === "carbon" ? "Carbon" : lane === "argon" ? "Argon" : out.lane;
+        eng === "astra-6.2"
+          ? "Astra 6.2"
+          : eng === "grok-bot-qai2"
+            ? "Grok bot · QAI2"
+            : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
+              ? "Deep Assist"
+              : eng === "gemini-fallback" || eng === "gemini-vision"
+                ? "Deep Assist"
+                : eng === "colab-backup"
+                  ? "Colab backup"
+                  : "QAI2 house";
+      const who =
+        lane === "house"
+          ? "Cyril-QAI"
+          : lane === "astra"
+            ? "QAI SUPREME MORE"
+            : lane === "fable" || lane === "argon" || lane === "carbon" || lane === "hydrogen" || lane === "neon"
+              ? "Deep Assist"
+              : out.lane;
       const meta = `QAI2 v21 · ${who} · ${engLabel} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
       const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
       setMessages((m) => [...m, reply]);
@@ -925,12 +937,37 @@ export function NexusApp() {
               <MenuBtn onClick={() => askStudio("video")}>Create video</MenuBtn>
               <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Argon takes the heavy steps</MenuBtn>
             </Group>
-            <Group title="LANES">
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Say what you can do in one line.", [], { lane: "hydrogen", label: "hydrogen" }); }}>Hydrogen · fast</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Give a tight plan.", [], { lane: "neon", label: "neon" }); }}>Neon · frontier</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work the hard version.", [], { lane: "carbon", label: "carbon" }); }}>Carbon · deep</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Do the heavy work.", [], { lane: "argon", label: "argon" }); }}>Argon · heavy</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Assist on this.", [], { lane: "fable", label: "fable" }); }}>Fable · deep assist</MenuBtn>
+            <Group title="AI">
+              <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">
+                Deep Assist auto-picks the right model for the task. QAI SUPREME MORE is Astra 6.2 with full capability.
+              </p>
+              <MenuBtn
+                onClick={() => {
+                  setMenu(false);
+                  void runTurn(text || "Assist on this end to end.", [], {
+                    lane: "fable",
+                    label: "deep-assist",
+                    mode: "deep",
+                    extra: "Deep Assist: automatically choose the best approach for this task and complete it.",
+                  });
+                }}
+              >
+                Deep Assist
+              </MenuBtn>
+              <MenuBtn
+                onClick={() => {
+                  setMenu(false);
+                  setMode("supreme");
+                  void runTurn(text || "Work this at full capability.", [], {
+                    lane: "astra",
+                    label: "QAI SUPREME MORE",
+                    mode: "supreme",
+                    extra: MODE_HINT.supreme,
+                  });
+                }}
+              >
+                QAI SUPREME MORE · Astra 6.2
+              </MenuBtn>
             </Group>
             <Group title="VOICE">
               <MenuBtn on={speakOn} onClick={() => { setSpeakOn((v) => !v); if (speakOn) window.speechSynthesis?.cancel(); }}>Read aloud: {speakOn ? "on" : "off"}</MenuBtn>
@@ -943,7 +980,7 @@ export function NexusApp() {
               <MenuBtn onClick={() => { personCode(); setMenu(false); }}>My memory code</MenuBtn>
             </Group>
             <Group title="ROUTE">
-              <MenuBtn onClick={() => { const order: RouteMode[] = ["fast", "deep", "math", "research", "grok"]; const next = order[(order.indexOf(mode) + 1) % order.length]; setMode(next); ping("Route: " + next); }}>Route: {mode}</MenuBtn>
+              <MenuBtn onClick={() => { const order: RouteMode[] = ["fast", "deep", "math", "research", "grok", "supreme"]; const next = order[(order.indexOf(mode) + 1) % order.length]; setMode(next); ping("Route: " + next); }}>Route: {mode}</MenuBtn>
             </Group>
             <Group title="S-ROUTE">
               <div className="rounded-lg border border-line bg-bg px-2.5 py-2">
