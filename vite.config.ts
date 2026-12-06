@@ -1,4 +1,5 @@
-import { readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -171,8 +172,17 @@ export default defineConfig(({ command, isPreview }) => ({
       ? [
           nitro({
             preset: "vercel",
-            // The Node SDK reads its VM bundle from disk at runtime.
-            traceDeps: ["@heyputer/puter.js*"],
+            // VM-loaded SDK code is invisible to dependency tracing: include
+            // the exact published bundle explicitly, without the login helper.
+            hooks: {
+              compiled(nitro) {
+                const require = createRequire(import.meta.url);
+                const sdk = join(nitro.options.output.serverDir, "node_modules/@heyputer/puter.js");
+                mkdirSync(join(sdk, "dist"), { recursive: true });
+                copyFileSync(require.resolve("@heyputer/puter.js/dist/puter.cjs"), join(sdk, "dist/puter.cjs"));
+                copyFileSync(require.resolve("@heyputer/puter.js/package.json"), join(sdk, "package.json"));
+              },
+            },
             // Auto-registers server/middleware/* (the PWA install page +
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
