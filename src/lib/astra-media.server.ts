@@ -1,5 +1,5 @@
 // Server-only Astra-directed media. Never invokes house QAI or AI Gateway.
-import { init } from "@heyputer/puter.js/src/init.cjs";
+import { initPuterMedia } from "./puter-node.server.ts";
 import { astraConfigured, runAstra } from "./engines/astra-mcp.ts";
 
 if (typeof window !== "undefined") throw new Error("Astra media is server-only");
@@ -57,13 +57,7 @@ async function generate(kind: AstraMediaKind, prompt: string, token: string): Pr
   });
   const visualPrompt = brief.text.trim();
   if (!visualPrompt || visualPrompt.length > 800) return { ok: false, error: "Astra did not return a usable visual brief. No Puter generation was started." };
-  // init creates an isolated SDK instance per request; no shared setAuthToken state.
-  const puter = init();
-  // Disposable server calls must not start identity probes or socket sessions.
-  puter.socketEnabled = false;
-  // v2.6.5 opens its filesystem socket during init, before options can change.
-  (puter.fs as unknown as { socket?: { disconnect(): void } }).socket?.disconnect();
-  puter.setAuthToken(token);
+  const puter = initPuterMedia(token);
   const result = kind === "image"
     ? await puter.ai.txt2img(visualPrompt, { model: IMAGE_MODEL, quality: "low" })
     : await puter.ai.txt2vid(visualPrompt, { model: VIDEO_MODEL, seconds: 5, size: "1280x720" });

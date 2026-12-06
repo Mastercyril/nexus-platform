@@ -33,7 +33,7 @@ Mode `grok` is **your** Grok-bot on **QAI2** (`josephdougherty483/qai2`). Same f
 
 ### Astra image and video creation
 
-Use **Create image / Create video**, the media prompt above chat, or `/pic` and `/video`. No separate Studio application, production service, or AI Gateway key is required. Regular QAI chat remains independent while media renders; generated messages are excluded from its context and memory. The internal `studio` history tag remains for compatibility.
+Use the single **Create image / Create video** button pair and media prompt above chat, or `/pic` and `/video`. Duplicate creation controls are removed from Options and the chat composer. No separate Studio application, production service, or AI Gateway key is required. Regular QAI chat remains independent while media renders; generated messages are excluded from its context and memory. The internal `studio` history tag remains for compatibility.
 
 Astra 6.2 prepares the visual brief through the existing MCP connection (`ASTRA_BEARER`, with existing legacy aliases). Puter.js renders the result using the server-only `PUTER_API_TOKEN`. These are different credentials; the MCP bearer is never sent to Puter and the Puter token is never sent to Astra. `PUTER_MEDIA_TOKEN` is no longer used. Nothing is stored in browser environment variables or returned to the client except the media result/model or a sanitized error.
 

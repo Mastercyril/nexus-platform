@@ -925,13 +925,8 @@ export function NexusApp() {
         </div>
         {menu && (
           <div className="absolute left-3 top-full z-50 max-h-[70vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
-            <Group title="ASTRA MEDIA">
-              <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">Astra-directed pictures and clips via Puter. Uses Puter credits, not QAI or Gateway.</p>
-              <MenuBtn onClick={() => askStudio("image")}>Create image</MenuBtn>
-              <MenuBtn onClick={() => askStudio("video")}>Create video</MenuBtn>
-              <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Argon takes the heavy steps</MenuBtn>
-            </Group>
             <Group title="AI">
+              <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Argon takes the heavy steps</MenuBtn>
               <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">
                 Deep Assist auto-picks the right model for the task. QAI SUPREME MORE is Astra 6.2 with full capability.
               </p>
@@ -1112,12 +1107,6 @@ export function NexusApp() {
           <IconBtn label={listening ? "Listening" : "Voice input"} onClick={() => listen("composer")}>
             <Mic className={`size-[18px] ${listening ? "text-accent" : ""}`} />
           </IconBtn>
-          <button type="button" className="mb-0.5 h-9 shrink-0 rounded-full px-2.5 text-[12px] font-semibold text-accent" onClick={() => askStudio("image")}>
-            Picture
-          </button>
-          <button type="button" className="mb-0.5 h-9 shrink-0 rounded-full px-2.5 text-[12px] font-semibold text-accent" onClick={() => askStudio("video")}>
-            Video
-          </button>
           <IconBtn label="Face to face with Q" onClick={() => setFace(true)}>
             <Video className="size-[18px]" />
           </IconBtn>
@@ -1195,8 +1184,8 @@ export function NexusApp() {
                   </button>
                 )}
                 {step.lane === "studio" && (
-                  <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => askStudio("image")}>
-                    Create with Astra
+                  <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => { setStudioDraft(step.title); setPlan([]); }}>
+                    Use media prompt
                   </button>
                 )}
               </li>
