@@ -69,16 +69,23 @@ test("studio calls only Vercel AI Gateway with AI_GATEWAY_API_KEY", async () => 
   assert.equal(seen.length, 1);
 });
 
-test("Vercel OIDC token is the gateway fallback and is not a QAI key", async () => {
+test("Vercel OIDC token starts a video job and does not call QAI", async () => {
   quiet();
   process.env.VERCEL_OIDC_TOKEN = "oidc-secret";
-  globalThis.fetch = async (_input, init) => {
+  globalThis.fetch = async (input, init) => {
+    assert.equal(String(input), "https://ai-gateway.vercel.sh/v4/ai/video-model/start");
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer oidc-secret");
-    return new Response(JSON.stringify({ video: { url: "https://example.com/clip.mp4" } }), { status: 200 });
+    assert.equal(new Headers(init?.headers).get("ai-model-id"), "google/veo-3.1-fast-generate-001");
+    return new Response(JSON.stringify({ operation: "job_12345678" }), { status: 200 });
   };
   const video = await generateStudioVideo("a moving balloon");
-  assert.equal(video.ok, true);
-  if (video.ok && !("pending" in video && video.pending)) assert.equal(video.url, "https://example.com/clip.mp4");
+  assert.deepEqual(video, {
+    ok: true,
+    pending: true,
+    requestId: "job_12345678",
+    model: "google/veo-3.1-fast-generate-001",
+    engine: "studio-gateway",
+  });
 });
 
 for (const status of [401, 402, 403]) {

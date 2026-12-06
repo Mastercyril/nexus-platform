@@ -138,6 +138,18 @@ export const makeImage = createServerFn({ method: "POST" })
     }
   });
 
+export const pollVideo = createServerFn({ method: "POST" })
+  .validator((input: { requestId?: string }) => ({ requestId: String(input?.requestId || "").slice(0, 1800) }))
+  .handler(async ({ data }) => {
+    try {
+      const { pollStudioVideo } = await import("./media-lane.server");
+      if (!data.requestId.trim()) return { ok: false as const, error: "Missing clip id" };
+      return await pollStudioVideo(data.requestId);
+    } catch {
+      return { ok: false as const, error: "Video lane is unavailable. Chat is unchanged." };
+    }
+  });
+
 export const makeVideo = createServerFn({ method: "POST" })
   .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
   .handler(async ({ data }) => {

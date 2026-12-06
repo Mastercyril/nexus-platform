@@ -7,7 +7,7 @@ if (typeof window !== "undefined") {
 
 const GATEWAY = "https://ai-gateway.vercel.sh/v1";
 const IMAGE_MODEL = "google/gemini-2.5-flash-image";
-const VIDEO_MODEL = "google/veo-3.1-fast";
+const VIDEO_MODEL = "google/veo-3.1-fast-generate-001";
 
 export type StudioImage =
   | { ok: true; url: string; model: string; engine: "studio-gateway"; pending?: false }
@@ -83,28 +83,48 @@ async function gatewayImage(prompt: string, key: string): Promise<StudioImage> {
   return { ok: false, error: "Vercel AI Gateway returned no picture. Chat was not called." };
 }
 
+function operationId(operation: unknown) {
+  if (typeof operation === "string" && /^[A-Za-z0-9_.:-]{8,160}$/.test(operation)) return operation;
+  if (operation && typeof operation === "object") {
+    const packed = JSON.stringify(operation);
+    if (packed.length >= 8 && packed.length <= 1800) return packed;
+  }
+  return "";
+}
+
+function videoUrl(videos: { type?: string; url?: string; base64?: string }[] | undefined) {
+  const first = videos?.[0];
+  if (!first) return "";
+  if (first.url && first.url.startsWith("https://")) return first.url;
+  if (first.base64) return `data:video/mp4;base64,${first.base64}`;
+  return "";
+}
+
 async function gatewayVideo(prompt: string, key: string): Promise<StudioVideo> {
-  const response = await fetch(`${GATEWAY}/videos/generations`, {
+  const response = await fetch("https://ai-gateway.vercel.sh/v4/ai/video-model/start", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: VIDEO_MODEL, prompt, duration: 6, aspect_ratio: "16:9" }),
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${key}`,
+      "ai-gateway-protocol-version": "0.0.1",
+      "ai-video-model-specification-version": "4",
+      "ai-model-id": VIDEO_MODEL,
+    },
+    body: JSON.stringify({ prompt, duration: 6, aspectRatio: "16:9" }),
     signal: AbortSignal.timeout(12000),
   });
   const data = (await response.json().catch(() => ({}))) as {
     error?: { message?: string } | string;
+    operation?: unknown;
     id?: string;
-    request_id?: string;
-    data?: { url?: string }[];
-    video?: { url?: string };
+    videos?: { type?: string; url?: string; base64?: string }[];
   };
   const errText = typeof data.error === "string" ? data.error : data.error?.message || "";
   if (!response.ok) return { ok: false, error: contained(response.status, errText, key) };
-  const url = data.video?.url || data.data?.[0]?.url || "";
-  if (url.startsWith("https://")) return { ok: true, url, model: VIDEO_MODEL, engine: "studio-gateway" };
-  const requestId = data.request_id || data.id || "";
-  if (!/^[A-Za-z0-9_.:-]{8,160}$/.test(requestId)) {
-    return { ok: false, error: "Vercel AI Gateway did not start the clip. Chat was not called." };
-  }
+  const ready = videoUrl(data.videos);
+  if (ready) return { ok: true, url: ready, model: VIDEO_MODEL, engine: "studio-gateway" };
+  const requestId = operationId(data.operation) || (typeof data.id === "string" ? data.id : "");
+  if (!requestId) return { ok: false, error: "Vercel AI Gateway did not start the clip. Chat was not called." };
   return { ok: true, pending: true, requestId, model: VIDEO_MODEL, engine: "studio-gateway" };
 }
 
@@ -134,31 +154,41 @@ export async function generateStudioVideo(promptRaw: string): Promise<StudioVide
 
 export async function pollStudioVideo(requestIdRaw: string): Promise<StudioVideo> {
   const requestId = requestIdRaw.trim();
-  if (!/^[A-Za-z0-9_.:-]{8,160}$/.test(requestId)) {
+  let operation: unknown = requestId;
+  if (requestId.startsWith("{")) {
+    try { operation = JSON.parse(requestId); } catch { return { ok: false, error: "That studio clip id is not valid. Chat was not called." }; }
+  } else if (!/^[A-Za-z0-9_.:-]{8,160}$/.test(requestId)) {
     return { ok: false, error: "That studio clip id is not valid. Chat was not called." };
   }
   const key = gatewayKey();
   if (!key) return missingKey();
   try {
-    const response = await fetch(`${GATEWAY}/videos/${encodeURIComponent(requestId)}`, {
-      headers: { Authorization: `Bearer ${key}` },
+    const response = await fetch(`${GATEWAY.replace(/\/v1$/, "")}/v4/ai/video-model/status`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${key}`,
+        "ai-gateway-protocol-version": "0.0.1",
+        "ai-video-model-specification-version": "4",
+        "ai-model-id": VIDEO_MODEL,
+      },
+      body: JSON.stringify({ operation }),
       signal: AbortSignal.timeout(8000),
     });
     const data = (await response.json().catch(() => ({}))) as {
       status?: string;
       model?: string;
-      video?: { url?: string };
-      data?: { url?: string }[];
+      videos?: { type?: string; url?: string; base64?: string }[];
       error?: { message?: string } | string;
     };
     const errText = typeof data.error === "string" ? data.error : data.error?.message || "";
     if (!response.ok) return { ok: false, error: contained(response.status, errText, key) };
-    const url = data.video?.url || data.data?.[0]?.url || "";
     const status = (data.status || "").toLowerCase();
-    if (url.startsWith("https://") && (status === "done" || status === "completed" || status === "succeeded" || !status)) {
+    const url = videoUrl(data.videos);
+    if (url && (status === "completed" || status === "done" || status === "succeeded" || !status)) {
       return { ok: true, url, model: data.model || VIDEO_MODEL, engine: "studio-gateway" };
     }
-    if (status === "failed" || status === "expired") {
+    if (status === "failed" || status === "expired" || status === "error") {
       return { ok: false, error: "Vercel AI Gateway could not finish that clip. Chat was not called." };
     }
     return { ok: true, pending: true, requestId, model: data.model || VIDEO_MODEL, engine: "studio-gateway" };

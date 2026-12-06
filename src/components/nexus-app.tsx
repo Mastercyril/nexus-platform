@@ -1,7 +1,7 @@
 import { ATTACHMENT_ACCEPT, prepareAttachment, validateAttachments, type ChatAttachment } from "@/lib/chat-attachments";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
-import { askChamber, makeImage, makeVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { askChamber, makeImage, makeVideo, pollVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
@@ -690,8 +690,14 @@ export function NexusApp() {
     setStudioBusy(true);
     setMessages((m) => [...m, { id: uid(), role: "user", lane: "studio", content: `Create video: ${prompt}` }]);
     try {
-      const out = await makeVideo({ data: { prompt } });
+      let out = await makeVideo({ data: { prompt } });
+      const started = Date.now();
+      while (out.ok && "pending" in out && out.pending && out.requestId && Date.now() - started < 110000) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        out = await pollVideo({ data: { requestId: out.requestId } });
+      }
       if (!out.ok) throw new Error(out.error);
+      if (!("url" in out) || !out.url) throw new Error("The clip is still rendering. Chat was not called. Try the same prompt again in a moment.");
       setMessages((m) => [...m, {
         id: uid(), role: "assistant", lane: "studio", content: `Clip from: ${prompt}`,
         meta: `Studio · video · ${out.model}`, video: out.url,
