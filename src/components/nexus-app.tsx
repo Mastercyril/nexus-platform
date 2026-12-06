@@ -596,8 +596,8 @@ export function NexusApp() {
     } catch (e) {
       const stopped = e instanceof DOMException && e.name === "AbortError";
       const rawMsg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
-      const msg = /failed to fetch|network|abort/i.test(rawMsg)
-        ? "QAI did not answer in time. Chat is still here. Try again, or turn on Gemini fallback in Settings. Pictures and video stay on their own buttons."
+      const msg = /failed to fetch|network|abort|\b40[123]\b/i.test(rawMsg)
+        ? "QAI did not answer in time. Chat is still here. Try again. Pictures and video stay on their own buttons."
         : rawMsg;
       setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v21" }]);
     } finally {
@@ -669,9 +669,10 @@ export function NexusApp() {
 
   function studioMessage(error: unknown) {
     const message = error instanceof Error ? error.message : "";
-    return /^(Studio |Hydrogen |That studio |Say what)/.test(message)
-      ? message
-      : "Studio could not complete the request. QAI chat is unchanged. Check media access and credits before submitting again.";
+    if (/failed to fetch|network|abort|\b40[123]\b/i.test(message) || !message) {
+      return "Pictures and video did not finish. Chat is unchanged.";
+    }
+    return message;
   }
 
   /** Video-only lane; never invokes QAI or text fallback. */

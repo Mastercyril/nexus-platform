@@ -129,15 +129,23 @@ export const probeKey = createServerFn({ method: "POST" })
 export const makeImage = createServerFn({ method: "POST" })
   .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
   .handler(async ({ data }) => {
-    const { generateStudioImage } = await import("./media-lane.server");
-    if (!data.prompt.trim()) return { ok: false as const, error: "Say what to draw" };
-    return generateStudioImage(data.prompt);
+    try {
+      const { generateStudioImage } = await import("./media-lane.server");
+      if (!data.prompt.trim()) return { ok: false as const, error: "Say what to draw." };
+      return await generateStudioImage(data.prompt);
+    } catch {
+      return { ok: false as const, error: "Picture did not finish. Chat was not called." };
+    }
   });
 
 export const makeVideo = createServerFn({ method: "POST" })
   .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
   .handler(async ({ data }) => {
-    const { generateStudioVideo } = await import("./media-lane.server");
-    if (!data.prompt.trim()) return { ok: false as const, error: "Say what the clip should show" };
-    return generateStudioVideo(data.prompt);
+    try {
+      const { generateStudioVideo } = await import("./media-lane.server");
+      if (!data.prompt.trim()) return { ok: false as const, error: "Say what the clip should show." };
+      return await generateStudioVideo(data.prompt);
+    } catch {
+      return { ok: false as const, error: "Video did not finish. Chat was not called." };
+    }
   });
