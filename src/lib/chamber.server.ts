@@ -38,8 +38,16 @@ function clip(s: string, n: number) {
 
 function publicError(e: unknown) {
   const raw = e instanceof Error ? e.message : String(e || "Chamber engine is busy");
-  return clip(raw.replace(/puter/gi, "chamber").replace(/https?:\/\/\S+/gi, ""), 220) || "Chamber engine is busy";
+  const cleaned = raw
+    .replace(/puter/gi, "chamber")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/failed to fetch/gi, "")
+    .replace(/\b(401|402|403|429)\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return clip(cleaned, 220) || "QAI is still here. Try that again.";
 }
+
 
 function providerKeys() {
   return {

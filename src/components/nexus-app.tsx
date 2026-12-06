@@ -1,7 +1,8 @@
 import { ATTACHMENT_ACCEPT, prepareAttachment, validateAttachments, type ChatAttachment } from "@/lib/chat-attachments";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
-import { askChamber, makeImage, makeVideo, pollVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { askChamber, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { freeClip, freeImage } from "@/lib/local-studio";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
@@ -609,7 +610,7 @@ export function NexusApp() {
       const stopped = e instanceof DOMException && e.name === "AbortError";
       const rawMsg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
       const msg = /failed to fetch|network|abort|\b40[123]\b/i.test(rawMsg)
-        ? "QAI did not answer in time. Chat is still here. Try again. Pictures and video stay on their own buttons."
+        ? "QAI is still here. That turn did not leave the app. Try again, or use Picture and Video — those stay on this device."
         : rawMsg;
       setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v21" }]);
     } finally {
@@ -657,15 +658,14 @@ export function NexusApp() {
       { id: uid(), role: "user", lane: "studio", content: `Create image: ${prompt}` },
     ]);
     try {
-      const out = await makeImage({ data: { prompt } });
-      if (!out.ok) throw new Error(out.error);
+      const url = await freeImage(prompt);
       const reply: Msg = {
         id: uid(),
         lane: "studio",
         role: "assistant",
         content: `Drawn from: ${prompt}`,
-        meta: `Studio · image · ${(out as { model?: string }).model || "separate from QAI"}`,
-        image: out.url,
+        meta: "Studio · image · free, on this device",
+        image: url,
       };
       setMessages((m) => [...m, reply]);
       setStudioDraft("");
@@ -682,7 +682,7 @@ export function NexusApp() {
   function studioMessage(error: unknown) {
     const message = error instanceof Error ? error.message : "";
     if (/failed to fetch|network|abort|\b40[123]\b/i.test(message) || !message) {
-      return "Pictures and video did not finish. Chat is unchanged.";
+      return "Picture or clip stayed on this device and did not finish. Chat is unchanged.";
     }
     return message;
   }
@@ -702,17 +702,10 @@ export function NexusApp() {
     setStudioBusy(true);
     setMessages((m) => [...m, { id: uid(), role: "user", lane: "studio", content: `Create video: ${prompt}` }]);
     try {
-      let out = await makeVideo({ data: { prompt } });
-      const started = Date.now();
-      while (out.ok && "pending" in out && out.pending && out.requestId && Date.now() - started < 110000) {
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-        out = await pollVideo({ data: { requestId: out.requestId } });
-      }
-      if (!out.ok) throw new Error(out.error);
-      if (!("url" in out) || !out.url) throw new Error("The clip is still rendering. Chat was not called. Try the same prompt again in a moment.");
+      const url = await freeClip(prompt);
       setMessages((m) => [...m, {
         id: uid(), role: "assistant", lane: "studio", content: `Clip from: ${prompt}`,
-        meta: `Studio · video · ${out.model}`, video: out.url,
+        meta: "Studio · video · free, on this device", video: url,
       }]);
       setStudioDraft("");
     } catch (e) {
