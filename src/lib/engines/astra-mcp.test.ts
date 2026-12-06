@@ -78,6 +78,16 @@ test("canonical Astra key takes priority over the alias", async () => {
   await runAstra({ prompt: "test" });
 });
 
+test("new Astra bearer takes priority over older token aliases", async () => {
+  clearAstra();
+  process.env.ASTRA_BEARER = "test-new-bearer";
+  process.env.ASTRA_MCP_TOKEN = "test-old-canonical";
+  process.env.ASTRA_TOKEN = "test-old-alias";
+  process.env.ASTRA_MCP_URL = "https://astra.example/mcp/";
+  mockWorker("test-new-bearer");
+  await runAstra({ prompt: "test" });
+});
+
 test("QAI and other Puter credentials cannot enable Astra", async () => {
   clearAstra();
   process.env.PUTER_API_TOKEN = "test-fable";
