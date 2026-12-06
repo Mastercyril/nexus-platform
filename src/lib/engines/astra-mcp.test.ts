@@ -16,6 +16,45 @@ function clearAstra() {
   }
 }
 
+function mockWorker(token: string, stream = false, isError = false) {
+  const methods: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), "https://astra.example/mcp/");
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("authorization"), `Bearer ${token}`);
+    if (init?.method === "GET") return new Response(null, { status: 405 });
+    assert.match(headers.get("accept") || "", /application\/json/);
+    assert.match(headers.get("accept") || "", /text\/event-stream/);
+    const request = JSON.parse(String(init?.body));
+    methods.push(request.method);
+    if (request.method === "initialize") {
+      return Response.json({ jsonrpc: "2.0", id: request.id, result: {
+        protocolVersion: "2025-03-26", capabilities: { tools: {} },
+        serverInfo: { name: "astra-test", version: "1.0.0" },
+      } }, { headers: { "Mcp-Session-Id": "test-session" } });
+    }
+    assert.equal(headers.get("mcp-session-id"), "test-session");
+    assert.equal(headers.get("mcp-protocol-version"), "2025-03-26");
+    if (request.method === "notifications/initialized") return new Response(null, { status: 202 });
+    assert.equal(request.method, "tools/call");
+    assert.equal(request.params.name, "astra_chat");
+    assert.equal(request.params.arguments.model, "gpt-6.2-astra");
+    const reply = { jsonrpc: "2.0", id: request.id, result: {
+      content: [{ type: "text", text: isError ? "upstream quota unavailable" : "Astra test reply" }], isError,
+    } };
+    if (!stream) return Response.json(reply);
+    const payload = `: keepalive\n\nevent: message\ndata: ${JSON.stringify(reply)}\n\n`;
+    const bytes = new TextEncoder().encode(payload);
+    return new Response(new ReadableStream({ start(controller) {
+      // Deliberately split a frame across chunks.
+      controller.enqueue(bytes.slice(0, 40));
+      controller.enqueue(bytes.slice(40));
+      controller.close();
+    } }), { headers: { "Content-Type": "text/event-stream" } });
+  };
+  return methods;
+}
+
 test("ASTRA_TOKEN enables only the dedicated Astra worker", async () => {
   clearAstra();
   process.env.ASTRA_TOKEN = "test-astra";
@@ -23,29 +62,19 @@ test("ASTRA_TOKEN enables only the dedicated Astra worker", async () => {
   process.env.PUTER_API_TOKEN = "test-fable";
   process.env.GEMINI_API_KEY = "test-house";
   assert.equal(astraConfigured(), true);
-  let calls = 0;
-  globalThis.fetch = async (url, init) => {
-    calls++;
-    assert.equal(String(url), "https://astra.example/mcp/");
-    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-astra");
-    const request = JSON.parse(String(init?.body));
-    assert.equal(request.params.name, "astra_chat");
-    return Response.json({ jsonrpc: "2.0", id: request.id, result: { content: [{ type: "text", text: "Astra test reply" }] } });
-  };
+  const methods = mockWorker("test-astra");
   const result = await runAstra({ prompt: "test" });
   assert.equal(result.engine, "astra-6.2");
   assert.equal(result.text, "Astra test reply");
-  assert.equal(calls, 1);
+  assert.deepEqual(methods, ["initialize", "notifications/initialized", "tools/call"]);
 });
 
 test("canonical Astra key takes priority over the alias", async () => {
   clearAstra();
   process.env.ASTRA_MCP_TOKEN = "test-canonical";
   process.env.ASTRA_TOKEN = "test-alias";
-  globalThis.fetch = async (_url, init) => {
-    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-canonical");
-    return Response.json({ result: { structuredContent: { text: "ok" } } });
-  };
+  process.env.ASTRA_MCP_URL = "https://astra.example/mcp/";
+  mockWorker("test-canonical");
   await runAstra({ prompt: "test" });
 });
 
@@ -78,4 +107,23 @@ test("house chat never sends the Astra credential or calls its worker", async ()
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.engine, "qai2-v21");
   assert.equal(calls, 1);
+});
+
+
+test("Streamable HTTP accepts split SSE tool replies", async () => {
+  clearAstra();
+  process.env.ASTRA_MCP_TOKEN = "test-stream";
+  process.env.ASTRA_MCP_URL = "https://astra.example/mcp/";
+  mockWorker("test-stream", true);
+  const result = await runAstra({ prompt: "test" });
+  assert.equal(result.text, "Astra test reply");
+});
+
+test("SSE tool errors are not reported as model answers or retried", async () => {
+  clearAstra();
+  process.env.ASTRA_MCP_TOKEN = "test-stream";
+  process.env.ASTRA_MCP_URL = "https://astra.example/mcp/";
+  const methods = mockWorker("test-stream", true, true);
+  await assert.rejects(runAstra({ prompt: "test" }), /upstream quota unavailable/);
+  assert.equal(methods.filter(method => method === "tools/call").length, 1);
 });

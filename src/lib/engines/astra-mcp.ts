@@ -1,3 +1,6 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
 /**
  * Astra 6.2 MCP bridge (Puter worker).
  * Primary supreme model for QAI SUPREME MORE.
@@ -47,48 +50,45 @@ export async function runAstra(input: {
   const token = astraToken();
   if (!token) throw new Error("Astra MCP token is not configured (ASTRA_MCP_TOKEN)");
 
-  const url = astraMcpUrl();
-  const body = {
-    jsonrpc: "2.0",
-    id: Date.now() % 1_000_000,
-    method: "tools/call",
-    params: {
+  // The SDK negotiates MCP, carries session/protocol headers, and accepts
+  // either application/json or text/event-stream without assuming one format.
+  const signal = AbortSignal.timeout(120_000);
+  const client = new Client({ name: "nexus-astra", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(astraMcpUrl()), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    fetch: (url, init) => fetch(url, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+    }),
+    reconnectionOptions: {
+      maxRetries: 0,
+      initialReconnectionDelay: 1000,
+      maxReconnectionDelay: 1000,
+      reconnectionDelayGrowFactor: 1,
+    },
+  });
+  let result;
+  try {
+    await client.connect(transport, { signal, timeout: 120_000 });
+    result = await client.callTool({
       name: "astra_chat",
       arguments: {
         prompt: clip(input.prompt, 28000),
-        system: input.system || undefined,
-        conversation_id: input.conversation_id || undefined,
+        ...(input.system ? { system: input.system } : {}),
+        ...(input.conversation_id ? { conversation_id: input.conversation_id } : {}),
         model: "gpt-6.2-astra",
         reasoning_effort: input.reasoning_effort || "high",
       },
-    },
-  };
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(120_000),
-  });
-
-  const data = (await res.json().catch(() => ({}))) as {
-    error?: { message?: string; code?: number };
-    result?: {
-      content?: { type?: string; text?: string }[];
-      isError?: boolean;
-      structuredContent?: { conversation_id?: string; text?: string };
-    };
-  };
-
-  if (!res.ok) {
-    const msg = data.error?.message || `Astra MCP HTTP ${res.status}`;
-    throw new Error(msg);
+    }, undefined, { signal, timeout: 120_000 });
+  } finally {
+    // Close local streams even when authentication, initialization or a tool fails.
+    await client.close();
   }
-  if (data.error?.message) throw new Error(data.error.message);
+  const data = { result: result as {
+    content?: { type?: string; text?: string }[];
+    isError?: boolean;
+    structuredContent?: { conversation_id?: string; text?: string };
+  } };
 
   const parts = data.result?.content || [];
   let text = parts
