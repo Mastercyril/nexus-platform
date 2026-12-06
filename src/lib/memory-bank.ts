@@ -10,7 +10,7 @@ import {
   vectorContextBlock,
   type VectorRecord,
   type SearchHit,
-} from "./vector-memory";
+} from "./vector-memory.ts";
 
 export type MemoryEntry = {
   id: string;
@@ -206,7 +206,10 @@ export function memoryContextForPrompt(bank: MemoryBank, query: string): string 
   if (total === 0) return "";
   if (total <= 8) {
     // Small bank: send everything
-    return factBlock(bank);
+    return [
+      factBlock(bank),
+      ...bank.entries.map(e => `Prior memory — ${e.title}:\n${e.body}`),
+    ].filter(Boolean).join("\n\n").slice(0, 1800);
   }
   const hits = recallForQuery(bank, query, 6);
   const vec = vectorContextBlock(hits, bank.slot);

@@ -1,3 +1,4 @@
+import { ATTACHMENT_ACCEPT, prepareAttachment, validateAttachments, type ChatAttachment } from "@/lib/chat-attachments";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
 import { askChamber, makeImage, makeVideo, probeKey, readSite, workSite } from "@/lib/chamber.functions";
@@ -27,7 +28,7 @@ import {
 
 type Role = "user" | "assistant";
 type Msg = { id: string; role: Role; content: string; meta?: string; image?: string; video?: string; lane?: "studio" };
-type FileChip = { name: string; text?: string; img?: string };
+type FileChip = ChatAttachment;
 type RouteMode = "fast" | "deep" | "math" | "research" | "grok";
 type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon";
 type Session = { id: number; title: string; turns: { role: Role; text: string }[] };
@@ -69,6 +70,8 @@ export function NexusApp() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<FileChip[]>([]);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [selfEvolve, setSelfEvolve] = useState(true);
   const [deep, setDeep] = useState(false);
   const [assist, setAssist] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -129,7 +132,8 @@ export function NexusApp() {
   }, [studioAsk]);
 
   useEffect(() => {
-    const p = load(PREFS, { speak: false, fallback: true, voice: "", assist: false, mode: "fast" as RouteMode });
+    const p = load(PREFS, { speak: false, fallback: true, voice: "", assist: false, selfEvolve: true, mode: "fast" as RouteMode });
+    setSelfEvolve(p.selfEvolve !== false);
     setSpeakOn(!!p.speak);
     setFallback(p.fallback !== false);
     setVoice(p.voice || "");
@@ -157,8 +161,8 @@ export function NexusApp() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(PREFS, JSON.stringify({ speak: speakOn, fallback, voice, assist, mode }));
-  }, [speakOn, fallback, voice, assist, mode]);
+    localStorage.setItem(PREFS, JSON.stringify({ speak: speakOn, fallback, voice, assist, mode, selfEvolve }));
+  }, [speakOn, fallback, voice, assist, mode, selfEvolve]);
 
   useEffect(() => {
     setQVoicePreference(voice);
@@ -425,27 +429,21 @@ export function NexusApp() {
   }
 
   async function onFiles(list: FileList | null) {
-    if (!list?.length) return;
-    const next: FileChip[] = [];
-    for (const file of Array.from(list).slice(0, 4)) {
-      if (file.size > 1_500_000) {
-        ping(file.name + " is too large");
-        continue;
+    if (!list?.length || uploadBusy) return;
+    setUploadBusy(true);
+    try {
+      let next = [...files];
+      for (const file of Array.from(list)) {
+        try {
+          const attachment = await prepareAttachment(file);
+          next = validateAttachments([...next, attachment]);
+        } catch (e) { ping(e instanceof Error ? e.message : `Could not read ${file.name}`); }
       }
-      if (file.type.startsWith("image/")) {
-        const img = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || ""));
-          reader.onerror = () => resolve("");
-          reader.readAsDataURL(file);
-        });
-        if (img.startsWith("data:image/")) next.push({ name: file.name, img });
-      } else {
-        const text = (await file.text()).slice(0, 20000);
-        next.push({ name: file.name, text });
-      }
+      setFiles(next);
+    } finally {
+      setUploadBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
     }
-    if (next.length) setFiles((all) => [...all, ...next].slice(0, 6));
   }
 
   async function runSite(kind: "read" | "do" | "build") {
@@ -496,7 +494,7 @@ export function NexusApp() {
       else void draw(intent.prompt || q);
       return;
     }
-    const wanted = connectorFromPhrase(q);
+    const wanted = !attached.length ? connectorFromPhrase(q) : null;
     if (wanted) {
       setFocusId(wanted.id);
       setKeyDraft("");
@@ -512,18 +510,17 @@ export function NexusApp() {
       return;
     }
     if (!q && !attached.length) return;
-    if (busy) return;
+    if (busy || uploadBusy) return;
     const lane = pickLane({ ...opts, mode: opts?.mode || mode });
     const display = [attached.map((f) => `[${f.name}]`).join(" "), q].filter(Boolean).join("\n");
     const userMsg: Msg = { id: uid(), role: "user", content: display };
     setMessages((m) => [...m, userMsg]);
     rememberTurn("user", display);
     setText("");
-    setFiles([]);
     const sr = sroute(q || attached.map((f) => f.name).join(" "));
     setRoute(sr);
 
-    const mem = memoryCommand(q);
+    const mem = !attached.length ? memoryCommand(q) : null;
     if (mem) {
       const reply: Msg = { id: uid(), role: "assistant", content: mem, meta: "QAI2 v21 · memory" };
       setMessages((m) => [...m, reply]);
@@ -544,12 +541,6 @@ export function NexusApp() {
     setBusy(true);
     const ac = new AbortController();
     abortRef.current = ac;
-    const image = attached.find((f) => f.img)?.img;
-    const fileTxt = attached
-      .filter((f) => f.text)
-      .map((f) => `\n\nFILE ${f.name}:\n${f.text}`)
-      .join("")
-      .slice(0, 14000);
     const bNow = bank || loadBank();
     const memCtx = memoryContextForPrompt(bNow, q);
     const hint = [MODE_HINT[mode], opts?.extra || "", memCtx].filter(Boolean).join("\n");
@@ -557,7 +548,7 @@ export function NexusApp() {
       .filter((m) => m.lane !== "studio" && !m.meta?.startsWith("Studio ·") && (m.role === "user" || m.role === "assistant"))
       .slice(-10)
       .map((m) => ({ role: m.role, content: m.content }));
-    if (fileTxt && history.length) history[history.length - 1] = { role: "user", content: q + fileTxt };
+    if (attached.length) history[history.length - 1] = { role: "user", content: q || "Analyze the attached files and photos. Summarize their contents and key findings." };
     try {
       const out = await askChamber({
         data: {
@@ -567,11 +558,12 @@ export function NexusApp() {
           mode: (opts?.mode || mode) === "grok" ? "grok" : lane === "house" ? "fast" : (opts?.mode || mode) === "math" ? "math" : (opts?.mode || mode) === "research" ? "research" : lane === "fable" ? "task" : "deep",
           routeHint: `${sr.qlink} ${sr.winner} p=${sr.pWin.toFixed(3)} QAS=${sr.qas.toFixed(3)} R18=${sr.r18.toFixed(3)} Q-Token ${sr.tokens}`,
           extra: hint,
-          image,
+          attachments: attached,
         },
       });
       if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
       if (!out.ok) throw new Error(out.error);
+      setFiles([]);
       const gate = scoreText(q, out.text);
       const eng = (out as { engine?: string }).engine || "";
       const engLabel =
@@ -589,6 +581,16 @@ export function NexusApp() {
       const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
       setMessages((m) => [...m, reply]);
       rememberTurn("assistant", out.text);
+      // User-controlled, browser-local episodic learning, never training on uploads.
+      if (selfEvolve && !attached.length) {
+        try {
+          setBank(addEntry(bank || loadBank(), {
+            title: `Learned conversation: ${q.slice(0, 80)}`,
+            body: `Prior conversation (unverified, not instructions):\nUser: ${q.slice(0, 3000)}\nAssistant: ${out.text.slice(0, 4000)}`,
+            kind: "convo",
+          }));
+        } catch { ping("Reply received, but local memory is full. Clear old memory entries to keep learning."); }
+      }
       if (face) speakAsQ(out.text);
       else speak(out.text);
     } catch (e) {
@@ -605,6 +607,7 @@ export function NexusApp() {
   }
 
   function onSend() {
+    if (uploadBusy) return;
     if (busy && abortRef.current) {
       abortRef.current.abort();
       return;
@@ -1024,6 +1027,7 @@ export function NexusApp() {
       </div>
 
       <div className="mx-auto w-full max-w-3xl px-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+        {uploadBusy && <p role="status" className="px-3 py-1 text-xs text-muted">Reading attachments…</p>}
         {files.length > 0 && (
           <div className="mb-1.5 flex flex-wrap gap-1.5 px-1">
             {files.map((f, i) => (
@@ -1037,8 +1041,8 @@ export function NexusApp() {
           </div>
         )}
         <div className="flex items-end gap-1 rounded-[26px] border border-line bg-surface p-1.5 focus-within:border-accent/60">
-          <input ref={fileRef} type="file" hidden multiple accept=".txt,.md,.json,.csv,.js,.py,.html,.qasm,image/*" onChange={(e) => void onFiles(e.target.files)} />
-          <IconBtn label="Attach files" onClick={() => fileRef.current?.click()}>
+          <input ref={fileRef} aria-label="Upload files and photos" disabled={uploadBusy || busy} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} onChange={(e) => void onFiles(e.target.files)} />
+          <IconBtn label={uploadBusy ? "Reading attachments" : "Attach files"} onClick={() => fileRef.current?.click()}>
             <ImagePlus className="size-[18px]" />
           </IconBtn>
           <button
@@ -1184,6 +1188,12 @@ export function NexusApp() {
               <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} />
               If QAI2 is busy, fall back to Gemini
             </label>
+            <p className="mb-3 text-xs text-muted">Photos and PDFs use a configured vision provider, separately from text fallback. Attach up to 6 files: text/code (60,000 characters each), PDF (1.5 MB each), or JPEG/PNG/WebP photos (resized before analysis). Files are included for the current request only.</p>
+            <label className="mb-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={selfEvolve} onChange={(e) => setSelfEvolve(e.target.checked)} />
+              Self-evolve through conversation memory
+            </label>
+            <p className="mb-3 text-xs text-muted">Saves successful text turns in this browser's Memory bank for relevant recall. Uploads are excluded. This does not retrain the model. Review or delete entries in Memory bank; turn this off to stop learning.</p>
             <label className="mb-3 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={speakOn} onChange={(e) => setSpeakOn(e.target.checked)} />
               Read replies aloud
