@@ -354,6 +354,21 @@ function animate(){
   composer.render();
 }
 
+
+// Parent player can stream Gamepad API state
+window.addEventListener('message', (ev) => {
+  if(ev.data?.type === 'nexus-gamepad' && ev.data.gamepad){
+    const g = ev.data.gamepad;
+    const ax = g.axes || [];
+    // left stick → walk keys emulation
+    keys['a'] = ax[0] < -0.25;
+    keys['d'] = ax[0] > 0.25;
+    keys['w'] = ax[1] < -0.25;
+    keys['s'] = ax[1] > 0.25;
+    if(!walk && (keys['a']||keys['d']||keys['w']||keys['s'])) walk = true;
+  }
+});
+
 await loadSpec();
 animate();
 </script>
