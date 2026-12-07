@@ -89,14 +89,11 @@ export default async function handler(req, res) {
   let ragBlock = "";
   try {
     if (/quantum|qsam|qai|qlink|qtoken|neural|escort|qasm|ibm/i.test(String(task||""))) {
-      const rr = await fetch(`${origin}/api/rag`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ op: "context", query: String(task).slice(0, 400), limit: 3 }),
-        signal: AbortSignal.timeout(20000),
-      });
-      const rj = await rr.json();
-      if (rj.context) ragBlock = "\n\nFOUNDATION RAG:\n" + String(rj.context).slice(0, 6000);
+      const rr = await fetch(`${origin}/nexus-rag-corpus.json`, { signal: AbortSignal.timeout(15000) });
+      const CORPUS = await rr.json();
+      const terms = String(task||"").toLowerCase().split(/[^a-z0-9]+/).filter((t)=>t.length>2);
+      const ranked = (CORPUS.docs||[]).map((d)=>({d, s: terms.reduce((a,t)=>a+((d.title+d.text).toLowerCase().includes(t)?1:0),0)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,3);
+      if (ranked.length) ragBlock = "\n\nFOUNDATION RAG:\n" + ranked.map((x,i)=>`### [${i+1}] ${x.d.title}\n${x.d.text.slice(0,2000)}`).join("\n\n");
     }
   } catch { /* non-fatal */ }
 
