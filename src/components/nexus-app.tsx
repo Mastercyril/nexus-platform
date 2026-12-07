@@ -572,9 +572,9 @@ export function NexusApp() {
       const eng = (out as { engine?: string }).engine || "";
       const engLabel =
         eng === "astra-6.2"
-          ? "Astra 6.2"
+          ? "NEXUS Supreme"
           : eng === "grok-bot-qai2"
-            ? "Grok bot · QAI2"
+            ? "NEXUS Agent · QAI2"
             : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
               ? "Deep Assist"
               : eng === "gemini-fallback" || eng === "gemini-vision"
@@ -912,8 +912,8 @@ export function NexusApp() {
           <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => void runTurn(text || "What's up.", [], { lane: "house", label: "Q", mode: "fast" })}>
             Q
           </button>
-          <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => void runTurn(text || "What's up. Work this as my Grok bot.", [], { lane: "house", label: "grok-bot", mode: "grok", extra: MODE_HINT.grok })}>
-            Grok bot
+          <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => void runTurn(text || "What's up. Work this as my NEXUS agent.", [], { lane: "house", label: "grok-bot", mode: "grok", extra: MODE_HINT.grok })}>
+            NEXUS Agent
           </button>
           <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => setMenu((v) => !v)}>
             Options {menu ? "▴" : "▾"}
@@ -928,11 +928,11 @@ export function NexusApp() {
               <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">Pictures and clips. This lane never calls QAI.</p>
               <MenuBtn onClick={() => askStudio("image")}>Create image</MenuBtn>
               <MenuBtn onClick={() => askStudio("video")}>Create video</MenuBtn>
-              <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Argon takes the heavy steps</MenuBtn>
+              <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Deep Research takes the heavy steps</MenuBtn>
             </Group>
             <Group title="AI">
               <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">
-                Deep Assist auto-picks the right model for the task. QAI SUPREME MORE is Astra 6.2 with full capability.
+                Deep Assist auto-picks the right model for the task. NEXUS Supreme uses the foundation model at full capability.
               </p>
               <MenuBtn
                 onClick={() => {
@@ -959,7 +959,7 @@ export function NexusApp() {
                   });
                 }}
               >
-                QAI SUPREME MORE · Astra 6.2
+                NEXUS Supreme
               </MenuBtn>
             </Group>
             <Group title="VOICE">
@@ -996,12 +996,12 @@ export function NexusApp() {
               <MenuBtn onClick={() => { setSiteOpen(true); setSiteTask((t) => t || "Rebuild this page as a cleaner phone-ready page."); setMenu(false); }}>Build on this site</MenuBtn>
             </Group>
             <Group title="ASSIST">
-              <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>Deep assist · Fable: {assist ? "on" : "off"}</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work this in the Argon chain: plan, research, reason, code, then compress.", [], { lane: "argon", label: "argon-chain", extra: "Run as Argon. Plan, research, reason, code, then compress into the final answer." }); }}>Argon chain</MenuBtn>
+              <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>Deep assist: {assist ? "on" : "off"}</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work this in the Deep Research chain: plan, research, reason, code, then compress.", [], { lane: "argon", label: "argon-chain", extra: "Run as Deep Research. Plan, research, reason, code, then compress into the final answer." }); }}>Deep Research chain</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); fileRef.current?.click(); }}>Analyze image</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math", lane: "carbon" }); }}>Math / logic</MenuBtn>
-              <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>Grok bot: {mode === "grok" ? "on" : "off"}</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "house", mode: "grok" }); }}>Run Grok bot once</MenuBtn>
+              <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>NEXUS Agent: {mode === "grok" ? "on" : "off"}</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "house", mode: "grok" }); }}>Run NEXUS Agent once</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work as a worker.", [], { extra: "Work as a worker. Break the job into steps and return what you did.", label: "worker", lane: "fable" }); }}>Worker bot · Fable</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Handle this task.", [], { extra: "Handle this task end to end. If code is needed, give complete runnable code.", label: "task", lane: "fable" }); }}>Handle task</MenuBtn>
             </Group>
