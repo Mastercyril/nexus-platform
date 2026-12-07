@@ -9,6 +9,11 @@
     { "source": "/games", "destination": "/game-maker/", "permanent": false },
     { "source": "/games/", "destination": "/game-maker/", "permanent": false },
     { "source": "/nexus-ai", "destination": "/", "permanent": false },
-    { "source": "/nexus-ai/", "destination": "/", "permanent": false }
+    { "source": "/nexus-ai/", "destination": "/", "permanent": false },
+    { "source": "/memory", "destination": "/?panel=memory", "permanent": false },
+    { "source": "/memory/", "destination": "/?panel=memory", "permanent": false },
+    { "source": "/agent", "destination": "/?mode=grok", "permanent": false },
+    { "source": "/agent/", "destination": "/?mode=grok", "permanent": false },
+    { "source": "/mcp", "destination": "/api/mcp", "permanent": false }
   ]
 }
