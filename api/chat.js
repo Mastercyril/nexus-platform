@@ -5,7 +5,15 @@
  *   2. Automatic Fallback: Google Gemini API (GEMINI_API_KEY)
  */
 
-const DEFAULT_OLLAMA_MODEL = process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
+const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
+const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || "josephdougherty483/qai2-qtransform";
+function pickChatModel(body) {
+  const mode = String(body?.mode || body?.lane || "").toLowerCase();
+  if (body?.deep || ["deep","research","math","code","supreme","argon","fable"].includes(mode)) {
+    return DEEP_OLLAMA_MODEL;
+  }
+  return DEFAULT_OLLAMA_MODEL;
+}
 const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const PRIMARY_TIMEOUT_MS = Number(process.env.QAI2_TIMEOUT_MS || 20000);
 
@@ -50,11 +58,11 @@ async function callQai2Service(prompt, history) {
   const attempts = [
     {
       url: `${baseUrl}/api/chat`,
-      body: { model: DEFAULT_OLLAMA_MODEL, messages, stream: false },
+      body: { model: (typeof requestedModel !== "undefined" && requestedModel) || DEFAULT_OLLAMA_MODEL, messages, stream: false },
     },
     {
       url: `${baseUrl}/v1/chat/completions`,
-      body: { model: DEFAULT_OLLAMA_MODEL, messages, stream: false },
+      body: { model: (typeof requestedModel !== "undefined" && requestedModel) || DEFAULT_OLLAMA_MODEL, messages, stream: false },
     },
     {
       url: `${baseUrl}/api/chat`,
