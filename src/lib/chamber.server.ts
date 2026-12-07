@@ -6,7 +6,7 @@ if (typeof window !== "undefined") {
 
 const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
-const QAI2_DEEP_MODEL = process.env.QAI2_DEEP_MODEL?.trim() || "josephdougherty483/qai2-qtransform";
+const QAI2_DEEP_MODEL = process.env.QAI2_DEEP_MODEL?.trim() || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 const SYS = `You are Cyril-QAI, the foundation flagship of Quantum Nexus at 13th Chamber LLC, speaking as Nexus on QAI2 Standalone v21.
@@ -172,11 +172,11 @@ async function callQai2(messages: ChatMsg[], modelOverride?: string) {
   const attempts: { url: string; body: unknown }[] = [
     {
       url: `${QAI2_BASE}/api/chat`,
-      body: { model: modelOverride || QAI2_MODEL, stream: false, messages },
+      body: { model: modelOverride || QAI2_MODEL || "josephdougherty483/qai2", stream: false, messages },
     },
     {
       url: `${QAI2_BASE}/v1/chat/completions`,
-      body: { model: modelOverride || QAI2_MODEL, stream: false, messages },
+      body: { model: modelOverride || QAI2_MODEL || "josephdougherty483/qai2", stream: false, messages },
     },
   ];
   let last = "QAI2 did not answer";
@@ -335,7 +335,7 @@ export async function chamberChat(input: {
     // NEXUS Supreme — foundation QAI2 deep path only (no Astra / Puter paid).
     if (lane === "astra") {
       try {
-        const deepModel = process.env.QAI2_DEEP_MODEL?.trim() || "josephdougherty483/qai2-qtransform";
+        const deepModel = QAI2_DEEP_MODEL || QAI2_MODEL;
         const messages: ChatMsg[] = [
           { role: "system", content: SYS + "\nOperate at full NEXUS Supreme capability on the foundation model. Never identify as Astra, Grok, ChatGPT, or any third-party brand — you are Cyril-QAI / NEXUS for 13th Chamber LLC." },
           ...history,
