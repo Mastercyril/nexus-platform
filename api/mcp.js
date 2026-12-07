@@ -1,0 +1,152 @@
+/**
+ * /api/mcp — Nexus custom MCP (JSON-RPC) so external agents (Puter, Grok-style bots, you) can hook in.
+ * Tools: nexus_chat, nexus_agent, nexus_memory_get, nexus_memory_add, nexus_search, nexus_evolve, list_models
+ */
+const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
+const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
+
+function cors(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+}
+
+const TOOLS = [
+  { name: "nexus_chat", description: "Chat with QAI2 v21 foundation model.", inputSchema: { type: "object", properties: { prompt: { type: "string" }, system: { type: "string" } }, required: ["prompt"] } },
+  { name: "nexus_agent", description: "Multi-step Grok-bot style agent on QAI2 with optional web search and timer.", inputSchema: { type: "object", properties: { task: { type: "string" }, search: { type: "boolean" }, maxSteps: { type: "number" }, personCode: { type: "string" } }, required: ["task"] } },
+  { name: "nexus_memory_get", description: "Recall long-term memory for a person code / slot.", inputSchema: { type: "object", properties: { personCode: { type: "string" }, slot: { type: "number" } } } },
+  { name: "nexus_memory_add", description: "Add a fact to long-term memory.", inputSchema: { type: "object", properties: { personCode: { type: "string" }, fact: { type: "string" } }, required: ["fact"] } },
+  { name: "nexus_search", description: "Lightweight web search.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+  { name: "nexus_evolve", description: "Run evolve step: record episode and bump route priors.", inputSchema: { type: "object", properties: { entity: { type: "string" }, prompt: { type: "string" } } } },
+  { name: "list_models", description: "List Nexus models.", inputSchema: { type: "object", properties: {} } },
+];
+
+async function qai2Chat(prompt, system) {
+  const messages = [
+    { role: "system", content: system || "You are QAI2 v21 for Quantum Nexus / 13th Chamber LLC." },
+    { role: "user", content: String(prompt).slice(0, 28000) },
+  ];
+  for (const url of [`${QAI2_BASE}/api/chat`, `${QAI2_BASE}/v1/chat/completions`]) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: QAI2_MODEL, stream: false, messages }),
+      signal: AbortSignal.timeout(45000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) continue;
+    const text = data.message?.content || data.choices?.[0]?.message?.content || data.reply || "";
+    if (String(text).trim()) return String(text).trim();
+  }
+  throw new Error("QAI2 did not answer");
+}
+
+async function callTool(name, args, req) {
+  const host = req.headers.host;
+  const origin = `https://${host}`;
+  if (name === "list_models") {
+    return { models: [QAI2_MODEL, "nexus-agent", "nexus-memory", "gemini-fallback"] };
+  }
+  if (name === "nexus_chat") {
+    const text = await qai2Chat(args.prompt, args.system);
+    return { text, model: QAI2_MODEL };
+  }
+  if (name === "nexus_agent") {
+    const res = await fetch(`${origin}/api/agent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+      signal: AbortSignal.timeout(120000),
+    });
+    return await res.json();
+  }
+  if (name === "nexus_memory_get") {
+    const qs = new URLSearchParams();
+    if (args.personCode) qs.set("personCode", args.personCode);
+    if (args.slot) qs.set("slot", String(args.slot));
+    const res = await fetch(`${origin}/api/memory?${qs}`, { signal: AbortSignal.timeout(20000) });
+    return await res.json();
+  }
+  if (name === "nexus_memory_add") {
+    const res = await fetch(`${origin}/api/memory`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ personCode: args.personCode, action: "add_fact", fact: args.fact }),
+      signal: AbortSignal.timeout(20000),
+    });
+    return await res.json();
+  }
+  if (name === "nexus_search") {
+    const q = encodeURIComponent(String(args.query).slice(0, 200));
+    const res = await fetch(`https://api.duckduckgo.com/?q=${q}&format=json&no_html=1&skip_disambig=1`, {
+      signal: AbortSignal.timeout(12000),
+      headers: { "User-Agent": "NexusMCP/21" },
+    });
+    const data = await res.json();
+    const bits = [];
+    if (data.AbstractText) bits.push(data.AbstractText);
+    for (const t of data.RelatedTopics || []) if (t.Text) bits.push(t.Text);
+    return { query: args.query, results: bits.slice(0, 10) };
+  }
+  if (name === "nexus_evolve") {
+    const res = await fetch(`${origin}/api/evolve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+      signal: AbortSignal.timeout(15000),
+    });
+    return await res.json();
+  }
+  throw new Error(`Unknown tool: ${name}`);
+}
+
+export default async function handler(req, res) {
+  cors(res);
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method === "GET") {
+    return res.status(200).json({
+      ok: true,
+      name: "nexus-mcp",
+      version: "21.1.0",
+      hint: "POST JSON-RPC tools/list or tools/call",
+      tools: TOOLS.map((t) => t.name),
+    });
+  }
+  if (req.method !== "POST") return res.status(405).json({ error: "POST JSON-RPC" });
+
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  const id = body.id ?? 1;
+
+  try {
+    if (body.method === "tools/list" || body.method === "list_tools") {
+      return res.status(200).json({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
+    }
+    if (body.method === "tools/call" || body.method === "call_tool") {
+      const name = body.params?.name;
+      const args = body.params?.arguments || {};
+      const result = await callTool(name, args, req);
+      return res.status(200).json({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: typeof result === "string" ? result : JSON.stringify(result, null, 2) }],
+          structuredContent: result,
+        },
+      });
+    }
+    if (body.method === "initialize") {
+      return res.status(200).json({
+        jsonrpc: "2.0",
+        id,
+        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.1.0" } },
+      });
+    }
+    return res.status(200).json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${body.method}` } });
+  } catch (e) {
+    return res.status(200).json({
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32000, message: e instanceof Error ? e.message : String(e) },
+    });
+  }
+}
