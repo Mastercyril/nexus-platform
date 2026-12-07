@@ -425,7 +425,7 @@ export function NexusApp() {
   function pickLane(opts?: { lane?: Lane; deep?: boolean; mode?: RouteMode }): Lane {
     if (opts?.lane) return opts.lane;
     // Everyday chat is QAI v21 (house). Deep Assist auto-picks the right secondary model.
-    // QAI SUPREME MORE is explicit Astra 6.2.
+    // NEXUS Supreme maps to foundation supreme path.
     if (opts?.mode === "supreme") return "astra";
     if (assist) return "fable";
     if (opts?.deep || deep) return "argon";
@@ -586,7 +586,7 @@ export function NexusApp() {
         lane === "house"
           ? "Cyril-QAI"
           : lane === "astra"
-            ? "QAI SUPREME MORE"
+            ? "NEXUS Supreme"
             : lane === "fable" || lane === "argon" || lane === "carbon" || lane === "hydrogen" || lane === "neon"
               ? "Deep Assist"
               : out.lane;
@@ -953,7 +953,7 @@ export function NexusApp() {
                   setMode("supreme");
                   void runTurn(text || "Work this at full capability.", [], {
                     lane: "astra",
-                    label: "QAI SUPREME MORE",
+                    label: "NEXUS Supreme",
                     mode: "supreme",
                     extra: MODE_HINT.supreme,
                   });
@@ -1002,7 +1002,7 @@ export function NexusApp() {
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math", lane: "carbon" }); }}>Math / logic</MenuBtn>
               <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>NEXUS Agent: {mode === "grok" ? "on" : "off"}</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Research this and give a clear plan with steps.", [], { extra: MODE_HINT.grok, label: "grok-bot", lane: "house", mode: "grok" }); }}>Run NEXUS Agent once</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work as a worker.", [], { extra: "Work as a worker. Break the job into steps and return what you did.", label: "worker", lane: "fable" }); }}>Worker bot · Fable</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work as a worker.", [], { extra: "Work as a worker. Break the job into steps and return what you did.", label: "worker", lane: "fable" }); }}>Worker bot · Deep Assist</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Handle this task.", [], { extra: "Handle this task end to end. If code is needed, give complete runnable code.", label: "task", lane: "fable" }); }}>Handle task</MenuBtn>
             </Group>
             <Group title="GAME">
@@ -1177,7 +1177,7 @@ export function NexusApp() {
             <h2 className="font-display font-bold">Plan</h2>
             <button type="button" className="rounded-lg border border-line px-2 py-1 text-xs" onClick={() => setPlan(null)}>close</button>
           </div>
-          <p className="mb-2 text-xs text-muted">Local split. Heavy steps go to Argon. Chat stays on QAI.</p>
+          <p className="mb-2 text-xs text-muted">Local split. Heavy steps go to Deep Research. Chat stays on QAI2.</p>
           <ol className="mb-2 list-decimal pl-4 text-sm">
             {plan.map((step) => (
               <li key={step.id} className="mb-2">
@@ -1185,7 +1185,7 @@ export function NexusApp() {
                 <div className="text-[11px] text-muted">{step.lane} · {step.detail}</div>
                 {step.lane === "argon" && (
                   <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => void runTurn(step.title, [], { lane: "argon", mode: "research", extra: "Heavy step. Keep it short." })}>
-                    Run on Argon
+                    Run on Deep Research
                   </button>
                 )}
                 {step.lane === "qai" && (
