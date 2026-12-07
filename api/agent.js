@@ -84,8 +84,24 @@ export default async function handler(req, res) {
     }
 
     // Plan
-    const planText = await qai2([
-      { role: "system", content: "You are NEXUS Agent on QAI2 (house + deep dual path). Break the user task into 2-5 concrete steps. Reply as a numbered list only." },
+    
+  // Foundation RAG (QSAM / QLink / neural) when task looks quantum/domain
+  let ragBlock = "";
+  try {
+    if (/quantum|qsam|qai|qlink|qtoken|neural|escort|qasm|ibm/i.test(String(task||""))) {
+      const rr = await fetch(`${origin}/api/rag`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "context", query: String(task).slice(0, 400), limit: 3 }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const rj = await rr.json();
+      if (rj.context) ragBlock = "\n\nFOUNDATION RAG:\n" + String(rj.context).slice(0, 6000);
+    }
+  } catch { /* non-fatal */ }
+
+  const planText = await qai2([
+      { role: "system", content: "You are NEXUS Agent on QAI2 (house + deep dual path). Break the user task into 2-5 concrete steps. Use FOUNDATION RAG if provided. Reply as a numbered list only." },
       { role: "user", content: task + context },
     ], Math.min(30000, deadlineMs - (Date.now() - started)));
     steps.push({ step: "plan", ok: true, text: planText.slice(0, 2000) });
