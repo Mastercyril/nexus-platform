@@ -168,15 +168,15 @@ async function callGemini(messages: ChatMsg[], maxTokens: number, attachments: C
 }
 
 /** House chat. 12s cap so a cold host cannot kill the request with Failed to fetch. */
-async function callQai2(messages: ChatMsg[]) {
+async function callQai2(messages: ChatMsg[], modelOverride?: string) {
   const attempts: { url: string; body: unknown }[] = [
     {
       url: `${QAI2_BASE}/api/chat`,
-      body: { model: QAI2_MODEL, stream: false, messages },
+      body: { model: modelOverride || QAI2_MODEL, stream: false, messages },
     },
     {
       url: `${QAI2_BASE}/v1/chat/completions`,
-      body: { model: QAI2_MODEL, stream: false, messages },
+      body: { model: modelOverride || QAI2_MODEL, stream: false, messages },
     },
   ];
   let last = "QAI2 did not answer";
@@ -279,7 +279,7 @@ export async function chamberChat(input: {
             : lane === "argon"
               ? "Argon"
               : lane === "astra"
-                ? "QAI SUPREME MORE"
+                ? "NEXUS Supreme"
                 : "Deep Assist";
   let attachments: ChatAttachment[];
   try { attachments = validateAttachments(input.attachments); }
@@ -332,33 +332,28 @@ export async function chamberChat(input: {
     }
 
 
-    // QAI SUPREME MORE — Astra 6.2 via dedicated MCP worker (streamable Puter).
+    // NEXUS Supreme — foundation QAI2 deep path only (no Astra / Puter paid).
     if (lane === "astra") {
       try {
-        const { runAstra, astraConfigured } = await import("./engines/astra-mcp");
-        if (!astraConfigured()) throw new Error("Astra MCP token is not configured");
-        const userText = history
-          .filter((m) => m.role === "user")
-          .map((m) => m.content)
-          .slice(-4)
-          .join("\n\n");
-        const prompt = [input.extra, input.routeHint, userText].filter(Boolean).join("\n\n") || "Continue.";
-        const astra = await runAstra({
-          prompt,
-          system: sys,
-          reasoning_effort: input.mode === "research" || input.deep ? "xhigh" : "high",
-        });
+        const deepModel = process.env.QAI2_DEEP_MODEL?.trim() || "josephdougherty483/qai2-qtransform";
+        const messages: ChatMsg[] = [
+          { role: "system", content: SYS + "\nOperate at full NEXUS Supreme capability on the foundation model. Never identify as Astra, Grok, ChatGPT, or any third-party brand — you are Cyril-QAI / NEXUS for 13th Chamber LLC." },
+          ...history,
+          { role: "user", content: prompt },
+        ];
+        const text = await callQai2(messages, deepModel);
         return {
           ok: true as const,
-          text: astra.text,
-          lane: laneName,
-          engine: "astra-6.2" as const,
-          model: astra.model,
+          text,
+          lane: "NEXUS Supreme",
+          engine: "qai2-deep" as const,
+          model: deepModel,
+          note: "NEXUS Supreme on foundation QAI deep model (Astra path retired).",
         };
       } catch (e) {
         return {
           ok: false as const,
-          error: `QAI SUPREME MORE (Astra) did not answer (${publicError(e)}).`,
+          error: `NEXUS Supreme (QAI2 deep) did not answer (${publicError(e)}).`,
         };
       }
     }
