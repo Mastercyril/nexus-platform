@@ -3,129 +3,359 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>NEXUS World Preview</title>
+<title>NEXUS · Detailed World Preview</title>
 <style>
-  html,body{margin:0;height:100%;background:#0b0e0f;color:#dfe9e6;font-family:system-ui,sans-serif;overflow:hidden}
+  html,body{margin:0;height:100%;overflow:hidden;background:#05070a;color:#e8f0ee;font-family:Inter,system-ui,sans-serif}
   #c{display:block;width:100%;height:100%}
-  #hud{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.55);padding:8px 10px;border-radius:8px;font-size:12px;max-width:280px;line-height:1.35;border:1px solid #243032}
-  #hud b{color:#6fd6c4}
-  #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0b0e0f;padding:24px;text-align:center}
+  #hud{position:absolute;left:12px;top:12px;z-index:5;background:rgba(8,12,14,.72);backdrop-filter:blur(10px);border:1px solid #2a3a3c;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.4;max-width:300px}
+  #hud b{color:#7ee0cf}
+  #hud .muted{color:#8aa3a0}
+  #bar{position:absolute;right:12px;top:12px;z-index:5;display:flex;gap:8px}
+  #bar button{background:#122022;color:#dfecea;border:1px solid #2f4548;border-radius:8px;padding:8px 10px;font-size:12px;cursor:pointer}
+  #bar button:hover{border-color:#5cc9b8}
+  #load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#05070a;z-index:10;font-size:14px;color:#9eb5b1}
 </style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}
+</script>
 </head>
 <body>
+<div id="load">Building detailed scene…</div>
+<div id="hud"><b>NEXUS Detailed Preview</b><div id="meta" class="muted">Loading world spec…</div></div>
+<div id="bar">
+  <button type="button" id="btn-quality">Quality: High</button>
+  <button type="button" id="btn-orbit">Orbit / Walk</button>
+</div>
 <canvas id="c"></canvas>
-<div id="hud"><b>NEXUS World Preview</b><div id="meta">Loading spec…</div></div>
-<div id="err"></div>
-<script>
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const meta = document.getElementById('meta');
-const errEl = document.getElementById('err');
-let spec = null, cam = {x:0,z:0,zoom:18};
-let keys = {};
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-function resize(){ canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
-addEventListener('resize', resize); resize();
+const canvas = document.getElementById('c');
+const meta = document.getElementById('meta');
+const loadEl = document.getElementById('load');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a1014);
+scene.fog = new THREE.FogExp2(0x0a1218, 0.018);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 400);
+camera.position.set(18, 14, 22);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 4;
+controls.maxDistance = 80;
+controls.target.set(0, 1, 0);
+
+// Lights — cinematic
+const hemi = new THREE.HemisphereLight(0x9ec9ff, 0x1a120c, 0.55);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe6c8, 1.35);
+sun.position.set(30, 40, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 120;
+sun.shadow.camera.left = -40;
+sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40;
+sun.shadow.camera.bottom = -40;
+sun.shadow.bias = -0.0002;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x4aa7c8, 0.35);
+fill.position.set(-20, 10, -15);
+scene.add(fill);
+const neon = new THREE.PointLight(0x3fb0a0, 2.2, 40, 2);
+neon.position.set(0, 6, 0);
+scene.add(neon);
+
+// Ground with subtle vertex noise feel via repeated planes
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x1c2624, roughness: 0.92, metalness: 0.08 });
+const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Road ring
+const road = new THREE.Mesh(
+  new THREE.RingGeometry(8, 11, 64),
+  new THREE.MeshStandardMaterial({ color: 0x12181a, roughness: 0.85, metalness: 0.15 })
+);
+road.rotation.x = -Math.PI/2;
+road.position.y = 0.02;
+road.receiveShadow = true;
+scene.add(road);
+
+const worldRoot = new THREE.Group();
+scene.add(worldRoot);
+
+function boxBuilding({x,z,w=6,d=6,h=6,decay=0.2,name='Block'}){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color().setHSL(0.45 + decay*0.1, 0.12, 0.18 + (1-decay)*0.12),
+      roughness: 0.7 + decay*0.25,
+      metalness: 0.12,
+    })
+  );
+  body.position.y = h/2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  // windows
+  const cols = Math.max(2, Math.floor(w/2));
+  const rows = Math.max(2, Math.floor(h/2));
+  const winMat = new THREE.MeshStandardMaterial({
+    color: 0x102028,
+    emissive: new THREE.Color(0x3fb0a0),
+    emissiveIntensity: 0.15 + Math.random()*0.55,
+    roughness: 0.3,
+    metalness: 0.4,
+  });
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      if(Math.random()<0.15) continue;
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.7), winMat.clone());
+      win.position.set(-w/2 + 1 + c*((w-2)/Math.max(1,cols-1)), 1.2 + r*((h-2)/Math.max(1,rows-1)), d/2 + 0.02);
+      g.add(win);
+      const win2 = win.clone();
+      win2.position.z = -d/2 - 0.02;
+      win2.rotation.y = Math.PI;
+      g.add(win2);
+    }
+  }
+  // roof detail
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(w*0.92, 0.35, d*0.92),
+    new THREE.MeshStandardMaterial({ color: 0x0e1416, roughness: 0.6, metalness: 0.3 })
+  );
+  roof.position.y = h + 0.2;
+  roof.castShadow = true;
+  g.add(roof);
+  g.position.set(x, 0, z);
+  g.userData.name = name;
+  return g;
+}
+
+function lampAt(x,z){
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.12, 4.2, 10),
+    new THREE.MeshStandardMaterial({ color: 0x2a3034, metalness: 0.7, roughness: 0.35 })
+  );
+  pole.position.y = 2.1;
+  pole.castShadow = true;
+  g.add(pole);
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 16, 12),
+    new THREE.MeshStandardMaterial({ color: 0xffd59a, emissive: 0xffb45a, emissiveIntensity: 1.4, roughness: 0.25 })
+  );
+  head.position.y = 4.3;
+  g.add(head);
+  const light = new THREE.PointLight(0xffc978, 1.6, 16, 2);
+  light.position.y = 4.2;
+  light.castShadow = true;
+  g.add(light);
+  g.position.set(x,0,z);
+  return g;
+}
+
+function creatureAt(x,z,kind='gaunt'){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.35, 0.9, 4, 8),
+    new THREE.MeshStandardMaterial({ color: 0x4a1f24, roughness: 0.85, metalness: 0.05, emissive: 0x20080a, emissiveIntensity: 0.2 })
+  );
+  body.position.y = 1.0;
+  body.castShadow = true;
+  g.add(body);
+  const eye = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xff6666, emissive: 0xff2222, emissiveIntensity: 2 })
+  );
+  eye.position.set(0.12, 1.45, 0.28);
+  g.add(eye);
+  g.position.set(x,0,z);
+  g.userData.kind = kind;
+  g.userData.bob = Math.random()*Math.PI*2;
+  return g;
+}
+
+function pickupAt(x,z){
+  const m = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.35, 0),
+    new THREE.MeshStandardMaterial({ color: 0x5cc98a, emissive: 0x1f8a55, emissiveIntensity: 0.8, metalness: 0.4, roughness: 0.25 })
+  );
+  m.position.set(x, 0.6, z);
+  m.castShadow = true;
+  m.userData.spin = true;
+  return m;
+}
+
+function clearWorld(){
+  while(worldRoot.children.length){
+    const o = worldRoot.children.pop();
+    o.traverse(ch => {
+      if(ch.geometry) ch.geometry.dispose();
+      if(ch.material){
+        if(Array.isArray(ch.material)) ch.material.forEach(m=>m.dispose());
+        else ch.material.dispose();
+      }
+    });
+  }
+}
+
+function buildFromSpec(spec){
+  clearWorld();
+  for(const b of (spec.buildings||[])){
+    worldRoot.add(boxBuilding({
+      x: b.x||0, z: b.z||0, w: b.w||6, d: b.d||6, h: b.h||6,
+      decay: b.decay||0.2, name: b.name||b.id||'Building'
+    }));
+  }
+  for(const p of (spec.props||[])){
+    if((p.kind||'') === 'lamp' || (p.id||'').includes('lamp')) worldRoot.add(lampAt(p.x||0, p.z||0));
+    else {
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 1.2, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0x3a342c, roughness: 0.9 })
+      );
+      crate.position.set(p.x||0, 0.6, p.z||0);
+      crate.castShadow = true;
+      worldRoot.add(crate);
+    }
+  }
+  for(const c of (spec.creatures||[])) worldRoot.add(creatureAt(c.x||0, c.z||0, c.kind||'gaunt'));
+  for(const pk of (spec.pickups||[])) worldRoot.add(pickupAt(pk.x||0, pk.z||0));
+  // ambient debris
+  for(let i=0;i<24;i++){
+    const r = 12 + Math.random()*20;
+    const a = Math.random()*Math.PI*2;
+    const rock = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.2 + Math.random()*0.5, 0),
+      new THREE.MeshStandardMaterial({ color: 0x2a3030, roughness: 1 })
+    );
+    rock.position.set(Math.cos(a)*r, 0.15, Math.sin(a)*r);
+    rock.rotation.set(Math.random(), Math.random(), Math.random());
+    rock.castShadow = true;
+    worldRoot.add(rock);
+  }
+}
+
+// Postprocessing
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.6, 0.85);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+let quality = 'high';
+document.getElementById('btn-quality').onclick = () => {
+  quality = quality === 'high' ? 'medium' : quality === 'medium' ? 'low' : 'high';
+  document.getElementById('btn-quality').textContent = 'Quality: ' + quality[0].toUpperCase() + quality.slice(1);
+  renderer.setPixelRatio(quality==='high' ? Math.min(devicePixelRatio,2) : quality==='medium' ? 1.25 : 1);
+  bloom.strength = quality==='high' ? 0.35 : quality==='medium' ? 0.22 : 0.1;
+  sun.shadow.mapSize.set(quality==='low'?512: quality==='medium'?1024:2048, quality==='low'?512: quality==='medium'?1024:2048);
+  sun.shadow.map?.dispose?.();
+  sun.shadow.map = null;
+};
+
+let walk = false;
+document.getElementById('btn-orbit').onclick = () => {
+  walk = !walk;
+  controls.enablePan = !walk;
+  document.getElementById('btn-orbit').textContent = walk ? 'Walk mode' : 'Orbit / Walk';
+};
+
+const keys = {};
 addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 
-function worldToScreen(x,z){
-  const cx = innerWidth/2, cy = innerHeight/2;
-  return { x: cx + (x - cam.x) * cam.zoom, y: cy + (z - cam.z) * cam.zoom };
-}
-
-function draw(){
-  ctx.fillStyle = '#0b0e0f';
-  ctx.fillRect(0,0,innerWidth,innerHeight);
-  // grid
-  ctx.strokeStyle = '#1a2224';
-  ctx.lineWidth = 1;
-  const step = cam.zoom;
-  const ox = (innerWidth/2 - cam.x*cam.zoom) % step;
-  const oz = (innerHeight/2 - cam.z*cam.zoom) % step;
-  for(let x=ox;x<innerWidth;x+=step){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,innerHeight); ctx.stroke(); }
-  for(let y=oz;y<innerHeight;y+=step){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(innerWidth,y); ctx.stroke(); }
-
-  if(!spec){ requestAnimationFrame(draw); return; }
-
-  const buildings = spec.buildings || [];
-  const props = spec.props || [];
-  const creatures = spec.creatures || [];
-  const npcs = spec.npcs || [];
-  const pickups = spec.pickups || [];
-
-  for(const b of buildings){
-    const p = worldToScreen(b.x||0, b.z||0);
-    const w = (b.w||4)*cam.zoom, d = (b.d||4)*cam.zoom;
-    ctx.fillStyle = `rgba(63,176,160,${0.25 + (1-(b.decay||0))*0.35})`;
-    ctx.strokeStyle = '#3fb0a0';
-    ctx.fillRect(p.x - w/2, p.y - d/2, w, d);
-    ctx.strokeRect(p.x - w/2, p.y - d/2, w, d);
-    ctx.fillStyle = '#dfe9e6';
-    ctx.font = '11px system-ui';
-    ctx.fillText(b.name || b.id || 'building', p.x - w/2, p.y - d/2 - 4);
-  }
-  for(const pr of props){
-    const p = worldToScreen(pr.x||0, pr.z||0);
-    ctx.fillStyle = pr.kind==='lamp' ? '#d9a441' : '#8fa3a0';
-    ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2); ctx.fill();
-    if(pr.kind==='lamp'){ ctx.strokeStyle='rgba(217,164,65,.35)'; ctx.beginPath(); ctx.arc(p.x,p.y,16,0,Math.PI*2); ctx.stroke(); }
-  }
-  for(const c of creatures){
-    const p = worldToScreen(c.x||0, c.z||0);
-    ctx.fillStyle = '#d96060';
-    ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font='10px system-ui'; ctx.fillText(c.kind||'mob', p.x+8, p.y+3);
-  }
-  for(const n of npcs){
-    const p = worldToScreen(n.x||0, n.z||0);
-    ctx.fillStyle = '#6fd6c4';
-    ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI*2); ctx.fill();
-  }
-  for(const pk of pickups){
-    const p = worldToScreen(pk.x||0, pk.z||0);
-    ctx.fillStyle = '#5cc98a';
-    ctx.fillRect(p.x-4, p.y-4, 8, 8);
-  }
-  // player
-  const pp = worldToScreen(cam.x, cam.z);
-  ctx.fillStyle = '#9ec4c8';
-  ctx.beginPath(); ctx.arc(pp.x, pp.y, 6, 0, Math.PI*2); ctx.fill();
-
-  requestAnimationFrame(draw);
-}
-
-function tick(){
-  const sp = 0.25;
-  if(keys['w']||keys['arrowup']) cam.z -= sp;
-  if(keys['s']||keys['arrowdown']) cam.z += sp;
-  if(keys['a']||keys['arrowleft']) cam.x -= sp;
-  if(keys['d']||keys['arrowright']) cam.x += sp;
-  if(keys['=']||keys['+']) cam.zoom = Math.min(40, cam.zoom+0.5);
-  if(keys['-']) cam.zoom = Math.max(8, cam.zoom-0.5);
-  requestAnimationFrame(tick);
-}
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
 
 async function loadSpec(){
+  const params = new URLSearchParams(location.search);
+  const url = params.get('spec') || '/api/game?op=get';
   try{
-    const params = new URLSearchParams(location.search);
-    let url = params.get('spec') || '/api/game?op=get';
-    // if absolute external fails, still try local API
-    const r = await fetch(url, {cache:'no-store'});
+    const r = await fetch(url, { cache: 'no-store' });
     const j = await r.json();
-    spec = j.spec || j;
-    meta.innerHTML = `<b>${spec.title||"World"}</b><br/>block: ${spec.block||"—"}<br/>buildings: ${(spec.buildings||[]).length} · props: ${(spec.props||[]).length} · creatures: ${(spec.creatures||[]).length}<br/><span style="color:#8fa3a0">WASD move · +/- zoom · local NEXUS preview</span>`;
+    const spec = j.spec || j;
+    buildFromSpec(spec);
+    meta.innerHTML = `<b>${spec.title||'World'}</b><br/>${spec.block||'—'} · b${(spec.buildings||[]).length} p${(spec.props||[]).length} c${(spec.creatures||[]).length}<br/><span class="muted">Drag orbit · scroll zoom · WASD in walk · detailed Three.js</span>`;
   }catch(e){
-    errEl.style.display='flex';
-    errEl.innerHTML = '<div><b>Preview could not load world spec</b><br/>'+String(e)+'<br/><br/>Game Maker AI still works; Unity host may be offline.</div>';
+    meta.textContent = 'Spec load failed — showing default block';
+    buildFromSpec({
+      title: 'Thornhaven',
+      buildings: [
+        {id:'a',name:'Precinct',x:-8,z:12,w:10,d:8,h:7,decay:0.2},
+        {id:'b',name:'Asylum',x:14,z:-6,w:9,d:7,h:8,decay:0.4},
+        {id:'c',name:'Market',x:2,z:4,w:7,d:6,h:5,decay:0.15},
+      ],
+      props: [{kind:'lamp',x:-4,z:2},{kind:'lamp',x:6,z:3},{kind:'lamp',x:0,z:-8}],
+      creatures: [{kind:'gaunt',x:10,z:1}],
+      pickups: [{x:0,z:1}],
+    });
   }
+  loadEl.style.display = 'none';
 }
 
 window.addEventListener('message', (ev) => {
-  if(ev.data && ev.data.type==='worldSpec' && ev.data.spec){ spec = ev.data.spec; meta.textContent = 'Live spec update'; }
+  if(ev.data?.type === 'worldSpec' && ev.data.spec){
+    buildFromSpec(ev.data.spec);
+    meta.textContent = 'Live spec update';
+  }
 });
 
-loadSpec(); draw(); tick();
+const clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  const dt = clock.getDelta();
+  worldRoot.traverse(o => {
+    if(o.userData.bob != null){
+      o.position.y = Math.sin(t*2 + o.userData.bob)*0.08;
+    }
+    if(o.userData.spin) o.rotation.y = t*1.5;
+  });
+  neon.intensity = 1.8 + Math.sin(t*1.7)*0.4;
+  if(walk){
+    const sp = 8*dt;
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0,1,0)).normalize();
+    if(keys['w']) camera.position.addScaledVector(fwd, sp);
+    if(keys['s']) camera.position.addScaledVector(fwd, -sp);
+    if(keys['a']) camera.position.addScaledVector(right, -sp);
+    if(keys['d']) camera.position.addScaledVector(right, sp);
+    controls.target.lerp(camera.position.clone().add(fwd), 0.2);
+  }
+  controls.update();
+  composer.render();
+}
+
+await loadSpec();
+animate();
 </script>
 </body>
 </html>
