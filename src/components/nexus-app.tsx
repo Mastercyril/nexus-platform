@@ -51,8 +51,8 @@ const MODE_HINT: Record<RouteMode, string> = {
   deep: "Think carefully. Short answer first, then the reasoning.",
   math: "Show every step, then the final answer with units.",
   research: "Give findings, what to check, and what is unverified.",
-  grok: "Grok-bot mode on QAI2: multi-step agent answers with your josephdougherty483/qai2 model.",
-  supreme: "QAI SUPREME MORE — Astra 6.2 full capability. Use maximum reasoning and complete the task end to end.",
+  grok: "NEXUS Agent mode on QAI2: multi-step agent answers with your josephdougherty483/qai2 model.",
+  supreme: "NEXUS Supreme — full capability on the foundation model. Use maximum reasoning and complete the task end to end.",
 };
 
 function uid() {
