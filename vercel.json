@@ -8,6 +8,7 @@
     { "source": "/game-studio/", "destination": "/game-maker/", "permanent": false },
     { "source": "/games", "destination": "/game-maker/", "permanent": false },
     { "source": "/games/", "destination": "/game-maker/", "permanent": false },
+    { "source": "/gamer", "destination": "/gamer/", "permanent": false },
     { "source": "/nexus-ai", "destination": "/", "permanent": false },
     { "source": "/nexus-ai/", "destination": "/", "permanent": false },
     { "source": "/memory", "destination": "/?panel=memory", "permanent": false },
