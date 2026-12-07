@@ -9,17 +9,19 @@ if (typeof window !== "undefined") {
 export type GeminiLane = "carbon" | "hydrogen" | "argon" | "neon";
 
 const FLASH = "google/gemini-2.5-flash";
+const FLASH_LITE = "google/gemini-2.5-flash-lite";
+/** Deep Assist / free path: prefer Flash family (reliable free tier). Named lanes keep identity for routing. */
 const MODELS: Record<GeminiLane, string[]> = {
-  hydrogen: ["google/gemini-4-hydrogen", FLASH],
-  neon: ["google/gemini-4-neon", FLASH],
-  carbon: ["google/gemini-4-carbon", FLASH],
-  argon: ["google/gemini-4-argon", FLASH],
+  hydrogen: [FLASH, FLASH_LITE, "google/gemini-2.0-flash"],
+  neon: [FLASH, FLASH_LITE, "google/gemini-2.0-flash"],
+  carbon: [FLASH, FLASH_LITE, "google/gemini-2.0-flash"],
+  argon: [FLASH, FLASH_LITE, "google/gemini-2.0-flash"],
 };
 const DIRECT: Record<GeminiLane, string[]> = {
-  hydrogen: ["gemini-4-hydrogen", "gemini-flash-lite-latest"],
-  neon: ["gemini-4-neon", "gemini-flash-lite-latest"],
-  carbon: ["gemini-4-carbon", "gemini-flash-lite-latest"],
-  argon: ["gemini-4-carbon", "gemini-flash-lite-latest"],
+  hydrogen: ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.0-flash"],
+  neon: ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.0-flash"],
+  carbon: ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.0-flash"],
+  argon: ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.0-flash"],
 };
 
 function gatewayKey() {
