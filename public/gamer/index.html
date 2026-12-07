@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gamer Mode — QAI2 · Nexus</title>
+<style>
+  :root{--bg:#07080c;--card:#12141c;--line:#2a2e3a;--text:#e8eaf0;--muted:#8b90a0;--accent:#6ee7b7;--warn:#fbbf24}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+  header{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+  header a{color:var(--muted);text-decoration:none} h1{font-size:16px;margin:0}
+  main{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;padding:14px;max-width:1200px;margin:0 auto}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  h2{margin:0 0 10px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  video,canvas{width:100%;border-radius:8px;background:#000;aspect-ratio:16/9;object-fit:contain}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  button,select{background:#1c2030;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+  button.primary{background:#134e4a;border-color:#2dd4bf;color:#ecfdf5}
+  .pad{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted);white-space:pre-wrap;min-height:80px}
+  #coach{min-height:120px;white-space:pre-wrap}
+  .note{font-size:12px;color:var(--muted);margin-top:8px}
+  .ok{color:var(--accent)} .warn{color:var(--warn)}
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← Nexus</a>
+  <h1>Gamer Mode · QAI2 coach</h1>
+  <span id="gpStatus" class="warn">No gamepad</span>
+</header>
+<main>
+  <section>
+    <h2>Game screen</h2>
+    <video id="screen" autoplay muted playsinline></video>
+    <canvas id="snap" style="display:none"></canvas>
+    <div class="row">
+      <button class="primary" id="shareBtn">Share game window</button>
+      <button id="stopShare">Stop</button>
+      <button id="askQ">Ask Q what to do</button>
+    </div>
+    <p class="note">Browser can capture a window you share (Remote Play / PC game). QAI2 reads a description and coaches moves. Full hands-free PS5 takeover is not available from the web; DualSense input is read via Gamepad API.</p>
+  </section>
+  <section>
+    <h2>Controller & mode</h2>
+    <div class="row">
+      <label>Assist <select id="mode">
+        <option value="house">QAI2 house</option>
+        <option value="deep">Deep assist</option>
+        <option value="supreme">Supreme (paid later)</option>
+      </select></label>
+      <button id="pollPad">Refresh pads</button>
+    </div>
+    <div id="pads" class="pad">Connect DualSense / DualShock over Bluetooth or USB, then press any button.</div>
+    <h2 style="margin-top:16px">Q coach</h2>
+    <div id="coach" class="pad">Idle.</div>
+    <div class="row">
+      <button id="designLink">Open Game Maker (design with QAI2)</button>
+    </div>
+  </section>
+</main>
+<script>
+const screen = document.getElementById('screen');
+const snap = document.getElementById('snap');
+const coach = document.getElementById('coach');
+const padsEl = document.getElementById('pads');
+const gpStatus = document.getElementById('gpStatus');
+let stream = null;
+
+function listPads() {
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  const active = [];
+  for (const g of gps) {
+    if (!g) continue;
+    active.push({
+      id: g.id,
+      index: g.index,
+      buttons: g.buttons.map((b,i)=>b.pressed?i:null).filter(x=>x!==null),
+      axes: g.axes.map(a=>Math.round(a*100)/100),
+      mapping: g.mapping,
+    });
+  }
+  if (!active.length) {
+    gpStatus.textContent = 'No gamepad';
+    gpStatus.className = 'warn';
+    padsEl.textContent = 'Connect DualSense / DualShock over Bluetooth or USB, then press any button.';
+    return active;
+  }
+  gpStatus.textContent = active.length + ' gamepad(s)';
+  gpStatus.className = 'ok';
+  padsEl.textContent = active.map(g =>
+    `#${g.index} ${g.id}\n  pressed: [${g.buttons.join(', ')}] axes: [${g.axes.join(', ')}]`
+  ).join('\n\n');
+  return active;
+}
+
+window.addEventListener('gamepadconnected', listPads);
+window.addEventListener('gamepaddisconnected', listPads);
+document.getElementById('pollPad').onclick = listPads;
+setInterval(listPads, 500);
+
+document.getElementById('shareBtn').onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+    screen.srcObject = stream;
+  } catch (e) {
+    coach.textContent = 'Screen share blocked: ' + (e.message || e);
+  }
+};
+document.getElementById('stopShare').onclick = () => {
+  stream?.getTracks()?.forEach(t => t.stop());
+  stream = null;
+  screen.srcObject = null;
+};
+document.getElementById('designLink').onclick = () => { location.href = '/game-maker/'; };
+
+async function describeFrame() {
+  if (!screen.srcObject || screen.videoWidth < 2) return 'No screen share active. Player will describe the situation in text if needed.';
+  const w = 320, h = Math.round(320 * (screen.videoHeight / screen.videoWidth || 0.56));
+  snap.width = w; snap.height = h;
+  const ctx = snap.getContext('2d');
+  ctx.drawImage(screen, 0, 0, w, h);
+  // Lightweight: sample average colors + note resolution (true vision needs multimodal key)
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let r=0,g=0,b=0,n=0;
+  for (let i=0;i<data.length;i+=16*4){ r+=data[i]; g+=data[i+1]; b+=data[i+2]; n++; }
+  r=Math.round(r/n); g=Math.round(g/n); b=Math.round(b/n);
+  return `Shared game frame ${w}x${h}, average color rgb(${r},${g},${b}). User is in an interactive session; use controller-oriented advice.`;
+}
+
+document.getElementById('askQ').onclick = async () => {
+  const mode = document.getElementById('mode').value;
+  const pads = listPads();
+  coach.textContent = 'Asking QAI2…';
+  const frame = await describeFrame();
+  const situation = [
+    frame,
+    pads.length ? 'Connected pads: ' + pads.map(p=>p.id).join(' | ') : 'No gamepad detected.',
+    'Pressed now: ' + (pads[0]?.buttons?.join(',') || 'none'),
+    'Axes: ' + (pads[0]?.axes?.join(',') || 'n/a'),
+    'Advise the next 3–6 controller actions for a PS5-style layout.',
+  ].join('\n');
+  try {
+    const res = await fetch('/api/game?op=coach', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ situation, mode }),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'coach failed');
+    coach.textContent = data.text + '\n\n— ' + (data.model || 'qai2') + ' · ' + mode + ' · ' + data.ms + 'ms';
+  } catch (e) {
+    coach.textContent = 'Coach error: ' + (e.message || e);
+  }
+};
+listPads();
+</script>
+</body>
+</html>
