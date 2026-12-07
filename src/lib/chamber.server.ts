@@ -185,7 +185,7 @@ async function callQai2(messages: ChatMsg[], modelOverride?: string) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(attempt.body),
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(60000),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
     if (res.status === 404) {
@@ -451,7 +451,7 @@ export async function readPublicPage(raw: string) {
   for (let hop = 0; hop < 3; hop++) {
     res = await fetch(current, {
       redirect: "manual",
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(60000),
       headers: { Accept: "text/html,text/plain,*/*", "User-Agent": "NexusSiteAgent/1.0" },
     });
     if (res.status >= 300 && res.status < 400) {
@@ -520,7 +520,7 @@ function scrub(message: string, secret: string) {
 }
 
 async function getJson(url: string, headers: Record<string, string>) {
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(60000) });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   return { res, data };
 }
@@ -573,12 +573,12 @@ export async function probeConnector(id: string, key: string, extra: string) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ apiToken: secret }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(60000),
       });
       if (login.ok) return { ok: true as const, detail: "IBM Quantum token accepted" };
       const me = await fetch("https://quantum.cloud.ibm.com/api/users/me", {
         headers: { Authorization: `Bearer ${secret}` },
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(60000),
       });
       if (me.ok) return { ok: true as const, detail: "IBM Quantum token accepted" };
       return { ok: false as const, error: "IBM did not accept that token. Make a new one on your IBM account." };
@@ -599,7 +599,7 @@ export async function probeConnector(id: string, key: string, extra: string) {
         method: "POST",
         headers: { Authorization: secret, "Content-Type": "application/json" },
         body: JSON.stringify({ query: "{ viewer { name } }" }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(60000),
       });
       const data = (await res.json().catch(() => ({}))) as { data?: { viewer?: { name?: string } } };
       if (!res.ok || !data.data?.viewer) return { ok: false as const, error: "Linear did not accept that key" };
@@ -614,7 +614,7 @@ export async function probeConnector(id: string, key: string, extra: string) {
       const res = await fetch("https://api.dropboxapi.com/2/users/get_current_account", {
         method: "POST",
         headers: { Authorization: `Bearer ${secret}` },
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(60000),
       });
       if (!res.ok) return { ok: false as const, error: "Dropbox did not accept that token" };
       return { ok: true as const, detail: "Dropbox connected" };
