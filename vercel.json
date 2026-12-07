@@ -81,7 +81,7 @@
   "crons": [
     {
       "path": "/api/tasks?op=run",
-      "schedule": "0 * * * *"
+      "schedule": "0 14 * * *"
     }
   ]
 }
