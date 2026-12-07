@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Game Maker — Destiny's World · NEXUS</title>
+<title>Game Maker — Game Maker · NEXUS · 13th Chamber</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%2307080c'/><path d='M26 74V26h14l20 32V26h14v48H60L40 42v32z' fill='%239ec4c8'/></svg>">
 <style>
   :root{--bg:#0b0e0f;--bg2:#0f1314;--surface:#151b1c;--line:#243032;--text:#dfe9e6;--muted:#8fa3a0;--accent:#3fb0a0;--accent2:#6fd6c4;--warn:#d9a441;--bad:#d96060;--good:#5cc98a;
@@ -73,7 +73,7 @@
   <section aria-label="Playable game">
     <h2>Play Destiny's World <span class="grow"></span><span class="pill" id="world-pill">world: loading…</span></h2>
     <div id="game-wrap">
-      <iframe id="game" title="Destiny's World (Unity WebGL)" allow="fullscreen; autoplay; gamepad; pointer-lock" allowfullscreen></iframe>
+      <iframe id="game" title="NEXUS Game Preview" allow="fullscreen; autoplay; gamepad; pointer-lock" allowfullscreen></iframe>
     </div>
     <div class="bar">
       <button class="primary" id="btn-full">⛶ Fullscreen</button>
@@ -117,12 +117,36 @@
 </main>
 <script>
 (function(){
-  const GAME = 'https://destinys-world-unity.vercel.app/';
+  const UNITY_HOST = 'https://destinys-world-unity.vercel.app/';
+  const LOCAL_PREVIEW = '/game-maker/preview.html';
+  let GAME = LOCAL_PREVIEW;
+
+  // Prefer local NEXUS preview; Unity host is optional (often 402 on Hobby)
+  async function pickPlayerHost(){
+    try{
+      const ctrl = new AbortController();
+      const t = setTimeout(()=>ctrl.abort(), 4000);
+      const r = await fetch(UNITY_HOST, {method:'GET', signal: ctrl.signal, mode:'no-cors'});
+      clearTimeout(t);
+      // no-cors opaque — cannot read 402; try image/beacon
+    }catch(_){ /* stay local */ }
+    try{
+      const r = await fetch(UNITY_HOST, {method:'HEAD', signal: AbortSignal.timeout(4000)});
+      if(r.ok){ GAME = UNITY_HOST; pill('world-pill','Unity WebGL host online','good'); }
+      else { GAME = LOCAL_PREVIEW; pill('world-pill','Unity host '+r.status+' — local preview','warn'); }
+    }catch(e){
+      GAME = LOCAL_PREVIEW;
+      pill('world-pill','Local NEXUS preview (Unity offline)','warn');
+    }
+  }
+
   const API = '/api/game';
   const SPEC_URL = location.origin + API + '?op=get'; // wrapper {version, spec}: the game shows the saved version number
   const $ = (id) => document.getElementById(id);
   const game = $('game');
-  const gameSrc = GAME + '?spec=' + encodeURIComponent(SPEC_URL) + '&live=1';
+  const gameSrc = (GAME.includes('preview.html')
+      ? (GAME + '?spec=' + encodeURIComponent(SPEC_URL))
+      : (GAME + '?spec=' + encodeURIComponent(SPEC_URL) + '&live=1'));
   game.src = gameSrc; $('btn-newtab').href = gameSrc; $('spec-url').textContent = SPEC_URL;
   let current = null, busy = false, history = [];
   const KEY_LS = 'nexus-game-edit-key';
