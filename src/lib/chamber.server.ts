@@ -249,7 +249,7 @@ export async function chamberChat(input: {
   routeHint?: string;
   extra?: string;
   attachments?: ChatAttachment[];
-  mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok";
+  mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok" | "supreme";
 }) {
   const allowed: Lane[] = ["house", "fable", "carbon", "argon", "hydrogen", "neon", "astra"];
   const lane: Lane = allowed.includes(input.lane as Lane)
