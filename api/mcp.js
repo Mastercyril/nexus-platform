@@ -51,7 +51,17 @@ async function callTool(name, args, req) {
   const host = req.headers.host;
   const origin = `https://${host}`;
   if (name === "list_models") {
-    return { models: [QAI2_MODEL, "nexus-agent", "nexus-memory", "gemini-fallback"] };
+    return {
+      models: [
+        QAI2_MODEL || "josephdougherty483/qai2",
+        process.env.QAI2_DEEP_MODEL || "josephdougherty483/qai2-qtransform",
+        "nexus-agent",
+        "nexus-memory",
+        "gemini-fallback",
+      ],
+      house: process.env.QAI2_MODEL || "josephdougherty483/qai2",
+      deep: process.env.QAI2_DEEP_MODEL || "josephdougherty483/qai2-qtransform",
+    };
   }
   if (name === "nexus_chat") {
     const text = await qai2Chat(args.prompt, args.system);
