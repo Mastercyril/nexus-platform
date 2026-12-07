@@ -111,7 +111,23 @@ export const CONNECTORS: Connector[] = [
     signIn: "https://ollama.com/settings",
     hint: "Local or hosted Ollama address. Leave the key blank if the host does not need one.",
   },
+  {
+    id: "nexus-mcp",
+    name: "Nexus MCP",
+    keyLabel: "Optional bearer",
+    extraLabel: "MCP URL",
+    signIn: "https://nexus-platform-nexus-1b3b.vercel.app/api/mcp",
+    hint: "Custom Nexus MCP for agents. Default URL is this app /api/mcp. Tools: chat, agent, memory, search, evolve.",
+  },
+  {
+    id: "puter",
+    name: "Puter",
+    keyLabel: "API token",
+    signIn: "https://puter.com",
+    hint: "Optional Puter token for secondary deep/media workers. House chat stays on QAI2.",
+  },
 ];
+
 
 const ALIAS: Record<string, string> = {
   "google drive": "gdrive",
@@ -133,6 +149,9 @@ const ALIAS: Record<string, string> = {
   cloudflare: "cloudflare",
   figma: "figma",
   ollama: "ollama",
+  "nexus mcp": "nexus-mcp",
+  nexus: "nexus-mcp",
+  puter: "puter",
 };
 
 export function connectorById(id: string) {
