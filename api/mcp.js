@@ -181,13 +181,7 @@ async function callTool(name, args, req) {
   }
   if (name === "rag_search" || name === "rag_context") {
     const op = name === "rag_search" ? "search" : "context";
-    const res = await fetch(`${origin}/api/rag`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op, query: args.query, limit: args.limit || 6 }),
-      signal: AbortSignal.timeout(30000),
-    });
-    return await res.json();
+    return await foundationRag(origin, op, args.query || "", args.limit || 6);
   }
   throw new Error(`Unknown tool: ${name}`);
 }
@@ -199,7 +193,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       name: "nexus-mcp",
-      version: "21.4.2",
+      version: "21.4.3",
       hint: "POST JSON-RPC tools/list or tools/call",
       tools: TOOLS.map((t) => t.name),
     });
@@ -230,7 +224,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         jsonrpc: "2.0",
         id,
-        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.4.2" } },
+        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.4.3" } },
       });
     }
     return res.status(200).json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${body.method}` } });
