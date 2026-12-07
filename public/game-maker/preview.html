@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>NEXUS World Preview</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0e0f;color:#dfe9e6;font-family:system-ui,sans-serif;overflow:hidden}
+  #c{display:block;width:100%;height:100%}
+  #hud{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.55);padding:8px 10px;border-radius:8px;font-size:12px;max-width:280px;line-height:1.35;border:1px solid #243032}
+  #hud b{color:#6fd6c4}
+  #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0b0e0f;padding:24px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><b>NEXUS World Preview</b><div id="meta">Loading spec…</div></div>
+<div id="err"></div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const meta = document.getElementById('meta');
+const errEl = document.getElementById('err');
+let spec = null, cam = {x:0,z:0,zoom:18};
+let keys = {};
+
+function resize(){ canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+addEventListener('resize', resize); resize();
+addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+function worldToScreen(x,z){
+  const cx = innerWidth/2, cy = innerHeight/2;
+  return { x: cx + (x - cam.x) * cam.zoom, y: cy + (z - cam.z) * cam.zoom };
+}
+
+function draw(){
+  ctx.fillStyle = '#0b0e0f';
+  ctx.fillRect(0,0,innerWidth,innerHeight);
+  // grid
+  ctx.strokeStyle = '#1a2224';
+  ctx.lineWidth = 1;
+  const step = cam.zoom;
+  const ox = (innerWidth/2 - cam.x*cam.zoom) % step;
+  const oz = (innerHeight/2 - cam.z*cam.zoom) % step;
+  for(let x=ox;x<innerWidth;x+=step){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,innerHeight); ctx.stroke(); }
+  for(let y=oz;y<innerHeight;y+=step){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(innerWidth,y); ctx.stroke(); }
+
+  if(!spec){ requestAnimationFrame(draw); return; }
+
+  const buildings = spec.buildings || [];
+  const props = spec.props || [];
+  const creatures = spec.creatures || [];
+  const npcs = spec.npcs || [];
+  const pickups = spec.pickups || [];
+
+  for(const b of buildings){
+    const p = worldToScreen(b.x||0, b.z||0);
+    const w = (b.w||4)*cam.zoom, d = (b.d||4)*cam.zoom;
+    ctx.fillStyle = `rgba(63,176,160,${0.25 + (1-(b.decay||0))*0.35})`;
+    ctx.strokeStyle = '#3fb0a0';
+    ctx.fillRect(p.x - w/2, p.y - d/2, w, d);
+    ctx.strokeRect(p.x - w/2, p.y - d/2, w, d);
+    ctx.fillStyle = '#dfe9e6';
+    ctx.font = '11px system-ui';
+    ctx.fillText(b.name || b.id || 'building', p.x - w/2, p.y - d/2 - 4);
+  }
+  for(const pr of props){
+    const p = worldToScreen(pr.x||0, pr.z||0);
+    ctx.fillStyle = pr.kind==='lamp' ? '#d9a441' : '#8fa3a0';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2); ctx.fill();
+    if(pr.kind==='lamp'){ ctx.strokeStyle='rgba(217,164,65,.35)'; ctx.beginPath(); ctx.arc(p.x,p.y,16,0,Math.PI*2); ctx.stroke(); }
+  }
+  for(const c of creatures){
+    const p = worldToScreen(c.x||0, c.z||0);
+    ctx.fillStyle = '#d96060';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font='10px system-ui'; ctx.fillText(c.kind||'mob', p.x+8, p.y+3);
+  }
+  for(const n of npcs){
+    const p = worldToScreen(n.x||0, n.z||0);
+    ctx.fillStyle = '#6fd6c4';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI*2); ctx.fill();
+  }
+  for(const pk of pickups){
+    const p = worldToScreen(pk.x||0, pk.z||0);
+    ctx.fillStyle = '#5cc98a';
+    ctx.fillRect(p.x-4, p.y-4, 8, 8);
+  }
+  // player
+  const pp = worldToScreen(cam.x, cam.z);
+  ctx.fillStyle = '#9ec4c8';
+  ctx.beginPath(); ctx.arc(pp.x, pp.y, 6, 0, Math.PI*2); ctx.fill();
+
+  requestAnimationFrame(draw);
+}
+
+function tick(){
+  const sp = 0.25;
+  if(keys['w']||keys['arrowup']) cam.z -= sp;
+  if(keys['s']||keys['arrowdown']) cam.z += sp;
+  if(keys['a']||keys['arrowleft']) cam.x -= sp;
+  if(keys['d']||keys['arrowright']) cam.x += sp;
+  if(keys['=']||keys['+']) cam.zoom = Math.min(40, cam.zoom+0.5);
+  if(keys['-']) cam.zoom = Math.max(8, cam.zoom-0.5);
+  requestAnimationFrame(tick);
+}
+
+async function loadSpec(){
+  try{
+    const params = new URLSearchParams(location.search);
+    let url = params.get('spec') || '/api/game?op=get';
+    // if absolute external fails, still try local API
+    const r = await fetch(url, {cache:'no-store'});
+    const j = await r.json();
+    spec = j.spec || j;
+    meta.innerHTML = `<b>${spec.title||"World"}</b><br/>block: ${spec.block||"—"}<br/>buildings: ${(spec.buildings||[]).length} · props: ${(spec.props||[]).length} · creatures: ${(spec.creatures||[]).length}<br/><span style="color:#8fa3a0">WASD move · +/- zoom · local NEXUS preview</span>`;
+  }catch(e){
+    errEl.style.display='flex';
+    errEl.innerHTML = '<div><b>Preview could not load world spec</b><br/>'+String(e)+'<br/><br/>Game Maker AI still works; Unity host may be offline.</div>';
+  }
+}
+
+window.addEventListener('message', (ev) => {
+  if(ev.data && ev.data.type==='worldSpec' && ev.data.spec){ spec = ev.data.spec; meta.textContent = 'Live spec update'; }
+});
+
+loadSpec(); draw(); tick();
+</script>
+</body>
+</html>
