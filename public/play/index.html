@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Q + Gamepad Player · NEXUS · 13th Chamber</title>
+<style>
+  :root{--bg:#07080c;--panel:#10141a;--line:#243040;--text:#e8eef8;--muted:#8b97ab;--accent:#7ee0c6;--q:#9ec4c8}
+  *{box-sizing:border-box}
+  body{margin:0;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
+  header,footer{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  footer{border-bottom:none;border-top:1px solid var(--line)}
+  header b{color:var(--accent)}
+  .pill{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .pill.on{border-color:#2a6b55;color:var(--accent)}
+  #stage{display:grid;grid-template-columns:1fr 200px;min-height:0}
+  @media(max-width:800px){#stage{grid-template-columns:1fr}}
+  #game-wrap{position:relative;min-height:0;background:#05070a}
+  #game{width:100%;height:100%;border:0;display:block;background:#05070a}
+  #q-panel{border-left:1px solid var(--line);padding:10px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
+  #q-face{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:#0b0f14}
+  #q-speech{font-size:12px;line-height:1.4;color:var(--q);min-height:48px}
+  #pad-map{font:11px/1.35 ui-monospace,Menlo,monospace;color:var(--muted);white-space:pre-wrap}
+  button,select{background:#123028;border:1px solid var(--accent);color:var(--accent);border-radius:8px;padding:8px 10px;font-size:12px;cursor:pointer}
+  a{color:var(--accent);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <b>Q + Gamepad Player</b>
+  <span class="pill" id="gp-pill">No controller</span>
+  <span class="pill" id="q-pill">Q standby</span>
+  <select id="world">
+    <option value="/game-maker/preview.html">Detailed world preview</option>
+    <option value="/game-maker/">Game Maker shell</option>
+  </select>
+  <button type="button" id="btn-reload">Reload world</button>
+  <a href="/remote/">Roku remote</a>
+  <a href="/game-maker/">Maker</a>
+</header>
+<div id="stage">
+  <div id="game-wrap"><iframe id="game" title="NEXUS play" allow="gamepad; fullscreen; autoplay"></iframe></div>
+  <aside id="q-panel">
+    <img id="q-face" src="/face/q-base.jpg" alt="Q"/>
+    <div id="q-speech">Plug in USB or pair Bluetooth controller (PS5 DualSense works via OS). I am Q — I ride along and call outs while you play.</div>
+    <div id="pad-map">Awaiting Gamepad API…</div>
+    <button type="button" id="btn-q">Q tip</button>
+  </aside>
+</div>
+<footer class="muted" style="color:var(--muted);font-size:12px">
+  Controllers: browser <b>Gamepad API</b> (USB or Bluetooth already connected in OS). True HID/USB exclusive access is not available from a normal web page — pair the PS5 pad in system settings, then press any button here.
+  Roku-style phone remote lives at <a href="/remote/">/remote/</a>. 13th Chamber LLC · NEXUS
+</footer>
+<script>
+const iframe = document.getElementById('game');
+const gpPill = document.getElementById('gp-pill');
+const qPill = document.getElementById('q-pill');
+const padMap = document.getElementById('pad-map');
+const qSpeech = document.getElementById('q-speech');
+const qFace = document.getElementById('q-face');
+const faces = {
+  base: '/face/q-base.jpg',
+  open: '/face/q-open.webp',
+  ee: '/face/q-ee.webp',
+  oo: '/face/q-oo.webp',
+  blink: '/face/q-blink.webp',
+};
+let faceTimer = null;
+function setFace(name, ms=400){
+  qFace.src = faces[name] || faces.base;
+  clearTimeout(faceTimer);
+  if(name !== 'base') faceTimer = setTimeout(()=>{ qFace.src = faces.base; }, ms);
+}
+function qSay(text){
+  qSpeech.textContent = text;
+  qPill.textContent = 'Q speaking';
+  qPill.classList.add('on');
+  setFace('open', 500);
+  setTimeout(()=> setFace('ee', 300), 200);
+  try{
+    if(window.speechSynthesis){
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.05; u.pitch = 0.9;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    }
+  }catch(_){}
+}
+
+function loadWorld(){
+  const src = document.getElementById('world').value;
+  iframe.src = src + (src.includes('?') ? '&' : '?') + 'player=1&gamepad=1';
+}
+document.getElementById('btn-reload').onclick = loadWorld;
+document.getElementById('world').onchange = loadWorld;
+document.getElementById('btn-q').onclick = ()=> qSay(tips[Math.floor(Math.random()*tips.length)]);
+
+const tips = [
+  'WASD or left stick to move. I will call hazards when the pad shakes activity.',
+  'Press any controller button so the browser locks onto your pad.',
+  'DualSense: pair in Bluetooth settings first, then return here.',
+  'I am Q on NEXUS — same face stack as the hub. Ready when you are.',
+  'Open Game Maker to grow the world; this player is for joystick sessions.',
+];
+
+// Forward gamepad state into iframe when possible
+let lastPacked = '';
+function packGamepad(g){
+  if(!g) return null;
+  return {
+    id: g.id,
+    axes: g.axes.map(a => Math.round(a*100)/100),
+    buttons: g.buttons.map(b => !!b.pressed),
+  };
+}
+
+function tick(){
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let active = null;
+  for(const g of pads){ if(g && g.connected){ active = g; break; } }
+  if(active){
+    gpPill.textContent = active.id.slice(0,42);
+    gpPill.classList.add('on');
+    const axes = active.axes.map(a=>a.toFixed(2)).join(', ');
+    const pressed = active.buttons.map((b,i)=> b.pressed?i:null).filter(x=>x!==null).join(',') || '—';
+    padMap.textContent = 'axes: ['+axes+']\nbuttons: '+pressed;
+    const packed = packGamepad(active);
+    const serial = JSON.stringify(packed);
+    if(serial !== lastPacked){
+      lastPacked = serial;
+      try{ iframe.contentWindow?.postMessage({ type:'nexus-gamepad', gamepad: packed }, '*'); }catch(_){}
+    }
+    // Q reactions
+    if(active.buttons[0]?.pressed) setFace('oo', 200);
+    if(active.buttons[9]?.pressed) qSay('Menu / options clicked. Holding the line.');
+  } else {
+    gpPill.textContent = 'No controller';
+    gpPill.classList.remove('on');
+    padMap.textContent = 'Connect USB or Bluetooth pad, then press a button.';
+  }
+  requestAnimationFrame(tick);
+}
+
+window.addEventListener('gamepadconnected', (e)=>{
+  qSay('Controller locked: ' + e.gamepad.id + '. Move with left stick; I am with you.');
+  setFace('open', 600);
+});
+window.addEventListener('gamepaddisconnected', ()=> qSay('Controller dropped. Plug back in when ready.'));
+
+// Blink idle
+setInterval(()=>{ if(Math.random()<0.3) setFace('blink', 120); }, 4000);
+
+loadWorld();
+tick();
+qSay('Q online. Connect a joystick and we play on this machine.');
+</script>
+</body>
+</html>
