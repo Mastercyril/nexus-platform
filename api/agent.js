@@ -1,0 +1,144 @@
+/**
+ * /api/agent — multi-step task agent on QAI2 (free). Optional web search + memory + timer.
+ * Body: { task, personCode?, maxSteps?, deadlineMs?, search? }
+ */
+const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
+const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
+
+function cors(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Person-Code");
+}
+
+async function qai2(messages, timeoutMs = 45000) {
+  const attempts = [
+    { url: `${QAI2_BASE}/api/chat`, body: { model: QAI2_MODEL, stream: false, messages } },
+    { url: `${QAI2_BASE}/v1/chat/completions`, body: { model: QAI2_MODEL, stream: false, messages } },
+  ];
+  let last = "QAI2 did not answer";
+  for (const a of attempts) {
+    try {
+      const res = await fetch(a.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(a.body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { last = data.error?.message || data.error || `HTTP ${res.status}`; continue; }
+      const text = data.message?.content || data.choices?.[0]?.message?.content || data.reply || "";
+      if (String(text).trim()) return String(text).trim();
+      last = "empty";
+    } catch (e) { last = e instanceof Error ? e.message : String(e); }
+  }
+  throw new Error(last);
+}
+
+async function webSearch(query) {
+  const q = encodeURIComponent(String(query).slice(0, 200));
+  try {
+    const res = await fetch(`https://api.duckduckgo.com/?q=${q}&format=json&no_html=1&skip_disambig=1`, {
+      signal: AbortSignal.timeout(12000),
+      headers: { "User-Agent": "NexusAgent/21" },
+    });
+    const data = await res.json();
+    const bits = [];
+    if (data.AbstractText) bits.push(data.AbstractText);
+    for (const t of data.RelatedTopics || []) {
+      if (t.Text) bits.push(t.Text);
+      if (t.Topics) for (const s of t.Topics) if (s.Text) bits.push(s.Text);
+    }
+    return bits.slice(0, 8).join("\n").slice(0, 4000) || "No search hits.";
+  } catch {
+    return "Search unavailable.";
+  }
+}
+
+export default async function handler(req, res) {
+  cors(res);
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method !== "POST") return res.status(405).json({ ok: false, error: "POST only" });
+
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  const task = String(body.task || body.prompt || "").trim();
+  if (!task) return res.status(400).json({ ok: false, error: "task required" });
+
+  const maxSteps = Math.min(8, Math.max(1, Number(body.maxSteps) || 4));
+  const deadlineMs = Math.min(120000, Math.max(15000, Number(body.deadlineMs) || 60000));
+  const started = Date.now();
+  const personCode = body.personCode || req.headers["x-person-code"] || "";
+  const steps = [];
+  let context = "";
+
+  try {
+    if (body.search !== false) {
+      const needSearch = /\b(search|latest|news|who is|what is|research|web|online|current)\b/i.test(task) || body.search === true;
+      if (needSearch) {
+        const hits = await webSearch(task);
+        steps.push({ step: "search", ok: true, preview: hits.slice(0, 240) });
+        context += `\n\nWeb notes:\n${hits}`;
+      }
+    }
+
+    // Plan
+    const planText = await qai2([
+      { role: "system", content: "You are Nexus Grok-bot on QAI2 v21. Break the user task into 2-5 concrete steps. Reply as a numbered list only." },
+      { role: "user", content: task + context },
+    ], Math.min(30000, deadlineMs - (Date.now() - started)));
+    steps.push({ step: "plan", ok: true, text: planText.slice(0, 2000) });
+
+    // Execute remaining time budget with one synthesis pass
+    const remain = deadlineMs - (Date.now() - started);
+    if (remain < 8000) {
+      return res.status(200).json({ ok: true, engine: "grok-bot-qai2", model: QAI2_MODEL, steps, text: planText, timedOut: true });
+    }
+
+    const result = await qai2([
+      {
+        role: "system",
+        content:
+          "You are Nexus Grok-bot on QAI2 Standalone v21 (13th Chamber LLC). Complete the user's task end to end. " +
+          "If building software or an AI system, deliver concrete files/structure and next run steps. " +
+          "Use Markdown. Be direct. You run on josephdougherty483/qai2 — free path, no paid gateway.",
+      },
+      { role: "user", content: `Task:\n${task}\n\nPlan:\n${planText}\n${context}\n\nProduce the final deliverable now.` },
+    ], Math.min(50000, remain - 2000));
+
+    steps.push({ step: "execute", ok: true, preview: result.slice(0, 200) });
+
+    // Optional memory write-back
+    if (personCode && process.env.BLOB_READ_WRITE_TOKEN) {
+      try {
+        const origin = `https://${req.headers.host}`;
+        await fetch(`${origin}/api/memory`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Person-Code": String(personCode) },
+          body: JSON.stringify({
+            personCode,
+            action: "add_episode",
+            episode: { kind: "agent", task: task.slice(0, 400), summary: result.slice(0, 800) },
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch { /* non-fatal */ }
+    }
+
+    return res.status(200).json({
+      ok: true,
+      engine: "grok-bot-qai2",
+      model: QAI2_MODEL,
+      steps,
+      text: result,
+      elapsedMs: Date.now() - started,
+      personCode: personCode || undefined,
+    });
+  } catch (e) {
+    return res.status(500).json({
+      ok: false,
+      error: e instanceof Error ? e.message : String(e),
+      steps,
+      elapsedMs: Date.now() - started,
+    });
+  }
+}
