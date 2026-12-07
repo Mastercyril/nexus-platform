@@ -40,6 +40,7 @@ async function saveWeights(weights) {
       "x-content-type": "text/plain",
       "x-add-random-suffix": "0",
       "x-allow-overwrite": "true",
+      "x-access": "private",
     },
     body: JSON.stringify(weights),
     signal: AbortSignal.timeout(15000),
