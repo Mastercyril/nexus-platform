@@ -6,7 +6,7 @@
  */
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
-const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || "josephdougherty483/qai2-qtransform";
+const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 function pickChatModel(body) {
   const mode = String(body?.mode || body?.lane || "").toLowerCase();
   if (body?.deep || ["deep","research","math","code","supreme","argon","fable"].includes(mode)) {
