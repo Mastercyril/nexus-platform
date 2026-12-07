@@ -24,6 +24,8 @@ const TOOLS = [
   { name: "tasks_list", description: "List scheduled NEXUS Grok-bot agents.", inputSchema: { type: "object", properties: { personCode: { type: "string" } } } },
   { name: "tasks_create", description: "Create a scheduled agent (once/hourly/daily/monthly/yearly).", inputSchema: { type: "object", properties: { task: { type: "string" }, schedule: { type: "string" }, connectors: { type: "string" }, personCode: { type: "string" } }, required: ["task"] } },
   { name: "tasks_run", description: "Run due scheduled agents now (cron).", inputSchema: { type: "object", properties: { id: { type: "string" }, secret: { type: "string" } } } },
+  { name: "rag_search", description: "Search NEXUS foundation RAG (QSAM, QLink, Q-Token, neural, quantum evidence).", inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } }, required: ["query"] } },
+  { name: "rag_context", description: "Build prompt context from foundation RAG for QAI2.", inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } }, required: ["query"] } },
   { name: "list_models", description: "List Nexus models.", inputSchema: { type: "object", properties: {} } },
 ];
 
@@ -134,6 +136,16 @@ async function callTool(name, args, req) {
     });
     return await res.json();
   }
+  if (name === "rag_search" || name === "rag_context") {
+    const op = name === "rag_search" ? "search" : "context";
+    const res = await fetch(`${origin}/api/rag`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op, query: args.query, limit: args.limit || 6 }),
+      signal: AbortSignal.timeout(30000),
+    });
+    return await res.json();
+  }
   throw new Error(`Unknown tool: ${name}`);
 }
 
@@ -144,7 +156,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       name: "nexus-mcp",
-      version: "21.3.0",
+      version: "21.4.0",
       hint: "POST JSON-RPC tools/list or tools/call",
       tools: TOOLS.map((t) => t.name),
     });
@@ -175,7 +187,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         jsonrpc: "2.0",
         id,
-        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.3.0" } },
+        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.4.0" } },
       });
     }
     return res.status(200).json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${body.method}` } });
