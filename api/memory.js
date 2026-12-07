@@ -37,6 +37,7 @@ async function blobPut(pathname, body) {
     "x-api-version": "7",
     "x-content-type": "text/plain",
     "x-add-random-suffix": "0",
+    "x-access": "private",
   };
   let res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
     method: "PUT",
