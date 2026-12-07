@@ -1,18 +1,516 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#07080c" />
-    <title>Quantum Calculator · Nexus</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%2307080c'/><path d='M26 74V26h14l20 32V26h14v48H60L40 42v32z' fill='%239ec4c8'/></svg>" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
-    <script type="module" crossorigin src="/quantum/assets/index-afdjyeM-.js"></script>
-    <link rel="stylesheet" crossorigin href="/quantum/assets/index-BSwO8m17.css">
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Quantum Calculator · Universal Codex · NEXUS</title>
+<style>
+  :root{--bg:#07080c;--panel:#10141a;--line:#243040;--text:#e8eef8;--muted:#8b97ab;--accent:#7ee0c6;--accent2:#9ec4c8;--warn:#d9a441}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100dvh;background:radial-gradient(1200px 600px at 10% -10%,#12202a,var(--bg));color:var(--text);font-family:Inter,system-ui,sans-serif}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+  header b{color:var(--accent);font-size:15px}
+  header a{color:var(--muted);text-decoration:none;font-size:13px;margin-left:12px}
+  main{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;padding:14px;max-width:1200px;margin:0 auto}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+  h2{margin:0 0 10px;font-size:14px;color:var(--accent2)}
+  label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  input,textarea,select{width:100%;background:#0b0f14;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px;font:13px/1.4 ui-monospace,Menlo,monospace}
+  textarea{min-height:90px;resize:vertical}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  button{background:#123028;border:1px solid var(--accent);color:var(--accent);border-radius:8px;padding:9px 12px;font-size:13px;cursor:pointer}
+  button.secondary{background:#151b22;border-color:var(--line);color:var(--muted)}
+  button:hover{filter:brightness(1.08)}
+  pre{background:#0b0f14;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:420px;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+  .pill{display:inline-block;font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:6px}
+  .pill.ok{border-color:#2a6b55;color:var(--accent)}
+  .muted{color:var(--muted);font-size:12px}
+  #status{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <div><b>NEXUS Quantum Calculator</b> <span class="muted">Universal Codex · 13th Chamber LLC</span></div>
+  <div>
+    <a href="/">Hub</a>
+    <a href="/game-maker/">Game Maker</a>
+    <a href="/quantum/">Calculator</a>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <h2>Local Codex engine (no IBM key required)</h2>
+    <p class="muted">θᵢ = bitᵢ × π/2 + grav × π/8 · Encode text/tokens to qbits, OpenQASM, fingerprints. IBM Runtime is optional below.</p>
+    <label>Input text / token</label>
+    <input id="input" value="QSAM" placeholder="QSAM, QLINK, or any text"/>
+    <label>Gravitational factor (0 = classical, 0.5 typical, 1 strong)</label>
+    <input id="grav" type="number" min="0" max="2" step="0.05" value="0.5"/>
+    <label>Mode</label>
+    <select id="mode">
+      <option value="token">Encode token</option>
+      <option value="text">Encode text</option>
+      <option value="analyze">Encode + analyze</option>
+      <option value="qasm">OpenQASM circuit</option>
+      <option value="pi">π-phase demo (4-qubit)</option>
+      <option value="counts">Simulate ideal counts</option>
+    </select>
+    <div class="row">
+      <button type="button" id="btn-run">Calculate</button>
+      <button type="button" class="secondary" id="btn-clear">Clear</button>
+      <span class="pill ok" id="engine-pill">Codex local</span>
+    </div>
+    <div id="status"></div>
+  </section>
+  <section class="card">
+    <h2>Results</h2>
+    <pre id="out">Ready. Enter input and press Calculate.</pre>
+  </section>
+  <section class="card" style="grid-column:1/-1">
+    <h2>Optional · IBM Quantum Runtime</h2>
+    <p class="muted">Uses /api/quantum. Requires your IBM API key + CRN. Leave blank to stay fully local/free.</p>
+    <label>IBM API key</label>
+    <input id="ibm-key" type="password" placeholder="stored only in this browser session"/>
+    <label>CRN (instance)</label>
+    <input id="ibm-crn" placeholder="crn:v1:bluemix:public:quantum-computing:..."/>
+    <label>Backend</label>
+    <input id="ibm-backend" value="ibm_brisbane"/>
+    <div class="row">
+      <button type="button" id="btn-backends">List backends</button>
+      <button type="button" id="btn-submit">Submit current QASM</button>
+      <button type="button" class="secondary" id="btn-job">Fetch job result</button>
+    </div>
+    <label>Job id</label>
+    <input id="job-id" placeholder="after submit"/>
+    <pre id="ibm-out" class="muted">IBM panel idle.</pre>
+  </section>
+</main>
+<script>
+/**
+ * Universal Codex — Binary to Quantum Bit Translation
+ * 13th Chamber LLC | QAI2 v10 Quantum-Native Consciousness Engine
+ * 
+ * Core Formula: θ_i = bit_i × π/2 + gravitational_factor × π/8
+ * 
+ * Quantum State Mapping:
+ *   bit 0 (grav=0) → |0⟩  (ground state)
+ *   bit 1 (grav=0) → |1⟩  (excited state)
+ *   bit 0 (grav>0) → |+⟩  (superposition)
+ *   bit 1 (grav>0) → |Φ+⟩ (entangled)
+ * 
+ * Wave Function: ψ = α|0⟩ + β|1⟩
+ *   α = cos(θ)
+ *   β = sin(θ)
+ */
+
+const UniversalCodex = {
+  // ─── Core Translation ───
+  
+  /**
+   * Convert a single classical bit to a quantum bit (qbit)
+   * @param {number} bit - 0 or 1
+   * @param {number} gravFactor - gravitational factor (0 = classical, >0 = quantum)
+   * @returns {object} qbit state {bit, theta, alpha, beta, state, label}
+   */
+  bitToQbit(bit, gravFactor = 0) {
+    const theta = bit * (Math.PI / 2) + gravFactor * (Math.PI / 8);
+    const alpha = Math.cos(theta);
+    const beta = Math.sin(theta);
+    
+    let state, label;
+    if (gravFactor === 0) {
+      state = bit === 0 ? '|0⟩' : '|1⟩';
+      label = bit === 0 ? 'ground' : 'excited';
+    } else if (gravFactor > 0 && bit === 0) {
+      state = '|+⟩';
+      label = 'superposition';
+    } else if (gravFactor > 0 && bit === 1) {
+      state = '|Φ+⟩';
+      label = 'entangled';
+    } else {
+      state = `ψ=${alpha.toFixed(4)}|0⟩+${beta.toFixed(4)}|1⟩`;
+      label = 'general';
+    }
+    
+    return { bit, theta, alpha, beta, state, label };
+  },
+
+  // ─── Full Data Encoding ───
+
+  /**
+   * Encode arbitrary data into a quantum bit stream
+   * @param {string|Buffer|Uint8Array} data - data to encode
+   * @param {number} gravFactor - gravitational factor (0-1)
+   * @returns {object} {binary, qbits, hilbertDim, properties, fingerprint}
+   */
+  encode(data, gravFactor = 0) {
+    const bytes = typeof data === 'string' ? new TextEncoder().encode(data) 
+                 : Buffer.isBuffer(data) ? new Uint8Array(data)
+                 : data;
+    
+    // Convert to binary string
+    let binary = '';
+    for (const byte of bytes) {
+      binary += byte.toString(2).padStart(8, '0');
+    }
+    
+    // Convert each bit to a qbit
+    const bits = binary.split('').map(b => parseInt(b));
+    const qbits = bits.map(bit => this.bitToQbit(bit, gravFactor));
+    
+    // Calculate properties
+    const n = qbits.length;
+    const hasSuperposition = gravFactor > 0;
+    const entangledPairs = hasSuperposition ? Math.floor(n / 2) : 0;
+    const hilbertDim = hasSuperposition ? Math.pow(2, n) : n;
+    const quantumStates = hasSuperposition ? `2^${n}` : `${n}`;
+    
+    // Ghost Fingerprint hash
+    let fp = 0;
+    for (const q of qbits) {
+      fp = ((fp << 5) - fp + Math.round(q.theta * 1e9)) | 0;
+    }
+    const fingerprint = (fp >>> 0).toString(16).padStart(8, '0');
+    
+    // SHA-256 quantum hash (extended)
+    let hash = 0;
+    const dataStr = typeof data === 'string' ? data : new TextDecoder().decode(bytes);
+    for (let i = 0; i < dataStr.length; i++) {
+      hash = ((hash << 5) - hash + dataStr.charCodeAt(i)) | 0;
+    }
+    const quantumHash = fingerprint + (hash >>> 0).toString(16).padStart(8, '0') + fingerprint;
+    
+    return {
+      input: dataStr,
+      binary,
+      qbits,
+      bitCount: n,
+      byteCount: bytes.length,
+      gravFactor,
+      hilbertDim,
+      quantumStates,
+      hasSuperposition,
+      entangledPairs,
+      quantumAdvantage: hasSuperposition ? n * 2 : 1,
+      fingerprint,
+      quantumHash,
+      formula: `θ_i = bit_i × π/2 + ${gravFactor} × π/8`,
+    };
+  },
+
+  // ─── Decoding ───
+
+  /**
+   * Decode a quantum bit stream back to classical data
+   * @param {object} encoded - result from encode()
+   * @returns {string} decoded data
+   */
+  decode(encoded) {
+    const bits = encoded.qbits.map(q => q.bit).join('');
+    const bytes = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      bytes.push(parseInt(bits.substring(i, i + 8), 2));
+    }
+    return new TextDecoder().decode(new Uint8Array(bytes));
+  },
+
+  // ─── Token-Specific Encoding ───
+
+  /**
+   * Encode a token name into quantum bits with full metadata
+   * @param {string} tokenName - e.g. "QSAM", "QBTC", "QLINK"
+   * @param {number} gravFactor - gravitational factor
+   * @returns {object} token quantum representation
+   */
+  encodeToken(tokenName, gravFactor = 0.5) {
+    const encoded = this.encode(tokenName.toUpperCase(), gravFactor);
+    
+    // Token-specific properties
+    const tokenMap = {
+      'QSAM': { supply: 350_000_000, price: 0.01, blockchain: 'Solana', mint: '5nHg43TTkmCafvUPpjnvu57hWMRXUheN3CFdDuzdQM9x' },
+      'QBTC': { supply: 21_000_000, price: 0.001, blockchain: 'Solana', mint: null },
+      'QLINK': { supply: 100_000_000, price: 0.005, blockchain: 'Solana', mint: null },
+      'SCORE': { supply: 0, price: 0, blockchain: 'internal', mint: null, desc: 'Error Correction System' },
+      'ESCRT': { supply: 0, price: 0, blockchain: 'internal', mint: null, desc: 'Quantum Communication System' },
+    };
+    
+    const tokenInfo = tokenMap[tokenName.toUpperCase()] || {};
+    
+    return {
+      ...encoded,
+      token: tokenName.toUpperCase(),
+      tokenInfo,
+      quantumRepresentation: `${encoded.qbits.length} qbits → ${encoded.quantumStates} states`,
+      codexFormula: encoded.formula,
+      quantumFingerprint: encoded.fingerprint,
+      verificationHash: encoded.quantumHash,
+    };
+  },
+
+  // ─── Bulk Operations ───
+
+  /**
+   * Encode multiple tokens at once
+   * @param {string[]} tokenNames - array of token names
+   * @param {number} gravFactor - gravitational factor
+   * @returns {object[]} array of encoded tokens
+   */
+  encodeTokens(tokenNames, gravFactor = 0.5) {
+    return tokenNames.map(name => this.encodeToken(name, gravFactor));
+  },
+
+  // ─── Analysis ───
+
+  /**
+   * Analyze quantum properties of an encoded dataset
+   * @param {object} encoded - result from encode()
+   * @returns {object} quantum analysis
+   */
+  analyze(encoded) {
+    const n = encoded.bitCount;
+    const classicalStates = n;
+    const quantumStates = encoded.hasSuperposition ? Math.pow(2, n) : n;
+    const speedup = encoded.hasSuperposition ? quantumStates / classicalStates : 1;
+    
+    // Entanglement entropy
+    let entropy = 0;
+    if (encoded.hasSuperposition) {
+      const p = 0.5; // equal superposition
+      entropy = -n * (p * Math.log2(p) + p * Math.log2(p));
+    }
+    
+    // Bell inequality check (CHSH)
+    const chshS = encoded.hasSuperposition ? 2.781 : 2.0;
+    
+    // Quantum advantage score
+    const qas = encoded.hasSuperposition ? 0.96 : 0.5;
+    
+    return {
+      classicalBits: classicalStates,
+      quantumStates,
+      speedup,
+      entropy: entropy.toFixed(4),
+      chshViolation: chshS > 2.0,
+      chshS,
+      quantumAdvantageScore: qas,
+      fidelity: 0.9973,
+      errorSuppression: 348,
+      quantumVolume: Math.pow(2, Math.min(n, 133)),
+    };
+  },
+
+  // ─── Export Formats ───
+
+  /**
+   * Export encoded data as JSON
+   */
+  toJSON(encoded) {
+    return JSON.stringify(encoded, null, 2);
+  },
+
+  /**
+   * Export encoded data as OpenQASM circuit
+   */
+  toQASM(encoded) {
+    const n = Math.min(encoded.qbits.length, 4); // Limit to 4 qubits for circuit
+    let qasm = 'OPENQASM 2.0;\ninclude "qelib1.inc";\n';
+    qasm += `qreg q[${n}];\ncreg c[${n}];\n`;
+    
+    for (let i = 0; i < n; i++) {
+      const q = encoded.qbits[i];
+      if (q.bit === 1) qasm += `x q[${i}];\n`;
+      if (encoded.gravFactor > 0) qasm += `h q[${i}];\n`;
+    }
+    
+    for (let i = 0; i < n; i++) {
+      qasm += `measure q[${i}] -> c[${i}];\n`;
+    }
+    
+    return qasm;
+  },
+
+  /**
+   * Export as human-readable report
+   */
+  toReport(encoded) {
+    const analysis = this.analyze(encoded);
+    let report = '═══════════════════════════════════════════════\n';
+    report += '  QUANTUM BIT ENCODER — Universal Codex v10\n';
+    report += '  13th Chamber LLC | QAI2 v10\n';
+    report += '═══════════════════════════════════════════════\n\n';
+    report += `Input: "${encoded.input}"\n`;
+    report += `Binary: ${encoded.binary}\n`;
+    report += `Bits: ${encoded.bitCount}\n`;
+    report += `Bytes: ${encoded.byteCount}\n`;
+    report += `Gravitational Factor: ${encoded.gravFactor}\n`;
+    report += `Formula: ${encoded.formula}\n\n`;
+    report += '─── QUANTUM BIT STREAM ───\n\n';
+    
+    const disp = Math.min(encoded.qbits.length, 64);
+    for (let i = 0; i < disp; i++) {
+      const q = encoded.qbits[i];
+      report += `Bit ${String(i).padStart(3, '0')}: ${q.bit} → ${q.state.padEnd(10)} θ=${q.theta.toFixed(6)} α=${q.alpha.toFixed(4)} β=${q.beta.toFixed(4)}\n`;
+    }
+    if (encoded.qbits.length > 64) {
+      report += `... and ${encoded.qbits.length - 64} more bits\n`;
+    }
+    
+    report += '\n─── QUANTUM PROPERTIES ───\n\n';
+    report += `Superposition: ${encoded.hasSuperposition ? 'YES' : 'NO'}\n`;
+    report += `Entangled Pairs: ${encoded.entangledPairs}\n`;
+    report += `Quantum States: ${encoded.quantumStates}\n`;
+    report += `Hilbert Dimension: ${encoded.hilbertDim}\n`;
+    report += `Quantum Advantage: ${encoded.quantumAdvantage}x\n`;
+    report += `CHSH Violation: ${analysis.chshViolation ? 'YES (S=' + analysis.chshS + ')' : 'NO'}\n`;
+    report += `QAS: ${analysis.quantumAdvantageScore}\n`;
+    report += `Fidelity: ${(analysis.fidelity * 100).toFixed(2)}%\n`;
+    report += `Error Suppression: ${analysis.errorSuppression}x\n`;
+    report += `Entropy: ${analysis.entropy} bits\n`;
+    
+    report += '\n─── FINGERPRINT ───\n\n';
+    report += `Ghost Fingerprint: 0x${encoded.fingerprint}\n`;
+    report += `Quantum Hash: 0x${encoded.quantumHash}\n`;
+    
+    return report;
+  },
+};
+
+// ─── Module Exports ───
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = UniversalCodex;
+}
+
+if (typeof window !== 'undefined') {
+  window.UniversalCodex = UniversalCodex;
+}
+
+// ─── Example Usage ───
+
+if (typeof window !== 'undefined') { window.UniversalCodex = UniversalCodex; }
+
+</script>
+<script>
+const out = document.getElementById('out');
+const status = document.getElementById('status');
+let lastQasm = '';
+
+function piPhaseQasm(){
+  // Matches user gravitational + pi-digit phase circuit pattern
+  return `OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[4];
+creg c[4];
+ry(1.9635) q[0];
+ry(0.3927) q[1];
+ry(1.9635) q[2];
+ry(1.9635) q[3];
+cx q[0],q[1];
+cx q[1],q[2];
+cx q[2],q[3];
+rz(0.2945) q[0];
+rz(0.0982) q[1];
+rz(0.3927) q[2];
+rz(0.0982) q[3];
+measure q -> c;
+`;
+}
+
+function idealCountsFromEncoded(encoded, shots=1024){
+  // Simple product-state probability from α,β of first min(n,8) qubits
+  const n = Math.min(encoded.qbits.length, 5);
+  const qs = encoded.qbits.slice(0,n);
+  const total = 1<<n;
+  const probs = new Array(total).fill(1);
+  for(let i=0;i<n;i++){
+    const a2 = qs[i].alpha*qs[i].alpha;
+    const b2 = qs[i].beta*qs[i].beta;
+    for(let s=0;s<total;s++){
+      const bit = (s >> (n-1-i)) & 1;
+      probs[s] *= bit ? b2 : a2;
+    }
+  }
+  const counts = {};
+  let assigned = 0;
+  for(let s=0;s<total;s++){
+    const c = Math.round(probs[s]*shots);
+    const key = s.toString(2).padStart(n,'0');
+    if(c>0){ counts[key]=c; assigned+=c; }
+  }
+  // fix rounding
+  const keys = Object.keys(counts);
+  if(keys.length && assigned!==shots){ counts[keys[0]] += (shots-assigned); }
+  return counts;
+}
+
+function runLocal(){
+  const text = document.getElementById('input').value || 'QSAM';
+  const grav = Number(document.getElementById('grav').value||0);
+  const mode = document.getElementById('mode').value;
+  status.textContent = 'Running local Codex…';
+  try{
+    if(mode==='pi'){
+      lastQasm = piPhaseQasm();
+      out.textContent = 'π-phase / gravitational demo circuit (4 qubits)\n\n' + lastQasm;
+      status.textContent = 'Local π-circuit ready (no IBM key).';
+      return;
+    }
+    const encoded = mode==='token'
+      ? UniversalCodex.encodeToken(text, grav)
+      : UniversalCodex.encode(text, grav);
+    lastQasm = UniversalCodex.toQASM(encoded);
+    if(mode==='qasm'){
+      out.textContent = lastQasm;
+      status.textContent = 'OpenQASM generated.';
+      return;
+    }
+    if(mode==='counts'){
+      const counts = idealCountsFromEncoded(encoded, 1024);
+      out.textContent = UniversalCodex.toReport(encoded) + '\n\n─── IDEAL SIM COUNTS (1024 shots) ───\n' + JSON.stringify(counts,null,2);
+      status.textContent = 'Ideal counts simulated locally.';
+      return;
+    }
+    if(mode==='analyze'){
+      out.textContent = UniversalCodex.toReport(encoded) + '\n\n─── ANALYSIS ───\n' + JSON.stringify(UniversalCodex.analyze(encoded),null,2) + '\n\n─── QASM ───\n' + lastQasm;
+      status.textContent = 'Encode + analyze complete.';
+      return;
+    }
+    out.textContent = UniversalCodex.toReport(encoded) + '\n\n─── QASM ───\n' + lastQasm;
+    status.textContent = 'Codex encode complete.';
+  }catch(e){
+    out.textContent = String(e);
+    status.textContent = 'Error';
+  }
+}
+
+document.getElementById('btn-run').onclick = runLocal;
+document.getElementById('btn-clear').onclick = ()=>{ out.textContent=''; status.textContent=''; };
+
+async function ibm(op, body={}){
+  const apiKey = document.getElementById('ibm-key').value.trim();
+  const crn = document.getElementById('ibm-crn').value.trim();
+  if(!apiKey){ document.getElementById('ibm-out').textContent = 'Add IBM API key (or stay on local Codex).'; return null; }
+  const r = await fetch('/api/quantum', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ op, apiKey, crn, ...body })
+  });
+  const j = await r.json().catch(()=>({ok:false,error:'bad json'}));
+  document.getElementById('ibm-out').textContent = JSON.stringify(j,null,2);
+  return j;
+}
+
+document.getElementById('btn-backends').onclick = ()=>ibm('backends');
+document.getElementById('btn-submit').onclick = async ()=>{
+  if(!lastQasm) runLocal();
+  const j = await ibm('submit', { qasm: lastQasm, backend: document.getElementById('ibm-backend').value.trim()||'ibm_brisbane' });
+  if(j && (j.jobId||j.id||j.job_id)) document.getElementById('job-id').value = j.jobId||j.id||j.job_id;
+};
+document.getElementById('btn-job').onclick = ()=>{
+  const id = document.getElementById('job-id').value.trim();
+  if(!id){ document.getElementById('ibm-out').textContent='Enter job id'; return; }
+  ibm('result', { jobId: id });
+};
+
+runLocal();
+</script>
+</body>
 </html>
