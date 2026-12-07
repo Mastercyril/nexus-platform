@@ -117,7 +117,15 @@ export const CONNECTORS: Connector[] = [
     keyLabel: "Optional bearer",
     extraLabel: "MCP URL",
     signIn: "https://nexus-platform-nexus-1b3b.vercel.app/api/mcp",
-    hint: "Custom Nexus MCP for agents. Default URL is this app /api/mcp. Tools: chat, agent, memory, search, evolve.",
+    hint: "Built-in Nexus MCP. Paste /api/mcp or any https MCP worker. Tools: chat, agent, memory, search, evolve.",
+  },
+  {
+    id: "custom-mcp",
+    name: "Custom MCP",
+    keyLabel: "Optional bearer",
+    extraLabel: "MCP URL",
+    signIn: "https://modelcontextprotocol.io",
+    hint: "Any JSON-RPC MCP endpoint (Puter workers, your server, Astra, etc.). URL required in Extra.",
   },
   {
     id: "puter",
@@ -152,6 +160,8 @@ const ALIAS: Record<string, string> = {
   "nexus mcp": "nexus-mcp",
   nexus: "nexus-mcp",
   puter: "puter",
+  "custom mcp": "custom-mcp",
+  mcp: "custom-mcp",
 };
 
 export function connectorById(id: string) {
