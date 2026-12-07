@@ -37,7 +37,7 @@ async function saveWeights(weights) {
     headers: {
       Authorization: `Bearer ${token}`,
       "x-api-version": "7",
-      "x-content-type": "application/json",
+      "x-content-type": "text/plain",
       "x-add-random-suffix": "0",
       "x-allow-overwrite": "true",
     },
