@@ -4,6 +4,8 @@
  */
 const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
+const QAI2_DEEP_MODEL = process.env.QAI2_DEEP_MODEL || "josephdougherty483/qai2-qtransform";
+function pickModel(deep) { return deep ? QAI2_DEEP_MODEL : QAI2_MODEL; }
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -11,10 +13,10 @@ function cors(res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Person-Code");
 }
 
-async function qai2(messages, timeoutMs = 45000) {
+async function qai2(messages, timeoutMs = 45000, model = QAI2_MODEL) {
   const attempts = [
-    { url: `${QAI2_BASE}/api/chat`, body: { model: QAI2_MODEL, stream: false, messages } },
-    { url: `${QAI2_BASE}/v1/chat/completions`, body: { model: QAI2_MODEL, stream: false, messages } },
+    { url: `${QAI2_BASE}/api/chat`, body: { model, stream: false, messages } },
+    { url: `${QAI2_BASE}/v1/chat/completions`, body: { model, stream: false, messages } },
   ];
   let last = "QAI2 did not answer";
   for (const a of attempts) {
@@ -83,7 +85,7 @@ export default async function handler(req, res) {
 
     // Plan
     const planText = await qai2([
-      { role: "system", content: "You are Nexus Grok-bot on QAI2 v21. Break the user task into 2-5 concrete steps. Reply as a numbered list only." },
+      { role: "system", content: "You are NEXUS Agent on QAI2 (house + deep dual path). Break the user task into 2-5 concrete steps. Reply as a numbered list only." },
       { role: "user", content: task + context },
     ], Math.min(30000, deadlineMs - (Date.now() - started)));
     steps.push({ step: "plan", ok: true, text: planText.slice(0, 2000) });
@@ -91,7 +93,7 @@ export default async function handler(req, res) {
     // Execute remaining time budget with one synthesis pass
     const remain = deadlineMs - (Date.now() - started);
     if (remain < 8000) {
-      return res.status(200).json({ ok: true, engine: "grok-bot-qai2", model: QAI2_MODEL, steps, text: planText, timedOut: true });
+      return res.status(200).json({ ok: true, engine: "grok-bot-qai2", model: pickModel(true), steps, text: planText, timedOut: true });
     }
 
     const result = await qai2([
