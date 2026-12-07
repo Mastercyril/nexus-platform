@@ -73,7 +73,26 @@
   <section aria-label="Playable game">
     <h2>Play Destiny's World <span class="grow"></span><span class="pill" id="world-pill">world: loading…</span></h2>
     <div id="game-wrap">
-      <iframe id="game" title="NEXUS Game Preview" allow="fullscreen; autoplay; gamepad; pointer-lock" allowfullscreen></iframe>
+      
+  <div id="gfx-panel" style="margin:10px 0;padding:10px;border:1px solid #243032;border-radius:10px;background:#0f1314">
+    <div style="font-size:12px;color:#6fd6c4;margin-bottom:6px">Detailed graphics · QAI2 builder timer</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <label style="font-size:12px;color:#8fa3a0">Run
+        <select id="ai-timer" style="margin-left:4px;background:#151b1c;color:#dfe9e6;border:1px solid #243032;border-radius:6px;padding:4px 6px">
+          <option value="0">One shot</option>
+          <option value="5">5 min</option>
+          <option value="30">30 min</option>
+          <option value="60">1 hour</option>
+          <option value="180">3 hours</option>
+        </select>
+      </label>
+      <button type="button" id="btn-timer-start" style="padding:6px 10px;border-radius:6px;border:1px solid #3fb0a0;background:#123028;color:#9ee0d2;cursor:pointer">Start AI build run</button>
+      <button type="button" id="btn-timer-stop" style="padding:6px 10px;border-radius:6px;border:1px solid #243032;background:#151b1c;color:#8fa3a0;cursor:pointer">Stop</button>
+      <span id="timer-status" style="font-size:12px;color:#8fa3a0">Idle · detailed preview</span>
+    </div>
+  </div>
+
+<iframe id="game" title="NEXUS Game Preview" allow="fullscreen; autoplay; gamepad; pointer-lock" allowfullscreen></iframe>
     </div>
     <div class="bar">
       <button class="primary" id="btn-full">⛶ Fullscreen</button>
@@ -118,8 +137,8 @@
 <script>
 (function(){
   const UNITY_HOST = 'https://destinys-world-unity.vercel.app/';
-  const LOCAL_PREVIEW = '/game-maker/preview.html';
-  let GAME = LOCAL_PREVIEW;
+  const LOCAL_PREVIEW = '/game-maker/preview.html'; // detailed Three.js
+  let GAME = LOCAL_PREVIEW; // detailed graphics default
 
   // Prefer local NEXUS preview; Unity host is optional (often 402 on Hobby)
   async function pickPlayerHost(){
@@ -132,8 +151,8 @@
     }catch(_){ /* stay local */ }
     try{
       const r = await fetch(UNITY_HOST, {method:'HEAD', signal: AbortSignal.timeout(4000)});
-      if(r.ok){ GAME = UNITY_HOST; pill('world-pill','Unity WebGL host online','good'); }
-      else { GAME = LOCAL_PREVIEW; pill('world-pill','Unity host '+r.status+' — local preview','warn'); }
+      if(r.ok){ GAME = UNITY_HOST; pill('world-pill','Unity host online (optional)','good'); } // detailed local remains default for reliability
+      else { GAME = LOCAL_PREVIEW; pill('world-pill','Detailed local graphics · Unity '+r.status,'warn'); }
     }catch(e){
       GAME = LOCAL_PREVIEW;
       pill('world-pill','Local NEXUS preview (Unity offline)','warn');
@@ -271,6 +290,56 @@
   log('Describe what to add or change in Destiny\'s World. QAI2 edits the world spec, the server checks it, and the game reloads right here.', 'sys');
   loadVersions();
 })();
+
+  (function(){
+    let timerHandle = null, endsAt = 0;
+    const status = () => document.getElementById('timer-status');
+    const logFn = (typeof log === 'function') ? log : (m)=>console.log(m);
+    async function tickBuild(){
+      const prompts = [
+        'Add atmospheric street detail near the precinct with lamps and debris',
+        'Place a decaying market stall and one gaunt near the asylum gate',
+        'Add a rooftop antenna building and a glowing pickup badge',
+        'Increase decay on far blocks and add two lamps along the road',
+        'Design a denser north block with taller structures and one NPC path marker'
+      ];
+      const prompt = prompts[Math.floor(Math.random()*prompts.length)];
+      try{
+        if(typeof api === 'function'){
+          const j = await api('generate', {prompt});
+          if(j && j.ok){
+            logFn('Timer build: '+prompt, 'ai');
+            if(typeof reloadWorld === 'function') reloadWorld();
+            if(typeof loadVersions === 'function') loadVersions();
+          } else logFn('Timer build soft-fail: '+(j && j.error || 'unknown'), 'ai');
+        } else {
+          const r = await fetch('/api/game?op=generate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({prompt})});
+          const j = await r.json();
+          if(j.ok){ logFn('Timer build ok', 'ai'); }
+        }
+      }catch(e){ logFn('Timer build error: '+e, 'ai'); }
+      if(Date.now() < endsAt) timerHandle = setTimeout(tickBuild, 45000);
+      else { status().textContent = 'Run complete'; logFn('AI build run finished', 'sys'); }
+      const left = Math.max(0, endsAt - Date.now());
+      if(left) status().textContent = 'Building… '+Math.ceil(left/60000)+'m left · detailed gfx';
+    }
+    document.getElementById('btn-timer-start')?.addEventListener('click', ()=>{
+      const mins = Number(document.getElementById('ai-timer')?.value||0);
+      if(timerHandle) clearTimeout(timerHandle);
+      if(!mins){ tickBuild(); status().textContent = 'One-shot sent'; return; }
+      endsAt = Date.now() + mins*60000;
+      status().textContent = 'Run started · '+mins+' min';
+      logFn('AI timed build started ('+mins+' min)', 'sys');
+      tickBuild();
+    });
+    document.getElementById('btn-timer-stop')?.addEventListener('click', ()=>{
+      endsAt = 0;
+      if(timerHandle) clearTimeout(timerHandle);
+      timerHandle = null;
+      status().textContent = 'Stopped';
+    });
+  })();
+
 </script>
 </body>
 </html>
