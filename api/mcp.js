@@ -49,6 +49,50 @@ async function qai2Chat(prompt, system) {
   throw new Error("QAI2 did not answer");
 }
 
+
+let _corpusCache = null;
+async function loadCorpus(origin) {
+  if (_corpusCache) return _corpusCache;
+  const res = await fetch(`${origin}/nexus-rag-corpus.json`, { signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`corpus ${res.status}`);
+  _corpusCache = await res.json();
+  return _corpusCache;
+}
+function ragTokens(q) {
+  return String(q || "").toLowerCase().split(/[^a-z0-9_./+-]+/).filter((t) => t.length > 2);
+}
+function ragScore(doc, terms) {
+  const hay = (doc.title + "\n" + doc.text + "\n" + (doc.tags || []).join(" ")).toLowerCase();
+  let s = 0;
+  for (const t of terms) {
+    if (!hay.includes(t)) continue;
+    let idx = 0, c = 0;
+    while ((idx = hay.indexOf(t, idx)) !== -1) { c++; idx += t.length; if (c > 12) break; }
+    s += c;
+    if (doc.title.toLowerCase().includes(t)) s += 5;
+  }
+  return s;
+}
+async function foundationRag(origin, op, query, limit = 6) {
+  const CORPUS = await loadCorpus(origin);
+  const docs = CORPUS.docs || [];
+  if (op === "list") {
+    return { ok: true, count: CORPUS.count, docs: docs.map((d) => ({ id: d.id, title: d.title, source: d.source })) };
+  }
+  const terms = ragTokens(query);
+  const ranked = docs.map((d) => ({ doc: d, score: ragScore(d, terms) })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+  if (op === "context") {
+    const blocks = ranked.map((h, i) => `### [${i + 1}] ${h.doc.title}\n${h.doc.text.slice(0, 2500)}`);
+    return { ok: true, query, hits: ranked.length, context: blocks.join("\n\n"), citations: ranked.map((h) => ({ id: h.doc.id, title: h.doc.title, score: h.score })) };
+  }
+  return {
+    ok: true,
+    query,
+    hits: ranked.map(({ doc, score }) => ({ id: doc.id, title: doc.title, score, excerpt: doc.text.slice(0, 500), source: doc.source })),
+  };
+}
+
+
 async function callTool(name, args, req) {
   const host = req.headers.host;
   const origin = `https://${host}`;
@@ -156,7 +200,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       name: "nexus-mcp",
-      version: "21.4.0",
+      version: "21.4.1",
       hint: "POST JSON-RPC tools/list or tools/call",
       tools: TOOLS.map((t) => t.name),
     });
@@ -187,7 +231,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         jsonrpc: "2.0",
         id,
-        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.4.0" } },
+        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.4.1" } },
       });
     }
     return res.status(200).json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${body.method}` } });
