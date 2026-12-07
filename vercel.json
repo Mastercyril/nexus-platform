@@ -2,19 +2,86 @@
   "installCommand": "npm install --no-audit --no-fund",
   "framework": "tanstack-start",
   "redirects": [
-    { "source": "/qai2", "destination": "/", "permanent": false },
-    { "source": "/qai2/", "destination": "/", "permanent": false },
-    { "source": "/game-studio", "destination": "/game-maker/", "permanent": false },
-    { "source": "/game-studio/", "destination": "/game-maker/", "permanent": false },
-    { "source": "/games", "destination": "/game-maker/", "permanent": false },
-    { "source": "/games/", "destination": "/game-maker/", "permanent": false },
-    { "source": "/gamer", "destination": "/gamer/", "permanent": false },
-    { "source": "/nexus-ai", "destination": "/", "permanent": false },
-    { "source": "/nexus-ai/", "destination": "/", "permanent": false },
-    { "source": "/memory", "destination": "/?panel=memory", "permanent": false },
-    { "source": "/memory/", "destination": "/?panel=memory", "permanent": false },
-    { "source": "/agent", "destination": "/?mode=grok", "permanent": false },
-    { "source": "/agent/", "destination": "/?mode=grok", "permanent": false },
-    { "source": "/mcp", "destination": "/api/mcp", "permanent": false }
+    {
+      "source": "/qai2",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/qai2/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/game-studio",
+      "destination": "/game-maker/",
+      "permanent": false
+    },
+    {
+      "source": "/game-studio/",
+      "destination": "/game-maker/",
+      "permanent": false
+    },
+    {
+      "source": "/games",
+      "destination": "/game-maker/",
+      "permanent": false
+    },
+    {
+      "source": "/games/",
+      "destination": "/game-maker/",
+      "permanent": false
+    },
+    {
+      "source": "/gamer",
+      "destination": "/gamer/",
+      "permanent": false
+    },
+    {
+      "source": "/nexus-ai",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/nexus-ai/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/memory",
+      "destination": "/?panel=memory",
+      "permanent": false
+    },
+    {
+      "source": "/memory/",
+      "destination": "/?panel=memory",
+      "permanent": false
+    },
+    {
+      "source": "/agent",
+      "destination": "/?mode=grok",
+      "permanent": false
+    },
+    {
+      "source": "/agent/",
+      "destination": "/?mode=grok",
+      "permanent": false
+    },
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp",
+      "permanent": false
+    },
+    {
+      "source": "/tasks",
+      "destination": "/api/tasks?op=list",
+      "permanent": false
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/tasks?op=run",
+      "schedule": "0 * * * *"
+    }
   ]
 }
