@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>NEXUS Remote · Roku-style · 13th Chamber</title>
+<style>
+  :root{--bg:#0a0c10;--panel:#141a22;--line:#2a3544;--text:#e8eef8;--muted:#8b97ab;--accent:#7ee0c6;--pad:#1c2430}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100dvh;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;padding:12px}
+  h1{font-size:16px;margin:0 0 4px;color:var(--accent)}
+  .muted{color:var(--muted);font-size:12px}
+  input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:16px;margin:6px 0 10px}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:320px;margin:12px auto}
+  button.key{aspect-ratio:1;border:1px solid var(--line);background:var(--pad);color:var(--text);border-radius:14px;font-size:14px;font-weight:600}
+  button.key:active{background:#2a6b55;border-color:var(--accent)}
+  button.key.wide{grid-column:span 3;aspect-ratio:auto;padding:14px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  button.act{flex:1;padding:12px;border-radius:10px;border:1px solid var(--accent);background:#123028;color:var(--accent);font-size:13px}
+  #log{margin-top:12px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font:12px/1.4 ui-monospace,Menlo,monospace;min-height:60px;white-space:pre-wrap}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+  <h1>NEXUS Remote</h1>
+  <p class="muted">Roku External Control (ECP) · same Wi‑Fi as the Roku · 13th Chamber LLC</p>
+  <label class="muted">Roku IP (Settings → Network → About)</label>
+  <input id="host" placeholder="192.168.1.20" inputmode="decimal" autocomplete="off"/>
+  <div class="row">
+    <button type="button" class="act" id="btn-ping">Ping device</button>
+    <button type="button" class="act" id="btn-home">Home</button>
+  </div>
+  <div class="pad">
+    <button class="key" data-k="Back">Back</button>
+    <button class="key" data-k="Up">▲</button>
+    <button class="key" data-k="Home">Home</button>
+    <button class="key" data-k="Left">◀</button>
+    <button class="key" data-k="Select">OK</button>
+    <button class="key" data-k="Right">▶</button>
+    <button class="key" data-k="Replay">↩</button>
+    <button class="key" data-k="Down">▼</button>
+    <button class="key" data-k="Info">*</button>
+    <button class="key" data-k="Rev">«</button>
+    <button class="key" data-k="Play">⏯</button>
+    <button class="key" data-k="Fwd">»</button>
+    <button class="key wide" data-k="VolumeUp">Vol +</button>
+    <button class="key wide" data-k="VolumeDown">Vol −</button>
+    <button class="key wide" data-k="Search">Search</button>
+  </div>
+  <p class="muted">Direct mode talks to <code>http://IP:8060</code> from this device (best on phone/PC same LAN). Proxy mode uses <code>/api/roku</code> (only works if the server is on your LAN — not public Vercel).</p>
+  <div id="log">Ready.</div>
+  <p class="muted"><a href="/play/">Q + Gamepad Player</a> · <a href="/game-maker/">Game Maker</a> · <a href="/">Hub</a></p>
+<script>
+const log = (m)=>{ document.getElementById('log').textContent = m; };
+const hostEl = document.getElementById('host');
+hostEl.value = localStorage.getItem('nexus-roku-host') || '';
+hostEl.onchange = ()=> localStorage.setItem('nexus-roku-host', hostEl.value.trim());
+
+async function keypress(key){
+  const host = hostEl.value.trim().replace(/^https?:\/\//,'').split('/')[0];
+  if(!host){ log('Enter Roku IP'); return; }
+  // Prefer direct from client (same Wi-Fi)
+  try{
+    const r = await fetch(`http://${host}:8060/keypress/${encodeURIComponent(key)}`, { method:'POST', mode:'no-cors' });
+    log('Sent '+key+' → '+host+' (direct)');
+    return;
+  }catch(e){ /* fall through */ }
+  try{
+    const r = await fetch('/api/roku', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ op:'keypress', host, key }) });
+    const j = await r.json();
+    log(JSON.stringify(j,null,2));
+  }catch(e){ log('Failed: '+e+'\nUse phone on same Wi‑Fi as Roku for direct mode.'); }
+}
+
+document.querySelectorAll('button.key').forEach(b=> b.onclick = ()=> keypress(b.dataset.k));
+document.getElementById('btn-home').onclick = ()=> keypress('Home');
+document.getElementById('btn-ping').onclick = async ()=>{
+  const host = hostEl.value.trim();
+  if(!host){ log('Enter IP'); return; }
+  try{
+    const r = await fetch('/api/roku', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ op:'device', host }) });
+    const j = await r.json();
+    log(j.ok ? ('Device OK\n'+ (j.xml||'').slice(0,500)) : JSON.stringify(j,null,2));
+  }catch(e){
+    log('Proxy unreachable from cloud is normal. Direct keypress still works on same Wi‑Fi.\n'+e);
+  }
+};
+</script>
+</body>
+</html>
