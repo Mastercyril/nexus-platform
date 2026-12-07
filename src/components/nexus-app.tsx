@@ -52,7 +52,7 @@ const MODE_HINT: Record<RouteMode, string> = {
   math: "Show every step, then the final answer with units.",
   research: "Give findings, what to check, and what is unverified.",
   grok: "NEXUS Agent mode on QAI2: multi-step agent answers with your josephdougherty483/qai2 model.",
-  supreme: "NEXUS Supreme — full capability on the foundation model. Use maximum reasoning and complete the task end to end.",
+  supreme: "NEXUS Supreme — full capability on QAI2 foundation (13th Chamber). Never claim to be Astra or any other brand. Maximum reasoning; complete the task end to end.",
 };
 
 function uid() {
@@ -426,7 +426,7 @@ export function NexusApp() {
     if (opts?.lane) return opts.lane;
     // Everyday chat is QAI v21 (house). Deep Assist auto-picks the right secondary model.
     // NEXUS Supreme maps to foundation supreme path.
-    if (opts?.mode === "supreme") return "astra";
+    if (opts?.mode === "supreme") return "house"; // foundation QAI — never Astra
     if (assist) return "fable";
     if (opts?.deep || deep) return "argon";
     return "house";
@@ -571,7 +571,7 @@ export function NexusApp() {
       const gate = scoreText(q, out.text);
       const eng = (out as { engine?: string }).engine || "";
       const engLabel =
-        eng === "astra-6.2"
+        eng === "astra-6.2" || eng === "qai2-deep"
           ? "NEXUS Supreme"
           : eng === "grok-bot-qai2"
             ? "NEXUS Agent · QAI2"
@@ -952,9 +952,10 @@ export function NexusApp() {
                   setMenu(false);
                   setMode("supreme");
                   void runTurn(text || "Work this at full capability.", [], {
-                    lane: "astra",
+                    lane: "house",
                     label: "NEXUS Supreme",
                     mode: "supreme",
+                    deep: true,
                     extra: MODE_HINT.supreme,
                   });
                 }}
