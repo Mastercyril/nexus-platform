@@ -1,6 +1,6 @@
 /**
  * /api/mcp — Nexus custom MCP (JSON-RPC) so external agents (Puter, Grok-style bots, you) can hook in.
- * Tools: nexus_chat, nexus_agent, nexus_memory_get, nexus_memory_add, nexus_search, nexus_evolve, list_models
+ * Tools: nexus_chat, nexus_agent, nexus_memory_*, nexus_search, nexus_evolve, quantum_*, tasks_*, list_models
  */
 const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
@@ -18,6 +18,12 @@ const TOOLS = [
   { name: "nexus_memory_add", description: "Add a fact to long-term memory.", inputSchema: { type: "object", properties: { personCode: { type: "string" }, fact: { type: "string" } }, required: ["fact"] } },
   { name: "nexus_search", description: "Lightweight web search.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
   { name: "nexus_evolve", description: "Run evolve step: record episode and bump route priors.", inputSchema: { type: "object", properties: { entity: { type: "string" }, prompt: { type: "string" } } } },
+  { name: "quantum_backends", description: "List IBM Quantum backends for the configured instance.", inputSchema: { type: "object", properties: { apiKey: { type: "string" }, crn: { type: "string" } } } },
+  { name: "quantum_submit", description: "Submit OpenQASM circuit to IBM Quantum (Sampler/Estimator).", inputSchema: { type: "object", properties: { apiKey: { type: "string" }, crn: { type: "string" }, qasm: { type: "string" }, backend: { type: "string" }, programId: { type: "string" }, shots: { type: "number" }, observable: { type: "string" } }, required: ["qasm"] } },
+  { name: "quantum_job", description: "Get IBM Quantum job status or result.", inputSchema: { type: "object", properties: { apiKey: { type: "string" }, crn: { type: "string" }, jobId: { type: "string" }, mode: { type: "string" } }, required: ["jobId"] } },
+  { name: "tasks_list", description: "List scheduled NEXUS Grok-bot agents.", inputSchema: { type: "object", properties: { personCode: { type: "string" } } } },
+  { name: "tasks_create", description: "Create a scheduled agent (once/hourly/daily/monthly/yearly).", inputSchema: { type: "object", properties: { task: { type: "string" }, schedule: { type: "string" }, connectors: { type: "string" }, personCode: { type: "string" } }, required: ["task"] } },
+  { name: "tasks_run", description: "Run due scheduled agents now (cron).", inputSchema: { type: "object", properties: { id: { type: "string" }, secret: { type: "string" } } } },
   { name: "list_models", description: "List Nexus models.", inputSchema: { type: "object", properties: {} } },
 ];
 
@@ -97,6 +103,27 @@ async function callTool(name, args, req) {
     });
     return await res.json();
   }
+
+  if (name === "quantum_backends" || name === "quantum_submit" || name === "quantum_job") {
+    const op = name === "quantum_backends" ? "backends" : name === "quantum_submit" ? "submit" : (args.mode === "result" ? "result" : "status");
+    const res = await fetch(`${origin}/api/quantum`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op, ...args }),
+      signal: AbortSignal.timeout(60000),
+    });
+    return await res.json();
+  }
+  if (name === "tasks_list" || name === "tasks_create" || name === "tasks_run") {
+    const op = name === "tasks_list" ? "list" : name === "tasks_create" ? "create" : "run";
+    const res = await fetch(`${origin}/api/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op, ...args }),
+      signal: AbortSignal.timeout(120000),
+    });
+    return await res.json();
+  }
   throw new Error(`Unknown tool: ${name}`);
 }
 
@@ -107,7 +134,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       name: "nexus-mcp",
-      version: "21.1.0",
+      version: "21.3.0",
       hint: "POST JSON-RPC tools/list or tools/call",
       tools: TOOLS.map((t) => t.name),
     });
@@ -138,7 +165,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         jsonrpc: "2.0",
         id,
-        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.1.0" } },
+        result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "nexus-mcp", version: "21.3.0" } },
       });
     }
     return res.status(200).json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${body.method}` } });
