@@ -4,7 +4,7 @@
  */
 const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
-const QAI2_DEEP_MODEL = process.env.QAI2_DEEP_MODEL || "josephdougherty483/qai2-qtransform";
+const QAI2_DEEP_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || "josephdougherty483/qai2";
 function pickModel(deep) { return deep ? QAI2_DEEP_MODEL : QAI2_MODEL; }
 
 function cors(res) {
