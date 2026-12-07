@@ -313,7 +313,7 @@ export async function chamberChat(input: {
             lane: "Grok-bot",
             engine: "grok-bot-qai2" as const,
             model: bot.model,
-            note: `Grok bot · ${bot.model}`,
+            note: `NEXUS Agent · ${bot.model}`,
           };
         }
       } catch (e) {
