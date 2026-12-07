@@ -31,35 +31,61 @@ function pathFor(slot) { return `nexus-memory/slot-${slot}.json`; }
 async function blobPut(pathname, body) {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!token) throw new Error("BLOB_READ_WRITE_TOKEN not configured");
-  const res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
+  // Prefer SDK-compatible REST: allow overwrite via delete+put fallback
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "x-api-version": "7",
+    "x-content-type": "text/plain",
+    "x-add-random-suffix": "0",
+  };
+  let res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
     method: "PUT",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "x-api-version": "7",
-      "x-content-type": "application/json",
-      "x-add-random-suffix": "0",
-      "x-allow-overwrite": "true",
-    },
-    body,
+    headers: { ...headers, "x-allow-overwrite": "true" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
     signal: AbortSignal.timeout(20000),
   });
-  if (!res.ok) throw new Error(`Blob put HTTP ${res.status}`);
-  return res.json();
+  if (res.status === 400 || res.status === 409) {
+    // list + delete old then rewrite
+    try {
+      const list = await fetch(`https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=5`, {
+        headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
+        signal: AbortSignal.timeout(12000),
+      });
+      const data = await list.json();
+      for (const b of data?.blobs || []) {
+        await fetch(b.url, { method: "DELETE", headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" } }).catch(() => {});
+      }
+    } catch { /* ignore */ }
+    res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
+      method: "PUT",
+      headers,
+      body: typeof body === "string" ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    });
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`Blob put HTTP ${res.status} ${t.slice(0, 180)}`);
+  }
+  return res.json().catch(() => ({}));
 }
 async function blobGet(pathname) {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!token) throw new Error("BLOB_READ_WRITE_TOKEN not configured");
-  const list = await fetch(`https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=1`, {
+  const list = await fetch(`https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=5`, {
     headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
     signal: AbortSignal.timeout(15000),
   });
   if (!list.ok) return null;
   const data = await list.json();
-  const url = data?.blobs?.[0]?.url;
-  if (!url) return null;
-  const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  const blobs = data?.blobs || [];
+  if (!blobs.length) return null;
+  // newest first if available
+  blobs.sort((a, b) => String(b.uploadedAt || "").localeCompare(String(a.uploadedAt || "")));
+  const res = await fetch(blobs[0].url, { signal: AbortSignal.timeout(12000) });
   if (!res.ok) return null;
-  return res.json();
+  const text = await res.text();
+  try { return JSON.parse(text); } catch { return null; }
 }
 
 async function mirrorWordpress(slot, record) {
