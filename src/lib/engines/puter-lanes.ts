@@ -16,6 +16,12 @@ export type PuterResult = {
 
 const FABLE_MODELS = ["claude-fable-5-2", "claude-fable-5-2-fast", "anthropic/claude-fable-5-2"];
 const CARBON_MODELS = ["gemini-4-carbon", "google/gemini-4-carbon"];
+export const DEFAULT_ARGON_MCP = "https://argon-mcp-live.puter.work/mcp";
+
+/** Chamber sites have no API. Deep Assist uses the browser chat lane instead. */
+function blockedChamberSite(url: string) {
+  return /https?:\/\/(13thchamber|13thchamberinc)\.puter\.site\b/i.test(url);
+}
 
 function clip(s: string, n: number) {
   return s.length > n ? s.slice(0, n) : s;
@@ -25,20 +31,33 @@ function workerToken() {
   return (process.env.PUTER_API_TOKEN || process.env.PUTER_TOKEN || "").trim();
 }
 
-export function argonConfigured() {
-  return Boolean((process.env.ARGON_MCP_KEY || "").trim());
-}
-
-function argonMcpUrl() {
-  if (!argonConfigured()) return "";
-  const key = (process.env.ARGON_MCP_KEY || "").trim();
-  const base = (process.env.ARGON_MCP_URL || "https://argon-mcp-live.puter.work/mcp").replace(/\/$/, "");
-  if (key && !base.includes("key=")) return `${base}?key=${encodeURIComponent(key)}`;
+/**
+ * ARGON_MCP_URL alone is enough. ARGON_MCP_KEY is optional and appended when set.
+ * With neither env var, deep mode still uses the default Argon host.
+ */
+export function argonMcpUrl(env: NodeJS.ProcessEnv = process.env) {
+  const configured = String(env.ARGON_MCP_URL || "").trim();
+  const key = String(env.ARGON_MCP_KEY || "").trim();
+  const base = (configured || DEFAULT_ARGON_MCP).replace(/\/$/, "");
+  if (key && !/[?&]key=/.test(base)) return `${base}${base.includes("?") ? "&" : "?"}key=${encodeURIComponent(key)}`;
   return base;
 }
 
+export function argonConfigured(env: NodeJS.ProcessEnv = process.env) {
+  return Boolean(argonMcpUrl(env));
+}
+
+export function argonToolFor(mode: string) {
+  if (mode === "research") return { name: "argon_research", args: (prompt: string) => ({ query: prompt, depth: "standard" }) };
+  if (mode === "code" || mode === "game") return { name: "argon_code", args: (prompt: string) => ({ task: prompt }) };
+  if (mode === "math") return { name: "argon_reason", args: (prompt: string) => ({ problem: prompt, style: "math-steps" }) };
+  return { name: "argon_reason", args: (prompt: string) => ({ problem: prompt }) };
+}
+
 function nexusxoOrigin() {
-  return (process.env.NEXUSXO_ORIGIN || "https://nexusxo.puter.site").replace(/\/$/, "");
+  const origin = (process.env.NEXUSXO_ORIGIN || "https://nexusxo.puter.site").replace(/\/$/, "");
+  if (blockedChamberSite(origin)) throw new Error("That Chamber site has no API");
+  return origin;
 }
 
 function isQuotaError(msg: string) {
@@ -71,9 +90,11 @@ async function argonTool(name: string, args: Record<string, unknown>, signal?: A
   };
 
   if (!res.ok) {
-    const msg = data.error?.message || `Argon HTTP ${res.status}`;
-    if (isQuotaError(msg) || res.status === 402 || res.status === 429) throw new Error(`Deep Research usage exhausted`);
-    throw new Error(msg);
+    const msg = data.error?.message || "";
+    if (isQuotaError(msg) || res.status === 402 || res.status === 429) throw new Error("Deep Research usage exhausted");
+    if (res.status === 401) throw new Error("Deep Research refused the credentials");
+    if (res.status >= 500) throw new Error("Deep Research is temporarily unavailable");
+    throw new Error(msg || "Deep Research did not answer");
   }
   if (data.error?.message) {
     if (isQuotaError(data.error.message)) throw new Error("Deep Research usage exhausted");
@@ -169,12 +190,15 @@ export async function runArgonLane(
   mode: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" = "deep",
   signal?: AbortSignal,
 ) {
-  if (!argonConfigured()) throw new Error("Argon is not configured");
   const text = clip(prompt, 14000);
-  if (mode === "research") return argonTool("argon_research", { query: text, depth: "standard" }, signal);
-  if (mode === "code" || mode === "game") return argonTool("argon_code", { task: text }, signal);
-  if (mode === "math") return argonTool("argon_reason", { problem: text, style: "math-steps" }, signal);
-  return argonTool("argon_reason", { problem: text }, signal);
+  const tool = argonToolFor(mode);
+  const timer = AbortSignal.timeout(15000);
+  const child = new AbortController();
+  const stop = () => child.abort();
+  if (timer.aborted || signal?.aborted) child.abort();
+  timer.addEventListener("abort", stop, { once: true });
+  signal?.addEventListener("abort", stop, { once: true });
+  return argonTool(tool.name, tool.args(text), child.signal);
 }
 
 /** @deprecated Deep Assist calls the named lanes. Kept so older imports still resolve. */

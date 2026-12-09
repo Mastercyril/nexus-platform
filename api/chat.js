@@ -4,7 +4,14 @@
  * Gemini walks an ordered model list and skips retired or busy models.
  */
 
-import { geminiKeyFromEnv, geminiStatusRetries, orderedGeminiModels } from "../lib/gemini-models.js";
+import {
+  geminiKeyFromEnv,
+  geminiStatusRetries,
+  orderedGeminiModels,
+  readableUpstreamError,
+  textGenerationConfig,
+  userEndedContents,
+} from "../lib/gemini-models.js";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -111,7 +118,7 @@ async function callPrimary(prompt, history, model, signal) {
         } catch {
           data = {};
         }
-        if (!resp.ok) throw new Error(`QAI2 HTTP ${resp.status}`);
+        if (!resp.ok) throw new Error(resp.status === 404 ? "QAI2 path is not on that host" : readableUpstreamError(resp.status, "QAI2"));
         const reply = extractQai2Reply(data);
         if (!reply) throw new Error("QAI2 returned an empty reply");
         controllers.forEach((c, j) => {
@@ -145,6 +152,7 @@ async function callGeminiFallback(prompt, history, signal) {
     });
   }
   contents.push({ role: "user", parts: [{ text: prompt }] });
+  const safeContents = userEndedContents(contents);
   let last = "Gemini did not answer";
   for (const model of models) {
     if (signal?.aborted) break;
@@ -184,20 +192,22 @@ async function callGeminiFallback(prompt, history, signal) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-            contents,
-            generationConfig: { temperature: 0.75, maxOutputTokens: 800 },
+            contents: safeContents,
+            generationConfig: textGenerationConfig(800),
           }),
           signal: child.signal,
         },
       );
       const data = await resp.json().catch(() => ({}));
+      if (resp.status === 401 || resp.status === 402 || resp.status === 403) {
+        throw new Error(readableUpstreamError(resp.status, "Gemini backup"));
+      }
       if (geminiStatusRetries(resp.status)) {
-        last = `Gemini ${model} HTTP ${resp.status}`;
+        last = readableUpstreamError(resp.status, "Gemini backup");
         continue;
       }
       if (!resp.ok) {
-        if (resp.status === 401) throw new Error("Gemini key was not accepted");
-        last = `Gemini HTTP ${resp.status}`;
+        last = readableUpstreamError(resp.status, "Gemini backup");
         continue;
       }
       const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -210,7 +220,7 @@ async function callGeminiFallback(prompt, history, signal) {
     } catch (err) {
       if (signal?.aborted) throw err;
       const msg = err instanceof Error ? err.message : "Gemini did not answer";
-      if (/key was not accepted/i.test(msg)) throw err;
+      if (/refused the credentials|no remaining credit|refused the request/.test(msg)) throw err;
       last = msg;
     }
   }
@@ -279,9 +289,9 @@ export default async function handler(req, res) {
   } catch {
     budget.abort();
     return res.status(503).json({
-      error: "All chat engines unavailable (QAI2 primary and Gemini fallback failed)",
+      error: "QAI2 did not answer, and the Gemini backup could not take over.",
       version: "21.0.0",
-      errors,
+      errors: errors.map((item) => String(item).replace(/\b(401|402|403|429|500|502|503|504)\b/g, "").replace(/\s+/g, " ").trim()),
     });
   }
 }
