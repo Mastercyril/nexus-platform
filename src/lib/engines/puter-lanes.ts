@@ -79,7 +79,7 @@ async function argonTool(name: string, args: Record<string, unknown>): Promise<P
   if (!text) throw new Error("Argon returned an empty reply");
   if (data.result?.isError) throw new Error(clip(text, 220));
 
-  return { text, engine: "puter-argon", model: "argon", tool: name };
+  return { text, engine: "puter-argon", model: "deep-research", tool: name };
 }
 
 /** Optional Puter site proxy for Fable / Genesis workers (calm-tree, argon site). */
@@ -97,7 +97,7 @@ async function puterSiteChat(site: string, prompt: string, label: "puter-fable" 
         method: "complete",
         args: {
           messages: [{ role: "user", content: clip(prompt, 12000) }],
-          model: label === "puter-fable" ? "fable" : "gemini-2.5-flash",
+          model: label === "puter-fable" ? "deep-assist" : "gemini-2.5-flash",
         },
       },
     },
@@ -132,7 +132,7 @@ async function puterSiteChat(site: string, prompt: string, label: "puter-fable" 
         (typeof data.result?.message?.content === "string" && data.result.message.content) ||
         (typeof data.result?.text === "string" && data.result.text) ||
         "";
-      if (text.trim()) return { text: text.trim(), engine: label, model: label === "puter-fable" ? "fable" : "genesis" };
+      if (text.trim()) return { text: text.trim(), engine: label, model: label === "puter-fable" ? "deep-assist" : "chamber" };
       last = "Empty Puter reply";
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

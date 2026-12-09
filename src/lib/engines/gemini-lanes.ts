@@ -125,7 +125,7 @@ export async function runGeminiLane(lane: GeminiLane, prompt: string, system: st
   if (lane === "hydrogen") {
     try {
       const text = await callHydrogenMcp(prompt);
-      return { text, model: "puter-argon-mcp", note: "Hydrogen · Puter Argon MCP. QAI was not called." };
+      return { text, model: "deep-research-mcp", note: "Chamber One · Deep Research MCP. QAI was not called." };
     } catch (e) {
       errors.push(e instanceof Error ? e.message : "hydrogen mcp");
     }

@@ -125,14 +125,14 @@ export const CONNECTORS: Connector[] = [
     keyLabel: "Optional bearer",
     extraLabel: "MCP URL",
     signIn: "https://modelcontextprotocol.io",
-    hint: "Any JSON-RPC MCP endpoint (Puter workers, your server, Astra, etc.). URL required in Extra.",
+    hint: "Any JSON-RPC MCP endpoint, so you can add your own models. URL required in Extra.",
   },
   {
     id: "puter",
-    name: "Puter",
+    name: "Chamber Cloud",
     keyLabel: "API token",
     signIn: "https://puter.com",
-    hint: "Optional Puter token for secondary deep/media workers. House chat stays on QAI2.",
+    hint: "Optional token for secondary deep and media workers. House chat stays on QAI2.",
   },
 ];
 

@@ -53,7 +53,7 @@ const MODE_HINT: Record<RouteMode, string> = {
   math: "Show every step, then the final answer with units.",
   research: "Give findings, what to check, and what is unverified.",
   grok: "NEXUS Agent mode on QAI2: multi-step agent answers with your josephdougherty483/qai2 model.",
-  supreme: "NEXUS Supreme — full capability on QAI2 foundation (13th Chamber). Never claim to be Astra or any other brand. Maximum reasoning; complete the task end to end.",
+  supreme: "NEXUS Supreme — full capability on QAI2 foundation (13th Chamber). Never claim to be any third-party brand. Maximum reasoning; complete the task end to end.",
 };
 
 function uid() {
@@ -1027,7 +1027,7 @@ export function NexusApp() {
             <Group title="ASSIST">
               <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>Deep assist: {assist ? "on" : "off"}</MenuBtn>
               <MenuBtn on={backupOn} onClick={() => setBackupOn((v) => !v)}>Free backup if QAI2 is down: {backupOn ? "on" : "off"}</MenuBtn>
-              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work this in the Deep Research chain: plan, research, reason, code, then compress.", [], { lane: "argon", label: "argon-chain", extra: "Run as Deep Research. Plan, research, reason, code, then compress into the final answer." }); }}>Deep Research chain</MenuBtn>
+              <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work this in the Deep Research chain: plan, research, reason, code, then compress.", [], { lane: "argon", label: "deep-research", extra: "Run as Deep Research. Plan, research, reason, code, then compress into the final answer." }); }}>Deep Research chain</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); fileRef.current?.click(); }}>Analyze image</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math", lane: "carbon" }); }}>Math / logic</MenuBtn>
               <MenuBtn on={mode === "grok"} onClick={() => setMode((m) => (m === "grok" ? "fast" : "grok"))}>NEXUS Agent: {mode === "grok" ? "on" : "off"}</MenuBtn>
@@ -1212,7 +1212,7 @@ export function NexusApp() {
             {plan.map((step) => (
               <li key={step.id} className="mb-2">
                 <div>{step.title}</div>
-                <div className="text-[11px] text-muted">{step.lane} · {step.detail}</div>
+                <div className="text-[11px] text-muted">{step.lane === "argon" ? "deep research" : step.lane} · {step.detail}</div>
                 {step.lane === "argon" && (
                   <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => void runTurn(step.title, [], { lane: "argon", mode: "research", extra: "Heavy step. Keep it short." })}>
                     Run on Deep Research

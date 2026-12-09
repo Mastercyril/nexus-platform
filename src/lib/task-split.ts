@@ -1,4 +1,4 @@
-/** Local job splitter. No model call. Heavy steps are marked for Argon. */
+/** Local job splitter. No model call. Heavy steps are marked for Deep Research. */
 
 export type TaskLane = "local" | "qai" | "argon" | "studio";
 
@@ -27,7 +27,7 @@ export function splitJob(raw: string): TaskStep[] {
       id: `s${i + 1}`,
       title: part.slice(0, 80),
       lane,
-      detail: lane === "argon" ? "Heavy. One Argon call, then stop." : lane === "studio" ? "Studio lane. Does not call QAI." : "Short QAI turn.",
+      detail: lane === "argon" ? "Heavy. One Deep Research call, then stop." : lane === "studio" ? "Studio lane. Does not call QAI." : "Short QAI turn.",
     };
   });
 }
