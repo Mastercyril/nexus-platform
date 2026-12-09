@@ -97,7 +97,7 @@ async function puterSiteChat(site: string, prompt: string, label: "puter-fable" 
         method: "complete",
         args: {
           messages: [{ role: "user", content: clip(prompt, 12000) }],
-          model: label === "puter-fable" ? "deep-assist" : "gemini-2.5-flash",
+          model: "gemini-2.5-flash",
         },
       },
     },

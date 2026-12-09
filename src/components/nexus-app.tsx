@@ -4,6 +4,7 @@ import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-reac
 import { askChamber, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { freeClip, freeImage } from "@/lib/local-studio";
 import { askBackup } from "@/lib/astra-bridge";
+import { pickAssist } from "@/lib/deep-assist-pick";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
@@ -620,11 +621,12 @@ export function NexusApp() {
       // QAI2 stays primary. Only when it truly failed, try the free browser-side backup.
       if (!stopped && backupOn) {
         try {
+          const pick = pickAssist(q, { hasImage: attached.some((f) => Boolean(f.dataUrl)) });
           const b = await askBackup(
             [{ role: "system", content: "You are NEXUS for 13th Chamber LLC. Be direct and complete." }, ...history],
-            { signal: ac.signal },
+            { signal: ac.signal, models: pick.models },
           );
-          const reply: Msg = { id: uid(), role: "assistant", content: b.text, meta: "NEXUS Supreme · Backup · QAI2 was unavailable" };
+          const reply: Msg = { id: uid(), role: "assistant", content: b.text, meta: `NEXUS Supreme · ${pick.label} · Backup · QAI2 was unavailable` };
           setMessages((m) => [...m, reply]);
           rememberTurn("assistant", b.text);
           if (face) speakAsQ(b.text);
