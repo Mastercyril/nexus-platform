@@ -5,7 +5,7 @@ export default function handler(req, res) {
   res.status(200).json({
     ok: true,
     name: "quantum-nexus-v21",
-    version: "21.2.0",
+    version: "21.2.1",
     primary_model: process.env.OLLAMA_MODEL || process.env.QAI2_MODEL || "josephdougherty483/qai2",
     qai2_service_configured: Boolean(process.env.QAI2_API_URL || process.env.QAI2_BASE),
     ollama_direct_configured: Boolean(process.env.OLLAMA_HOST),

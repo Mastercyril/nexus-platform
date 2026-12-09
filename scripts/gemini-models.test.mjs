@@ -14,10 +14,12 @@ test("fallback order starts with the working flash-lite id", () => {
   assert.equal(GEMINI_MODEL_FALLBACK.at(-1), "gemini-2.5-flash-lite");
 });
 
-test("a real model id is tried first, once", () => {
+test("a newer model id is tried first, and the retired flash id is not", () => {
   const models = orderedGeminiModels("gemini-3.5-flash");
   assert.equal(models[0], "gemini-3.5-flash");
   assert.equal(models.filter((m) => m === "gemini-3.5-flash-lite").length, 1);
+  assert.equal(orderedGeminiModels("gemini-2.5-flash")[0], "gemini-3.5-flash-lite");
+  assert.equal(orderedGeminiModels("gemini-2.5-flash").includes("gemini-2.5-flash"), false);
 });
 
 test("a non-model GEMINI_MODEL is not used as a model id", () => {
