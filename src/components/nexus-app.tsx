@@ -1398,6 +1398,17 @@ export function NexusApp() {
                 <X className="size-4" />
               </button>
             </div>
+            <a
+              className="mb-3 flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-sm hover:bg-white/5"
+              href={/^https?:\/\//i.test(String(import.meta.env.VITE_NEXUS_AGENT_URL || "").trim()) ? String(import.meta.env.VITE_NEXUS_AGENT_URL).trim() : undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                if (!/^https?:\/\//i.test(String(import.meta.env.VITE_NEXUS_AGENT_URL || "").trim())) e.preventDefault();
+              }}
+            >
+              Nexus Agent
+            </a>
             <label className="mb-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} />
               If QAI2 is busy, fall back to Gemini
