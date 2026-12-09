@@ -1,0 +1,34 @@
+name: Nexus Agent hourly
+
+on:
+  schedule:
+    # GitHub-hosted runners fire this every hour. Vercel Hobby cron is daily only.
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run-due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run due Nexus Agent tasks
+        env:
+          NEXUS_AGENT_URL: ${{ secrets.NEXUS_AGENT_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -eu
+          if [ -z "${NEXUS_AGENT_URL}" ] || [ -z "${CRON_SECRET}" ]; then
+            echo "Set repository secrets NEXUS_AGENT_URL and CRON_SECRET."
+            exit 1
+          fi
+          url="${NEXUS_AGENT_URL%/}/api/run-due"
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "{}" \
+            "$url"
+          echo

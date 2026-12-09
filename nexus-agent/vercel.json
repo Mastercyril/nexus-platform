@@ -1,0 +1,12 @@
+{
+  "framework": "vite",
+  "installCommand": "npm install",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
+  "crons": [{ "path": "/api/run-due", "schedule": "0 14 * * *" }],
+  "functions": {
+    "api/run-due.mjs": { "maxDuration": 60 },
+    "api/tasks.mjs": { "maxDuration": 60 }
+  }
+}

@@ -32,5 +32,11 @@
   "include": [
     "src",
     "server"
+  ],
+  "exclude": [
+    "nexus-agent",
+    "node_modules",
+    "dist",
+    ".output"
   ]
 }

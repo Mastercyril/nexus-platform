@@ -150,6 +150,10 @@ export default defineConfig(({ command, isPreview }) => ({
     host: "0.0.0.0",
     port: 8080,
     strictPort: true,
+    // nexus-agent is a separate project. Don't reload the main app when it changes.
+    watch: {
+      ignored: ["**/nexus-agent/**", "**/.git/**", "**/node_modules/**", "**/test-results/**"],
+    },
   },
   preview: {
     host: "127.0.0.1",
