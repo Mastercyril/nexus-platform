@@ -1,7 +1,8 @@
 /**
- * /api/mcp — Nexus custom MCP (JSON-RPC) so external agents (Puter, Grok-style bots, you) can hook in.
- * Tools: nexus_chat, nexus_agent, nexus_memory_*, nexus_search, nexus_evolve, quantum_*, tasks_*, list_models
+ * /api/mcp — Nexus custom MCP (JSON-RPC).
+ * Memory and evolve require the per-user secret. Public text is redacted.
  */
+import { redactPublic } from "../src/lib/public-surface.ts";
 const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
 
@@ -97,15 +98,9 @@ async function callTool(name, args, req) {
   const origin = `https://${host}`;
   if (name === "list_models") {
     return {
-      models: [
-        QAI2_MODEL || "josephdougherty483/qai2",
-        process.env.QAI2_DEEP_MODEL || "josephdougherty483/qai2-qtransform",
-        "nexus-agent",
-        "nexus-memory",
-        "gemini-fallback",
-      ],
-      house: process.env.QAI2_MODEL || "josephdougherty483/qai2",
-      deep: process.env.QAI2_DEEP_MODEL || "josephdougherty483/qai2-qtransform",
+      models: ["QAI2"],
+      primary: "QAI2",
+      backup_configured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
     };
   }
   if (name === "nexus_chat") {
@@ -121,21 +116,19 @@ async function callTool(name, args, req) {
     });
     return await res.json();
   }
-  if (name === "nexus_memory_get") {
-    const qs = new URLSearchParams();
-    if (args.personCode) qs.set("personCode", args.personCode);
-    if (args.slot) qs.set("slot", String(args.slot));
-    const res = await fetch(`${origin}/api/memory?${qs}`, { signal: AbortSignal.timeout(20000) });
-    return await res.json();
-  }
-  if (name === "nexus_memory_add") {
-    const res = await fetch(`${origin}/api/memory`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ personCode: args.personCode, action: "add_fact", fact: args.fact }),
+  if (name === "nexus_memory_get" || name === "nexus_memory_add" || name === "nexus_evolve") {
+    const code = String(args.code || args.personCode || "");
+    const secret = String(args.secret || "");
+    if (!/^[a-f0-9]{32}$/i.test(code) || !/^[a-f0-9]{64}$/i.test(secret)) return { ok: false };
+    const path = name === "nexus_evolve" ? "/api/evolve" : "/api/memory";
+    const res = await fetch(`${origin}${path}`, {
+      method: name === "nexus_memory_get" ? "GET" : "POST",
+      headers: { "Content-Type": "application/json", "X-Nexus-Code": code, "X-Nexus-Secret": secret },
+      body: name === "nexus_memory_get" ? undefined : JSON.stringify(name === "nexus_evolve" ? { evolve: { prompt: args.prompt || "" } } : { action: "add_fact", fact: args.fact }),
       signal: AbortSignal.timeout(20000),
     });
-    return await res.json();
+    const data = await res.json().catch(() => ({ ok: false }));
+    return data;
   }
   if (name === "nexus_search") {
     const q = encodeURIComponent(String(args.query).slice(0, 200));
@@ -148,15 +141,6 @@ async function callTool(name, args, req) {
     if (data.AbstractText) bits.push(data.AbstractText);
     for (const t of data.RelatedTopics || []) if (t.Text) bits.push(t.Text);
     return { query: args.query, results: bits.slice(0, 10) };
-  }
-  if (name === "nexus_evolve") {
-    const res = await fetch(`${origin}/api/evolve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(args),
-      signal: AbortSignal.timeout(15000),
-    });
-    return await res.json();
   }
 
   if (name === "quantum_backends" || name === "quantum_submit" || name === "quantum_job") {
@@ -210,7 +194,7 @@ export default async function handler(req, res) {
     if (body.method === "tools/call" || body.method === "call_tool") {
       const name = body.params?.name;
       const args = body.params?.arguments || {};
-      const result = await callTool(name, args, req);
+      const result = redactPublic(await callTool(name, args, req));
       return res.status(200).json({
         jsonrpc: "2.0",
         id,

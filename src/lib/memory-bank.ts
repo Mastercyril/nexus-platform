@@ -1,8 +1,9 @@
 /**
- * Client memory bank — local storage + vector index per person code.
+ * Client memory bank. Each Nexus number has its own local record.
  * Vectors are feature-hash embeddings (see vector-memory.ts). Offline-first.
  */
 
+import { ensureIdentity, formatNexusNumber, isUnguessableCode, normalizeCode, userScopeKey } from "./nexus-identity.ts";
 import {
   embed,
   indexTexts,
@@ -21,55 +22,40 @@ export type MemoryEntry = {
 };
 
 export type MemoryBank = {
-  version: 22;
+  version: 23;
   personCode: string;
-  slot: number;
+  nexusNumber: string;
+  slot: "private";
   facts: string[];
   entries: MemoryEntry[];
-  /** Cached vectors for facts + entries (rebuilt if missing). */
   vectors: VectorRecord[];
   updatedAt: number;
 };
 
-const BANK_KEY = "nexus.v21.memory.bank";
-const PERSON_KEY = "nexus.person.code";
-const LEGACY_FACTS = "nexus.v18.facts";
-
-export function memorySlot(personCode: string): number {
-  const s = String(personCode || "guest").trim() || "guest";
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) % 900000 + 100000;
+function bankKey(code: string) {
+  return userScopeKey(code, "memory");
 }
 
 export function ensurePersonCode(): string {
-  if (typeof localStorage === "undefined") return "guest";
-  let c = localStorage.getItem(PERSON_KEY) || "";
-  if (!c) {
-    const word = ["amber", "ember", "quartz", "cobalt", "violet", "lumen"][Math.floor(Math.random() * 6)];
-    c = `qsam-${word}-${Math.floor(1000 + Math.random() * 9000)}`;
-    localStorage.setItem(PERSON_KEY, c);
-  }
-  return c;
+  return formatNexusNumber(ensureIdentity().code);
 }
 
 function rebuildVectors(facts: string[], entries: MemoryEntry[]): VectorRecord[] {
   const items: { id: string; text: string; kind: VectorRecord["kind"]; ts?: number }[] = [];
-  facts.forEach((f, i) => items.push({ id: `fact-${i}-${f.slice(0, 24)}`, text: f, kind: "fact" }));
-  for (const e of entries) {
-    items.push({ id: e.id, text: `${e.title}\n${e.body}`, kind: e.kind, ts: e.ts });
+  facts.forEach((fact, i) => items.push({ id: `fact-${i}-${fact.slice(0, 24)}`, text: fact, kind: "fact" }));
+  for (const entry of entries) {
+    items.push({ id: entry.id, text: `${entry.title}\n${entry.body}`, kind: entry.kind, ts: entry.ts });
   }
   return indexTexts(items);
 }
 
-function emptyBank(personCode: string): MemoryBank {
+function emptyBank(code: string): MemoryBank {
+  const personCode = normalizeCode(code);
   return {
-    version: 22,
+    version: 23,
     personCode,
-    slot: memorySlot(personCode),
+    nexusNumber: formatNexusNumber(personCode),
+    slot: "private",
     facts: [],
     entries: [],
     vectors: [],
@@ -77,30 +63,34 @@ function emptyBank(personCode: string): MemoryBank {
   };
 }
 
-export function loadBank(): MemoryBank {
-  const personCode = ensurePersonCode();
+function codeOf(explicit?: string): string {
+  if (explicit && isUnguessableCode(explicit)) return normalizeCode(explicit);
+  return ensureIdentity().code;
+}
+
+export function loadBank(explicitCode?: string): MemoryBank {
+  const personCode = codeOf(explicitCode);
   try {
-    const raw = localStorage.getItem(BANK_KEY);
+    const raw = localStorage.getItem(bankKey(personCode));
     if (raw) {
       const parsed = JSON.parse(raw) as {
         version?: number;
         facts?: unknown;
         entries?: MemoryEntry[];
         vectors?: VectorRecord[];
-        personCode?: string;
       };
-      if (parsed && (parsed.version === 21 || parsed.version === 22)) {
-        const facts = Array.isArray(parsed.facts) ? parsed.facts.slice(-100) : [];
+      if (parsed && (parsed.version === 21 || parsed.version === 22 || parsed.version === 23)) {
+        const facts = Array.isArray(parsed.facts) ? (parsed.facts as string[]).slice(-100) : [];
         const entries = Array.isArray(parsed.entries) ? parsed.entries.slice(-200) : [];
         const needRebuild =
           !Array.isArray(parsed.vectors) ||
           parsed.vectors.length === 0 ||
-          parsed.vectors.length !== facts.length + entries.length ||
-          parsed.personCode !== personCode;
+          parsed.vectors.length !== facts.length + entries.length;
         const bank: MemoryBank = {
-          version: 22,
+          version: 23,
           personCode,
-          slot: memorySlot(personCode),
+          nexusNumber: formatNexusNumber(personCode),
+          slot: "private",
           facts,
           entries,
           vectors: needRebuild ? rebuildVectors(facts, entries) : (parsed.vectors as VectorRecord[]),
@@ -113,44 +103,31 @@ export function loadBank(): MemoryBank {
   } catch {
     /* ignore */
   }
-  let facts: string[] = [];
-  try {
-    const legacy = localStorage.getItem(LEGACY_FACTS);
-    if (legacy) {
-      const arr = JSON.parse(legacy) as string[];
-      if (Array.isArray(arr)) facts = arr.slice(-100);
-    }
-  } catch {
-    /* ignore */
-  }
-  const bank = emptyBank(personCode);
-  bank.facts = facts;
-  bank.vectors = rebuildVectors(facts, []);
-  return bank;
+  return emptyBank(personCode);
 }
 
 export function saveBank(bank: MemoryBank): MemoryBank {
+  const personCode = isUnguessableCode(bank.personCode) ? normalizeCode(bank.personCode) : codeOf();
   const facts = bank.facts.slice(-100);
   const entries = bank.entries.slice(-200);
   const next: MemoryBank = {
-    version: 22,
-    personCode: bank.personCode,
-    slot: memorySlot(bank.personCode),
+    version: 23,
+    personCode,
+    nexusNumber: formatNexusNumber(personCode),
+    slot: "private",
     facts,
     entries,
     vectors: rebuildVectors(facts, entries),
     updatedAt: Date.now(),
   };
-  localStorage.setItem(BANK_KEY, JSON.stringify(next));
-  localStorage.setItem(LEGACY_FACTS, JSON.stringify(next.facts));
-  localStorage.setItem(PERSON_KEY, next.personCode);
+  localStorage.setItem(bankKey(personCode), JSON.stringify(next));
   return next;
 }
 
 export function addFact(bank: MemoryBank, fact: string): MemoryBank {
   const line = fact.trim();
   if (!line) return bank;
-  return saveBank({ ...bank, facts: [...bank.facts.filter((f) => f !== line), line].slice(-100) });
+  return saveBank({ ...bank, facts: [...bank.facts.filter((item) => item !== line), line].slice(-100) });
 }
 
 export function removeFact(bank: MemoryBank, index: number): MemoryBank {
@@ -172,7 +149,7 @@ export function addEntry(
 }
 
 export function removeEntry(bank: MemoryBank, id: string): MemoryBank {
-  return saveBank({ ...bank, entries: bank.entries.filter((e) => e.id !== id) });
+  return saveBank({ ...bank, entries: bank.entries.filter((entry) => entry.id !== id) });
 }
 
 export function clearBank(bank: MemoryBank): MemoryBank {
@@ -180,18 +157,15 @@ export function clearBank(bank: MemoryBank): MemoryBank {
 }
 
 export function exportBankJson(bank: MemoryBank): string {
-  // Export without full float vectors for readability (rebuilt on import/load)
-  const { vectors: _v, ...rest } = bank;
+  const { vectors: _vectors, ...rest } = bank;
   return JSON.stringify({ ...rest, vectorCount: bank.vectors?.length || 0 }, null, 2);
 }
 
-/** All facts as a block (legacy full dump — prefer recallForQuery for large banks). */
 export function factBlock(bank: MemoryBank): string {
   if (!bank.facts.length) return "";
-  return `\n\nKnown facts about this person (memory bank slot ${bank.slot}):\n${bank.facts.map((f) => "- " + f).join("\n")}`;
+  return `\n\nKnown facts about this person:\n${bank.facts.map((fact) => "- " + fact).join("\n")}`;
 }
 
-/** Vector retrieval: top-k memories relevant to this query. */
 export function recallForQuery(bank: MemoryBank, query: string, k = 6): SearchHit[] {
   const records =
     bank.vectors?.length === bank.facts.length + bank.entries.length
@@ -200,21 +174,18 @@ export function recallForQuery(bank: MemoryBank, query: string, k = 6): SearchHi
   return searchVectors(query, records, k, 0.06);
 }
 
-/** Prompt block: vector hits + always include if bank is small. */
 export function memoryContextForPrompt(bank: MemoryBank, query: string): string {
   const total = bank.facts.length + bank.entries.length;
   if (total === 0) return "";
   if (total <= 8) {
-    // Small bank: send everything
-    return [
-      factBlock(bank),
-      ...bank.entries.map(e => `Prior memory — ${e.title}:\n${e.body}`),
-    ].filter(Boolean).join("\n\n").slice(0, 1800);
+    return [factBlock(bank), ...bank.entries.map((entry) => `Prior memory — ${entry.title}:\n${entry.body}`)]
+      .filter(Boolean)
+      .join("\n\n")
+      .slice(0, 1800);
   }
   const hits = recallForQuery(bank, query, 6);
-  const vec = vectorContextBlock(hits, bank.slot);
+  const vec = vectorContextBlock(hits);
   if (vec) return vec;
-  // Fallback if scores are weak: top recent facts
   return factBlock({ ...bank, facts: bank.facts.slice(-6) });
 }
 

@@ -40,6 +40,9 @@ export const askChamber = createServerFn({ method: "POST" })
     attachments?: ChatAttachment[];
     connectors?: { id?: string; name?: string; extra?: string; hasKey?: boolean; key?: string }[];
     mode?: string;
+    qlink?: boolean;
+    nexusCode?: string;
+    nexusSecret?: string;
   }) => {
     const modeRaw = String(input?.mode || "");
     const mode = ([
@@ -86,11 +89,18 @@ export const askChamber = createServerFn({ method: "POST" })
           })
         : [],
       mode,
+      qlink: input?.qlink !== false,
+      nexusCode: typeof input?.nexusCode === "string" ? input.nexusCode.slice(0, 80) : "",
+      nexusSecret: typeof input?.nexusSecret === "string" ? input.nexusSecret.slice(0, 128) : "",
     };
   })
   .handler(async ({ data }) => {
     const { chamberChat } = await import("./chamber.server");
-    return chamberChat(data);
+    return chamberChat({
+      ...data,
+      qlink: data.qlink,
+      nexus: data.nexusCode && data.nexusSecret ? { code: data.nexusCode, secret: data.nexusSecret } : undefined,
+    });
   });
 
 export const readSite = createServerFn({ method: "POST" })

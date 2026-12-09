@@ -36,7 +36,17 @@ const SYSTEM_PROMPT =
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Nexus-Code,X-Nexus-Secret");
+}
+
+function requestOp(req) {
+  const fromQuery = req.query?.op;
+  if (typeof fromQuery === "string" && fromQuery) return fromQuery;
+  try {
+    return new URL(req.url || "/", "http://localhost").searchParams.get("op") || "";
+  } catch {
+    return "";
+  }
 }
 
 function linkSignals(signals) {
@@ -227,9 +237,51 @@ async function callGeminiFallback(prompt, history, signal) {
   throw new Error(last);
 }
 
+async function handleQLink(req, res) {
+  if (req.method !== "POST") return res.status(401).json({ ok: false });
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  const code = String(req.headers["x-nexus-code"] || "");
+  const secret = String(req.headers["x-nexus-secret"] || "");
+  try {
+    const { consultQLink } = await import("../src/lib/qlink/bridge.server.ts");
+    const result = await consultQLink({
+      draft: String(body.draft || ""),
+      userText: String(body.userText || ""),
+      identity: { code, secret },
+    });
+    return res.status(200).json({
+      ok: true,
+      skipped: Boolean(result.skipped),
+      consulted: result.consulted,
+      text: result.text,
+      label: result.label || "",
+    });
+  } catch {
+    return res.status(200).json({ ok: true, skipped: true, consulted: false, text: String(body.draft || "") });
+  }
+}
+
+async function handleTts(req, res) {
+  if (req.method !== "POST") return res.status(401).json({ ok: false });
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  const code = String(req.headers["x-nexus-code"] || "");
+  const secret = String(req.headers["x-nexus-secret"] || "");
+  try {
+    const { synthesizeQVoice } = await import("../src/lib/qlink/tts.server.ts");
+    const result = await synthesizeQVoice({ text: String(body.text || ""), code, secret });
+    if ("skipped" in result) return res.status(200).json({ ok: true, skipped: true });
+    return res.status(200).json({ ok: true, skipped: false, audioBase64: result.audioBase64, mime: result.mime });
+  } catch {
+    return res.status(200).json({ ok: true, skipped: true });
+  }
+}
+
 export default async function handler(req, res) {
   cors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
+  const op = requestOp(req);
+  if (op === "qlink") return handleQLink(req, res);
+  if (op === "tts") return handleTts(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};

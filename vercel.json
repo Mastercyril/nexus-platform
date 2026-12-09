@@ -1,6 +1,11 @@
 {
   "installCommand": "npm install --no-audit --no-fund",
   "framework": "tanstack-start",
+  "rewrites": [
+    { "source": "/api/qlink", "destination": "/api/chat?op=qlink" },
+    { "source": "/api/qlink/", "destination": "/api/chat?op=qlink" },
+    { "source": "/api/qlink/tts", "destination": "/api/chat?op=tts" }
+  ],
   "redirects": [
     {
       "source": "/qai2",

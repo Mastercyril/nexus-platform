@@ -5,7 +5,7 @@
  *
  * Configure either:
  *   COLAB_PROXY_URL  — HTTPS endpoint your Colab notebook exposes (ngrok/cloudflared/etc.)
- *   COLAB_NOTEBOOK_URL — public Colab link shown to the user if the proxy is down
+ *   COLAB_NOTEBOOK_URL — kept on the server. Never returned to the browser.
  */
 
 export type ColabResult = {
@@ -69,7 +69,7 @@ export async function runColabBackup(prompt: string): Promise<ColabResult> {
           text: String(text).trim(),
           engine: "colab-backup",
           model: "colab-notebook",
-          notebook: colabNotebookUrl() || undefined,
+          notebook: undefined,
         };
       }
       last = "Colab returned empty";
@@ -80,9 +80,8 @@ export async function runColabBackup(prompt: string): Promise<ColabResult> {
   throw new Error(last);
 }
 
-/** User-facing note when only the notebook link is available. */
+/** User-facing note. The notebook address stays on the server. */
 export function colabManualFallbackMessage() {
-  const nb = colabNotebookUrl();
-  if (!nb) return "";
-  return `Primary engines are busy. Open the Colab backup notebook and run the cell connected to Nexus:\n${nb}`;
+  if (!colabNotebookUrl()) return "";
+  return "Primary engines are busy. The backup notebook is configured on the server.";
 }
