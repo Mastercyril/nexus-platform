@@ -1,21 +1,26 @@
 /**
  * Vercel Serverless Function: /api/chat
- * Quantum Nexus v21 Router:
- *   1. Primary: QAI2 v21 API (QAI2_API_URL) OR direct Ollama (OLLAMA_HOST + josephdougherty483/qai2)
- *   2. Automatic Fallback: Google Gemini API (GEMINI_API_KEY)
+ * QAI2 gets about 20s, then Gemini races it. The handler stays under 55s.
+ * Gemini walks an ordered model list and skips retired or busy models.
  */
+
+import { geminiKeyFromEnv, geminiStatusRetries, orderedGeminiModels } from "../lib/gemini-models.js";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
+const RACE_MS = 52000;
+const HEAD_MS = 20000;
+const QAI2_DEFAULT = "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run";
+
+export const config = { maxDuration: 60 };
+
 function pickChatModel(body) {
   const mode = String(body?.mode || body?.lane || "").toLowerCase();
-  if (body?.deep || ["deep","research","math","code","supreme","argon","fable"].includes(mode)) {
+  if (body?.deep || ["deep", "research", "math", "code", "supreme", "argon", "fable"].includes(mode)) {
     return DEEP_OLLAMA_MODEL;
   }
   return DEFAULT_OLLAMA_MODEL;
 }
-const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-const PRIMARY_TIMEOUT_MS = Number(process.env.QAI2_TIMEOUT_MS || 20000);
 
 const SYSTEM_PROMPT =
   "You are Q — QAI2 XO Alpha Standalone v21 for Quantum Nexus (13th Chamber LLC). " +
@@ -27,14 +32,32 @@ function cors(res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
 }
 
-async function fetchWithTimeout(url, options, timeoutMs) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+function linkSignals(signals) {
+  const child = new AbortController();
+  const stop = () => child.abort();
+  for (const signal of signals) {
+    if (signal.aborted) child.abort();
+    else signal.addEventListener("abort", stop, { once: true });
   }
+  return child;
+}
+
+function firstSuccess(racers) {
+  return new Promise((resolve, reject) => {
+    let left = racers.length;
+    const errors = [];
+    if (!left) {
+      reject(new Error("No attempts"));
+      return;
+    }
+    for (const racer of racers) {
+      Promise.resolve(racer).then(resolve, (err) => {
+        errors.push(err instanceof Error ? err.message : String(err));
+        left -= 1;
+        if (left === 0) reject(new Error(errors.filter(Boolean).slice(-2).join("; ") || "did not answer"));
+      });
+    }
+  });
 }
 
 function extractQai2Reply(data) {
@@ -42,105 +65,77 @@ function extractQai2Reply(data) {
   return typeof reply === "string" ? reply.trim() : "";
 }
 
-async function callQai2Service(prompt, history) {
-  const baseUrl = (process.env.QAI2_API_URL || "").replace(/\/$/, "");
-  if (!baseUrl) throw new Error("QAI2_API_URL not set");
+async function callPrimary(prompt, history, model, signal) {
+  const bases = [];
+  const api = (process.env.QAI2_API_URL || process.env.QAI2_BASE || "").replace(/\/$/, "");
+  const ollama = (process.env.OLLAMA_HOST || "").replace(/\/$/, "");
+  if (api) bases.push(api);
+  if (ollama && ollama !== api) bases.push(ollama);
+  if (!bases.length) bases.push(QAI2_DEFAULT);
+
+  const messages = [
+    { role: "system", content: SYSTEM_PROMPT },
+    ...(Array.isArray(history) ? history : []),
+    { role: "user", content: prompt },
+  ];
   const headers = { "Content-Type": "application/json" };
-  if (process.env.NEXUS_API_KEY) {
-    headers.Authorization = `Bearer ${process.env.NEXUS_API_KEY}`;
+  if (process.env.NEXUS_API_KEY) headers.Authorization = `Bearer ${process.env.NEXUS_API_KEY}`;
+
+  const attempts = [];
+  for (const base of bases) {
+    attempts.push(
+      { url: `${base}/api/chat`, body: { model, messages, stream: false } },
+      { url: `${base}/v1/chat/completions`, body: { model, messages, stream: false } },
+      { url: `${base}/api/chat`, body: { prompt, history, backend: "qai2" } },
+    );
   }
-
-  const messages = [
-    { role: "system", content: SYSTEM_PROMPT },
-    ...(Array.isArray(history) ? history : []),
-    { role: "user", content: prompt },
-  ];
-  const attempts = [
-    {
-      url: `${baseUrl}/api/chat`,
-      body: { model: (typeof requestedModel !== "undefined" && requestedModel) || DEFAULT_OLLAMA_MODEL, messages, stream: false },
-    },
-    {
-      url: `${baseUrl}/v1/chat/completions`,
-      body: { model: (typeof requestedModel !== "undefined" && requestedModel) || DEFAULT_OLLAMA_MODEL, messages, stream: false },
-    },
-    {
-      url: `${baseUrl}/api/chat`,
-      body: { prompt, history, backend: "qai2" },
-    },
-  ];
-  const errors = [];
-
-  for (const attempt of attempts) {
-    try {
-      const resp = await fetchWithTimeout(
-        attempt.url,
-        { method: "POST", headers, body: JSON.stringify(attempt.body) },
-        PRIMARY_TIMEOUT_MS
-      );
-      const raw = await resp.text();
-      let data;
-      try {
-        data = raw ? JSON.parse(raw) : {};
-      } catch {
-        data = {};
-      }
-      if (!resp.ok) {
-        errors.push(`HTTP ${resp.status}`);
-        continue;
-      }
-      const reply = extractQai2Reply(data);
-      if (!reply) {
-        errors.push("empty reply");
-        continue;
-      }
-      return { ...data, reply };
-    } catch (err) {
-      errors.push(err instanceof Error ? err.message : "request failed");
-    }
+  const controllers = attempts.map(() => new AbortController());
+  const stop = () => controllers.forEach((c) => c.abort());
+  if (signal) {
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
   }
-
-  throw new Error(`QAI2 service attempts failed (${errors.join("; ")})`);
-}
-
-async function callOllamaDirect(prompt, history) {
-  const host = (process.env.OLLAMA_HOST || "").replace(/\/$/, "");
-  if (!host) throw new Error("OLLAMA_HOST not set");
-  const messages = [
-    { role: "system", content: SYSTEM_PROMPT },
-    ...(Array.isArray(history) ? history : []),
-    { role: "user", content: prompt },
-  ];
-  const resp = await fetchWithTimeout(
-    `${host}/api/chat`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: DEFAULT_OLLAMA_MODEL,
-        messages,
-        stream: false,
-        options: { temperature: 0.85 },
+  try {
+    return await firstSuccess(
+      attempts.map(async (attempt, index) => {
+        const resp = await fetch(attempt.url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(attempt.body),
+          signal: controllers[index].signal,
+        });
+        const raw = await resp.text();
+        let data = {};
+        try {
+          data = raw ? JSON.parse(raw) : {};
+        } catch {
+          data = {};
+        }
+        if (!resp.ok) throw new Error(`QAI2 HTTP ${resp.status}`);
+        const reply = extractQai2Reply(data);
+        if (!reply) throw new Error("QAI2 returned an empty reply");
+        controllers.forEach((c, j) => {
+          if (j !== index) c.abort();
+        });
+        return {
+          reply,
+          engine: "qai2-v21",
+          model,
+          fallback_used: false,
+          version: "21.0.0",
+        };
       }),
-    },
-    PRIMARY_TIMEOUT_MS
-  );
-  if (!resp.ok) throw new Error(`Ollama HTTP ${resp.status}`);
-  const data = await resp.json();
-  const reply = extractQai2Reply(data);
-  if (!reply) throw new Error("Ollama returned empty reply");
-  return {
-    reply,
-    engine: "qai2-ollama",
-    model: DEFAULT_OLLAMA_MODEL,
-    fallback_used: false,
-    version: "21.0.0",
-  };
+    );
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
 }
 
-async function callGeminiFallback(prompt, history) {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY not set");
+async function callGeminiFallback(prompt, history, signal) {
+  const apiKey = geminiKeyFromEnv(process.env);
+  const gateway = process.env.AI_GATEWAY_API_KEY || process.env.CHAMBER_TOKEN || "";
+  if (!apiKey && !gateway) throw new Error("GEMINI_API_KEY not set");
+  const models = orderedGeminiModels(process.env.GEMINI_MODEL);
   const contents = [];
   for (const m of Array.isArray(history) ? history : []) {
     if (!m?.content) continue;
@@ -150,33 +145,76 @@ async function callGeminiFallback(prompt, history) {
     });
   }
   contents.push({ role: "user", parts: [{ text: prompt }] });
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent?key=${apiKey}`;
-  const resp = await fetchWithTimeout(
-    url,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents,
-        generationConfig: { temperature: 0.75 },
-      }),
-    },
-    20000
-  );
-  if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
-  const data = await resp.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const reply = parts.map((p) => p.text || "").join("").trim();
-  if (!reply) throw new Error("Gemini returned empty reply");
-  return {
-    reply,
-    engine: "gemini-fallback",
-    model: DEFAULT_GEMINI_MODEL,
-    fallback_used: true,
-    version: "21.0.0",
-  };
+  let last = "Gemini did not answer";
+  for (const model of models) {
+    if (signal?.aborted) break;
+    const local = AbortSignal.timeout(12000);
+    const child = linkSignals([...(signal ? [signal] : []), local]);
+    if (gateway) {
+      try {
+        const resp = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${gateway}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: model.startsWith("google/") ? model : `google/${model}`,
+            messages: [
+              { role: "system", content: SYSTEM_PROMPT },
+              ...(Array.isArray(history) ? history : []),
+              { role: "user", content: prompt },
+            ],
+          }),
+          signal: child.signal,
+        });
+        const data = await resp.json().catch(() => ({}));
+        const reply = data?.choices?.[0]?.message?.content?.trim() || "";
+        if (resp.ok && reply) {
+          return { reply, engine: "gemini-fallback", model: `google/${model}`, fallback_used: true, version: "21.0.0" };
+        }
+        if (!geminiStatusRetries(resp.status) && resp.status !== 401 && resp.ok) last = "Empty Gemini reply";
+      } catch (err) {
+        if (signal?.aborted) throw err;
+      }
+    }
+    if (!apiKey) continue;
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+            contents,
+            generationConfig: { temperature: 0.75, maxOutputTokens: 800 },
+          }),
+          signal: child.signal,
+        },
+      );
+      const data = await resp.json().catch(() => ({}));
+      if (geminiStatusRetries(resp.status)) {
+        last = `Gemini ${model} HTTP ${resp.status}`;
+        continue;
+      }
+      if (!resp.ok) {
+        if (resp.status === 401) throw new Error("Gemini key was not accepted");
+        last = `Gemini HTTP ${resp.status}`;
+        continue;
+      }
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const reply = parts.map((p) => p.text || "").join("").trim();
+      if (!reply) {
+        last = "Gemini returned an empty reply";
+        continue;
+      }
+      return { reply, engine: "gemini-fallback", model, fallback_used: true, version: "21.0.0" };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      const msg = err instanceof Error ? err.message : "Gemini did not answer";
+      if (/key was not accepted/i.test(msg)) throw err;
+      last = msg;
+    }
+  }
+  throw new Error(last);
 }
 
 export default async function handler(req, res) {
@@ -200,34 +238,46 @@ export default async function handler(req, res) {
   }
   if (!prompt) return res.status(400).json({ error: "prompt or messages required" });
 
+  const model = pickChatModel(body);
+  const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
   const errors = [];
+  const primary = callPrimary(prompt, history, model, budget.signal).catch((err) => {
+    errors.push(`qai2: ${err instanceof Error ? err.message : "request failed"}`);
+    throw err;
+  });
 
-  // 1. Primary: hosted QAI2 v21 service (includes Q-Tokens, QLink, S-Route, Gen-6 evolution)
-  if (process.env.QAI2_API_URL) {
-    try {
-      const out = await callQai2Service(prompt, history);
-      return res.status(200).json({ ...out, errors });
-    } catch (err) {
-      errors.push(`qai2-service: ${err.message}`);
-    }
-  }
+  let primaryFailed = false;
+  let headTimer;
+  const early = await Promise.race([
+    primary.then((value) => ({ kind: "qai", value })).catch(() => {
+      primaryFailed = true;
+      return { kind: "fail" };
+    }),
+    new Promise((resolve) => {
+      headTimer = setTimeout(() => resolve({ kind: "head" }), HEAD_MS);
+    }),
+  ]);
+  if (headTimer) clearTimeout(headTimer);
 
-  // 2. Primary direct: Ollama josephdougherty483/qai2
-  if (process.env.OLLAMA_HOST) {
-    try {
-      const out = await callOllamaDirect(prompt, history);
-      return res.status(200).json({ ...out, errors });
-    } catch (err) {
-      errors.push(`ollama-direct: ${err.message}`);
-    }
-  }
-
-  // 3. Automatic Fallback: Gemini
   try {
-    const out = await callGeminiFallback(prompt, history);
-    return res.status(200).json({ ...out, errors });
-  } catch (err) {
-    errors.push(`gemini-fallback: ${err.message}`);
+    if (early.kind === "qai") {
+      budget.abort();
+      return res.status(200).json({ ...early.value, errors });
+    }
+    const gem = callGeminiFallback(prompt, history, budget.signal).catch((err) => {
+      errors.push(`gemini-fallback: ${err instanceof Error ? err.message : "request failed"}`);
+      throw err;
+    });
+    if (primaryFailed) {
+      const out = await gem;
+      budget.abort();
+      return res.status(200).json({ ...out, errors });
+    }
+    const winner = await firstSuccess([primary, gem]);
+    budget.abort();
+    return res.status(200).json({ ...winner, errors });
+  } catch {
+    budget.abort();
     return res.status(503).json({
       error: "All chat engines unavailable (QAI2 primary and Gemini fallback failed)",
       version: "21.0.0",

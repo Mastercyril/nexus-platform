@@ -1,6 +1,6 @@
 # Puter deploy — QAI2 XO Alpha standalone (analog)
 
-Live site checked 2026-10-02: https://13thchamber.puter.site/#chat and #quantum both load **QAI Playground — AI Command Center**. Hash routes do not yet mount this standalone surface. Sign-in is optional on the playground. This overlay is classical analog code. It does not submit IBM jobs and is not a 100B pretrain.
+The live Quantum Calculator is https://nexus-platform-nexus-1b3b.vercel.app/quantum/ and Game Maker is https://nexus-platform-nexus-1b3b.vercel.app/game-maker/ . This note is about an older hosted surface. It is classical analog code. It does not submit IBM jobs and is not a 100B pretrain.
 
 ## Files to copy
 
@@ -22,7 +22,7 @@ From this package:
 4. If you intend this surface to own the hash routes, back up the current playground `index.html`, then upload `puter/index.html` as root `index.html` and `qtoken.js` next to it. Reload `#chat` and `#quantum`.
 5. Confirm the page title becomes **QAI2 XO Alpha — Puter Surface** and the footer states analog / not a live IBM job.
 6. In `#chat`, send a short prompt. Expect a local Q-Token / QAS / R line, then Puter.js generation if the cloud SDK is signed in. Offline fallback is the analog echo, not Ollama, unless the playground worker is wired separately.
-7. In `#quantum`, encode a short string. Confirm OpenQASM contains `NOT A LIVE IBM JOB` and bit roundtrip matches.
+7. Open https://nexus-platform-nexus-1b3b.vercel.app/quantum/ and run the local composer. Confirm OpenQASM contains `NOT A LIVE IBM JOB`.
 
 ## What this does not do
 

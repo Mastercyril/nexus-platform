@@ -27,6 +27,13 @@
   .pill.ok{border-color:#2a6b55;color:var(--accent)}
   .muted{color:var(--muted);font-size:12px}
   #status{font-size:12px;color:var(--muted);margin-top:8px}
+  .gates{display:flex;flex-wrap:wrap;gap:6px}
+  .gates button{padding:7px 10px}
+  .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 8px;margin:3px 4px 0 0;font-size:12px}
+  .hist{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+  .hist .rowline{display:grid;grid-template-columns:72px 1fr 52px;gap:6px;align-items:center;font-size:11px;color:var(--muted)}
+  .hist .bar{height:8px;background:#123028;border-radius:99px;overflow:hidden}
+  .hist .bar span{display:block;height:100%;background:var(--accent)}
 </style>
 </head>
 <body>
@@ -65,6 +72,38 @@
   <section class="card">
     <h2>Results</h2>
     <pre id="out">Ready. Enter input and press Calculate.</pre>
+  </section>
+  <section class="card" style="grid-column:1/-1" id="composer">
+    <h2>Gate composer · local statevector</h2>
+    <p class="muted">H, X, Y, Z, S, T, CNOT, CZ, RX, RY, RZ, and measure. Up to 10 qubits. Runs in this browser. IBM Quantum stays on its own button below and uses your key only when you press it.</p>
+    <div class="row">
+      <label style="flex:1">Qubits
+        <select id="q-count">
+          <option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
+        </select>
+      </label>
+      <label style="flex:1">Qubit
+        <select id="q-target"></select>
+      </label>
+      <label style="flex:1">Control
+        <select id="q-control"></select>
+      </label>
+      <label style="flex:1">Angle (radians)
+        <input id="q-theta" type="number" step="0.01" value="1.5708"/>
+      </label>
+    </div>
+    <div class="gates" id="gate-buttons"></div>
+    <div id="circuit" class="muted">Empty circuit. |0…0⟩</div>
+    <div class="row">
+      <button type="button" id="q-run">Run local</button>
+      <button type="button" class="secondary" id="q-clear">Clear circuit</button>
+      <button type="button" class="secondary" id="q-copy-qasm">Copy OpenQASM</button>
+      <button type="button" class="secondary" id="q-copy-qiskit">Copy Qiskit</button>
+      <span class="pill ok">Local · not an IBM job</span>
+    </div>
+    <div id="q-status" class="muted"></div>
+    <div id="histogram" class="hist"></div>
+    <pre id="q-out">Add gates, then Run local.</pre>
   </section>
   <section class="card" style="grid-column:1/-1">
     <h2>Optional · IBM Quantum Runtime</h2>
@@ -500,6 +539,7 @@ async function ibm(op, body={}){
 
 document.getElementById('btn-backends').onclick = ()=>ibm('backends');
 document.getElementById('btn-submit').onclick = async ()=>{
+  if(!lastQasm && window.lastQasm) lastQasm = window.lastQasm;
   if(!lastQasm) runLocal();
   const j = await ibm('submit', { qasm: lastQasm, backend: document.getElementById('ibm-backend').value.trim()||'ibm_brisbane' });
   if(j && (j.jobId||j.id||j.job_id)) document.getElementById('job-id').value = j.jobId||j.id||j.job_id;
@@ -511,6 +551,142 @@ document.getElementById('btn-job').onclick = ()=>{
 };
 
 runLocal();
+</script>
+<script type="module">
+import { histogram, scorePath, simulate, toOpenQASM, toQiskit } from "./composer.js";
+
+const gates = ["h","x","y","z","s","t","cnot","cz","rx","ry","rz","measure"];
+const buttons = document.getElementById("gate-buttons");
+const circuitEl = document.getElementById("circuit");
+const qOut = document.getElementById("q-out");
+const qStatus = document.getElementById("q-status");
+const histEl = document.getElementById("histogram");
+const countEl = document.getElementById("q-count");
+const targetEl = document.getElementById("q-target");
+const controlEl = document.getElementById("q-control");
+let ops = [];
+
+function nQ(){ return Math.max(1, Math.min(10, Number(countEl.value) || 2)); }
+function fillQubits(){
+  const n = nQ();
+  for (const el of [targetEl, controlEl]) {
+    const prev = el.value;
+    el.innerHTML = "";
+    for (let i = 0; i < n; i++) {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = "q" + i;
+      el.appendChild(opt);
+    }
+    if (prev && Number(prev) < n) el.value = prev;
+  }
+  if (controlEl.value === targetEl.value && n > 1) controlEl.value = "0";
+}
+function label(op){
+  const g = op.gate.toUpperCase();
+  if (op.gate === "cnot" || op.gate === "cz") return g + " c" + op.control + "→q" + op.q;
+  if (op.gate === "rx" || op.gate === "ry" || op.gate === "rz") return g + "(" + Number(op.theta).toFixed(3) + ") q" + op.q;
+  return g + " q" + op.q;
+}
+function drawCircuit(){
+  circuitEl.innerHTML = "";
+  if (!ops.length) { circuitEl.textContent = "Empty circuit. |0…0⟩"; return; }
+  ops.forEach((op, i) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = label(op);
+    const x = document.createElement("button");
+    x.type = "button";
+    x.textContent = "×";
+    x.style.padding = "0 6px";
+    x.onclick = () => { ops.splice(i, 1); drawCircuit(); };
+    chip.appendChild(x);
+    circuitEl.appendChild(chip);
+  });
+}
+function drawHist(rows){
+  histEl.innerHTML = "";
+  const top = rows.slice(0, 12);
+  const max = Math.max(1, ...top.map((r) => r.count));
+  for (const row of top) {
+    const line = document.createElement("div");
+    line.className = "rowline";
+    const name = document.createElement("span");
+    name.textContent = row.bit;
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const span = document.createElement("span");
+    span.style.width = Math.round((row.count / max) * 100) + "%";
+    bar.appendChild(span);
+    const count = document.createElement("span");
+    count.textContent = String(row.count);
+    line.append(name, bar, count);
+    histEl.appendChild(line);
+  }
+}
+for (const gate of gates) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = gate.toUpperCase();
+  b.onclick = () => {
+    const q = Number(targetEl.value);
+    const control = Number(controlEl.value);
+    const theta = Number(document.getElementById("q-theta").value || 0);
+    if ((gate === "cnot" || gate === "cz") && control === q) {
+      qStatus.textContent = "Control and target must differ.";
+      return;
+    }
+    ops.push({ gate, q, control, theta });
+    qStatus.textContent = "Added " + gate.toUpperCase() + ". Still local.";
+    drawCircuit();
+  };
+  buttons.appendChild(b);
+}
+countEl.onchange = () => { ops = []; fillQubits(); drawCircuit(); };
+fillQubits();
+document.getElementById("q-clear").onclick = () => { ops = []; drawCircuit(); histEl.innerHTML = ""; qOut.textContent = "Circuit cleared."; };
+document.getElementById("q-run").onclick = () => {
+  try {
+    const n = nQ();
+    const out = simulate(n, ops);
+    const bars = histogram(out.probabilities, 1024);
+    const score = scorePath(out.probabilities);
+    const qasm = toOpenQASM(n, ops);
+    const py = toQiskit(n, ops);
+    window.lastQasm = qasm;
+    drawHist(bars);
+    qOut.textContent = [
+      "LOCAL STATEVECTOR · not a live IBM job",
+      "norm check probabilities sum " + out.probabilities.reduce((s, p) => s + p, 0).toFixed(6),
+      "",
+      "SCORE / QSAM / ESCORT",
+      score.formula,
+      "QAS " + score.qas + "  ρ_E " + score.rhoE + "  H " + score.H + "  prior " + score.prior + "  job " + score.job,
+      "SCORE " + score.score + "  ESCORT " + score.escort + "  QSAM " + score.qsam + "  top |" + score.top + "⟩",
+      score.note,
+      "",
+      "OPENQASM",
+      qasm,
+      "",
+      "QISKIT",
+      py,
+    ].join("\n");
+    qStatus.textContent = "Local run complete. ESCORT " + score.escort + ".";
+  } catch (e) {
+    qStatus.textContent = String(e.message || e);
+  }
+};
+document.getElementById("q-copy-qasm").onclick = async () => {
+  const n = nQ();
+  const text = toOpenQASM(n, ops);
+  window.lastQasm = text;
+  await navigator.clipboard.writeText(text);
+  qStatus.textContent = "OpenQASM copied.";
+};
+document.getElementById("q-copy-qiskit").onclick = async () => {
+  await navigator.clipboard.writeText(toQiskit(nQ(), ops));
+  qStatus.textContent = "Qiskit copied.";
+};
 </script>
 </body>
 </html>

@@ -53,29 +53,46 @@ async function callQai2(messages: ChatMsg[]): Promise<string> {
     { url: `${QAI2_BASE}/api/chat`, body: { model: QAI2_MODEL, stream: false, messages } },
     { url: `${QAI2_BASE}/v1/chat/completions`, body: { model: QAI2_MODEL, stream: false, messages } },
   ];
+  const budget = AbortSignal.timeout(25000);
   let last = "QAI2 did not answer";
-  for (const attempt of attempts) {
-    const res = await fetch(attempt.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(attempt.body),
-      signal: AbortSignal.timeout(90_000),
+  const controllers = attempts.map(() => new AbortController());
+  const onAbort = () => controllers.forEach((c) => c.abort());
+  if (budget.aborted) onAbort();
+  else budget.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      let left = attempts.length;
+      const errors: string[] = [];
+      attempts.forEach((attempt, index) => {
+        void fetch(attempt.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(attempt.body),
+          signal: controllers[index].signal,
+        })
+          .then(async (res) => {
+            const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
+            if (!res.ok) {
+              const err = typeof data.error === "string" ? data.error : data.error?.message;
+              throw new Error(res.status === 404 ? "QAI2 path is not on that host" : err || `QAI2 HTTP ${res.status}`);
+            }
+            const text = extractText(data).trim();
+            if (!text) throw new Error("QAI2 returned an empty reply");
+            controllers.forEach((c, j) => {
+              if (j !== index) c.abort();
+            });
+            resolve(text);
+          })
+          .catch((e) => {
+            errors.push(e instanceof Error ? e.message : String(e));
+            left -= 1;
+            if (left === 0) reject(new Error(errors[errors.length - 1] || last));
+          });
+      });
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
-    if (res.status === 404) {
-      last = "QAI2 path is not on that host";
-      continue;
-    }
-    const err = typeof data.error === "string" ? data.error : data.error?.message;
-    if (!res.ok) {
-      last = err || `QAI2 HTTP ${res.status}`;
-      continue;
-    }
-    const text = extractText(data).trim();
-    if (text) return text;
-    last = "QAI2 returned an empty reply";
+  } finally {
+    budget.removeEventListener("abort", onAbort);
   }
-  throw new Error(last);
 }
 
 /** Grok-bot turn on QAI2 only. */

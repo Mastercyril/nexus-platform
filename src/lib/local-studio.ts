@@ -74,21 +74,48 @@ export async function freeImage(prompt: string): Promise<string> {
   }
 }
 
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("picture"));
+    img.src = src;
+  });
+}
+
+function videoMime() {
+  const candidates = [
+    "video/mp4;codecs=avc1.42E01E",
+    "video/mp4;codecs=avc1.4D401E",
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp9",
+    "video/webm;codecs=vp8",
+    "video/webm",
+  ];
+  for (const mime of candidates) {
+    try {
+      if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(mime)) return mime;
+    } catch {
+      /* try the next container */
+    }
+  }
+  return "video/webm";
+}
+
+/** Animate the generated still (Ken Burns plus a slow parallax layer) and record it. */
 export async function freeClip(prompt: string): Promise<string> {
+  const still = await freeImage(prompt);
+  const img = await loadImage(still);
   const canvas = document.createElement("canvas");
-  canvas.width = 640;
-  canvas.height = 360;
+  canvas.width = 1280;
+  canvas.height = 720;
   const ctx = canvas.getContext("2d");
   if (!ctx || typeof MediaRecorder === "undefined" || !canvas.captureStream) {
     throw new Error("This browser cannot record a clip. Chat was not called.");
   }
-  const h = hash(prompt || "clip");
-  const stream = canvas.captureStream(12);
-  const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-    ? "video/webm;codecs=vp9"
-    : MediaRecorder.isTypeSupported("video/webm;codecs=vp8")
-      ? "video/webm;codecs=vp8"
-      : "video/webm";
+  const mime = videoMime();
+  const stream = canvas.captureStream(24);
   const rec = new MediaRecorder(stream, { mimeType: mime });
   const chunks: Blob[] = [];
   rec.ondataavailable = (ev) => {
@@ -97,7 +124,7 @@ export async function freeClip(prompt: string): Promise<string> {
   const done = new Promise<string>((resolve, reject) => {
     rec.onerror = () => reject(new Error("Clip did not finish. Chat was not called."));
     rec.onstop = () => {
-      const blob = new Blob(chunks, { type: mime });
+      const blob = new Blob(chunks, { type: mime.split(";")[0] || mime });
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(new Error("Clip did not finish. Chat was not called."));
@@ -106,28 +133,37 @@ export async function freeClip(prompt: string): Promise<string> {
   });
   rec.start(200);
   const t0 = performance.now();
+  const seconds = 5;
   await new Promise<void>((resolve) => {
     const frame = (now: number) => {
-      const t = (now - t0) / 1000;
-      const bg = ctx.createLinearGradient(0, 0, 640, 360);
-      bg.addColorStop(0, `hsl(${hue(h + t * 40)} 55% 16%)`);
-      bg.addColorStop(1, `hsl(${hue((h >> 2) + t * 20)} 70% 32%)`);
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 640, 360);
-      for (let i = 0; i < 8; i++) {
-        const x = ((h % 500) + i * 90 + t * (40 + i * 12)) % 740 - 40;
-        const y = 40 + ((h >> i) % 220) + Math.sin(t * 2 + i) * 24;
-        ctx.beginPath();
-        ctx.fillStyle = `hsla(${hue(h + i * 28)} 80% 62% / 0.8)`;
-        ctx.arc(x, y, 18 + (i % 4) * 8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = "rgba(6,6,14,0.5)";
-      ctx.fillRect(24, 270, 592, 68);
+      const t = Math.min(1, (now - t0) / (seconds * 1000));
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const zoom = 1.02 + 0.16 * ease;
+      const panX = (ease - 0.35) * canvas.width * 0.08;
+      const panY = (0.5 - ease) * canvas.height * 0.05;
+      ctx.fillStyle = "#07070d";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(canvas.width / 2 + panX, canvas.height / 2 + panY);
+      ctx.scale(zoom, zoom);
+      ctx.drawImage(img, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.translate(-panX * 1.6, panY * 0.4);
+      const haze = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      haze.addColorStop(0, "rgba(126,224,198,0.0)");
+      haze.addColorStop(0.45, "rgba(126,224,198,0.35)");
+      haze.addColorStop(1, "rgba(8,10,18,0.0)");
+      ctx.fillStyle = haze;
+      ctx.fillRect(-40, canvas.height * 0.35, canvas.width + 80, canvas.height * 0.28);
+      ctx.restore();
+      ctx.fillStyle = "rgba(6,6,14,0.45)";
+      ctx.fillRect(36, canvas.height - 92, canvas.width - 72, 60);
       ctx.fillStyle = "#f4f1ff";
-      ctx.font = "600 22px ui-sans-serif, system-ui, sans-serif";
-      ctx.fillText((prompt || "Nexus").slice(0, 42), 40, 312);
-      if (t >= 4) {
+      ctx.font = "600 28px ui-sans-serif, system-ui, sans-serif";
+      ctx.fillText((prompt || "Nexus").slice(0, 64), 56, canvas.height - 52);
+      if (t >= 1) {
         rec.stop();
         resolve();
         return;

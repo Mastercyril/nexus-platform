@@ -44,6 +44,28 @@ const FACTS = "nexus.v18.facts";
 const HISTORY = "nexus.v18.history";
 const SESSIONS = "nexus.v18.sessions";
 const KEYS = "nexus.v18.keys";
+
+type SchedTask = {
+  id: string;
+  task: string;
+  schedule: string;
+  enabled?: boolean;
+  deleted?: boolean;
+  lastRunAt?: string | null;
+  lastStatus?: string | null;
+  lastPreview?: string | null;
+};
+
+function taskDue(task: SchedTask, now = Date.now()) {
+  if (!task || task.enabled === false || task.deleted) return false;
+  if (task.schedule === "once") return !task.lastRunAt;
+  if (!task.lastRunAt) return true;
+  const ms = now - new Date(task.lastRunAt).getTime();
+  if (task.schedule === "hourly") return ms >= 55 * 60 * 1000;
+  if (task.schedule === "weekly") return ms >= 6.5 * 24 * 60 * 60 * 1000;
+  if (task.schedule === "monthly") return ms >= 28 * 24 * 60 * 60 * 1000;
+  return ms >= 23 * 60 * 60 * 1000;
+}
 const PERSON = "nexus.person.code";
 const WAKE_NEXT = "nexus.v18.wake.next";
 const WAKE_SEEN = "nexus.v18.wake.seen";
@@ -132,6 +154,12 @@ export function NexusApp() {
   const [extraDraft, setExtraDraft] = useState("");
   const [connectNote, setConnectNote] = useState("");
   const [connectBusy, setConnectBusy] = useState(false);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const [schedules, setSchedules] = useState<SchedTask[]>([]);
+  const [schedTask, setSchedTask] = useState("");
+  const [schedEvery, setSchedEvery] = useState<"hourly" | "daily" | "weekly" | "monthly">("daily");
+  const [schedNote, setSchedNote] = useState("");
+  const [schedBusy, setSchedBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -377,6 +405,59 @@ export function NexusApp() {
     };
   }, []);
 
+  function savedConnectors() {
+    const bag = load(KEYS, {} as Record<string, { key?: string; extra?: string }>);
+    return Object.entries(bag).flatMap(([id, value]) => {
+      const item = connectorById(id);
+      if (!item) return [];
+      const extra = String(value?.extra || "").trim();
+      const hasKey = Boolean(String(value?.key || "").trim());
+      if (!extra && !hasKey) return [];
+      return [{ id, name: item.name, extra, hasKey }];
+    });
+  }
+
+  async function loadSchedules() {
+    const res = await fetch("/api/tasks?op=list");
+    const data = (await res.json()) as { ok?: boolean; tasks?: SchedTask[]; error?: string };
+    if (!res.ok || data.ok === false) throw new Error(data.error || "Schedules did not load");
+    setSchedules(data.tasks || []);
+    return data.tasks || [];
+  }
+
+  useEffect(() => {
+    let stop = false;
+    async function tick() {
+      try {
+        const res = await fetch("/api/tasks?op=list");
+        const data = (await res.json()) as { tasks?: SchedTask[] };
+        const due = (data.tasks || []).filter((task) => taskDue(task)).slice(0, 3);
+        for (const task of due) {
+          if (stop) return;
+          await fetch("/api/tasks?op=run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ op: "run", id: task.id }),
+          });
+        }
+        if (!stop && schedulesOpen) {
+          const fresh = await fetch("/api/tasks?op=list");
+          const again = (await fresh.json()) as { tasks?: SchedTask[] };
+          setSchedules(again.tasks || []);
+        }
+      } catch {
+        /* schedules stay quiet when the browser is offline */
+      }
+    }
+    const first = window.setTimeout(() => void tick(), 15000);
+    const iv = window.setInterval(() => void tick(), 60000);
+    return () => {
+      stop = true;
+      window.clearTimeout(first);
+      window.clearInterval(iv);
+    };
+  }, [schedulesOpen]);
+
   function ping(msg: string) {
     setToast(msg);
     window.setTimeout(() => setToast(""), 3200);
@@ -573,6 +654,7 @@ export function NexusApp() {
           routeHint: `${sr.qlink} ${sr.winner} p=${sr.pWin.toFixed(3)} QAS=${sr.qas.toFixed(3)} R18=${sr.r18.toFixed(3)} Q-Token ${sr.tokens}`,
           extra: hint,
           attachments: attached,
+          connectors: savedConnectors(),
         },
       });
       if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
@@ -585,7 +667,7 @@ export function NexusApp() {
           ? "NEXUS Supreme"
           : eng === "grok-bot-qai2"
             ? "NEXUS Agent · QAI2"
-            : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis"
+            : eng === "puter-argon" || eng === "puter-fable" || eng === "puter-genesis" || eng === "chamber-carbon" || eng === "astra-mcp"
               ? "Deep Assist"
               : eng === "gemini-fallback" || eng === "gemini-vision"
                 ? "Deep Assist"
@@ -735,7 +817,7 @@ export function NexusApp() {
       const url = await freeClip(prompt);
       setMessages((m) => [...m, {
         id: uid(), role: "assistant", lane: "studio", content: `Clip from: ${prompt}`,
-        meta: "Studio · video · free, on this device", video: url,
+        meta: `Studio · video · Ken Burns · ${url.startsWith("data:video/mp4") ? "mp4" : "webm"} · on this device`, video: url,
       }]);
       setStudioDraft("");
     } catch (e) {
@@ -831,6 +913,7 @@ export function NexusApp() {
                 fallback,
                 routeHint: sr.winner,
                 extra: "You are speaking face to face as Q, male humanoid on QAI2. Keep the spoken answer under 90 words unless asked for detail.",
+                connectors: savedConnectors(),
               },
             });
             const said = out.ok ? out.text : "I am here. Ask again in a moment.";
@@ -933,17 +1016,14 @@ export function NexusApp() {
             placeholder="What should the picture or clip show?"
             className="h-9 min-w-[160px] flex-1 rounded-lg border border-line bg-bg px-3 text-[13px] outline-none"
           />
-          <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" disabled={studioBusy} onClick={() => studioDraft.trim() || text.trim() ? void draw(studioDraft || text) : askStudio("image")}>
-            Create image
-          </button>
-          <button type="button" className="rounded-lg bg-white px-3 py-2 text-[13px] font-bold text-black" disabled={studioBusy} onClick={() => studioDraft.trim() || text.trim() ? void clip(studioDraft || text) : askStudio("video")}>
-            Create video
-          </button>
           <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => void runTurn(text || "What's up.", [], { lane: "house", label: "Q", mode: "fast" })}>
             Q
           </button>
           <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => void runTurn(text || "What's up. Work this as my NEXUS agent.", [], { lane: "house", label: "grok-bot", mode: "grok", extra: MODE_HINT.grok })}>
             NEXUS Agent
+          </button>
+          <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => { setSchedulesOpen(true); void loadSchedules().catch((e) => setSchedNote(e instanceof Error ? e.message : "Schedules did not load")); }}>
+            Schedules
           </button>
           <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => setMenu((v) => !v)}>
             Options {menu ? "▴" : "▾"}
@@ -1368,6 +1448,7 @@ export function NexusApp() {
                     mode: "fast",
                     fallback,
                     extra: "You are speaking face to face as Q, male humanoid on QAI2. Keep the spoken answer under 90 words unless asked for detail.",
+                    connectors: savedConnectors(),
                   },
                 });
                 const said = out.ok ? out.text : "I am here.";
@@ -1684,6 +1765,91 @@ export function NexusApp() {
               {connectNote && <p className="text-xs text-accent">{connectNote}</p>}
             </div>
           )}
+        </Panel>
+      )}
+
+      {schedulesOpen && (
+        <Panel title="Schedules" onClose={() => setSchedulesOpen(false)}>
+          <p className="mb-2 text-xs leading-relaxed text-muted">
+            The hosted cron runs once a day. Hobby plans reject an hourly cron, so that daily run stays in place. While Nexus is open, this browser also runs due hourly, daily, weekly, and monthly tasks.
+          </p>
+          <textarea
+            value={schedTask}
+            onChange={(e) => setSchedTask(e.target.value)}
+            placeholder="What should the agent do on this schedule?"
+            className="mb-2 min-h-16 w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm"
+          />
+          <div className="mb-2 flex flex-wrap gap-2">
+            <select
+              value={schedEvery}
+              onChange={(e) => setSchedEvery(e.target.value as "hourly" | "daily" | "weekly" | "monthly")}
+              className="rounded-lg border border-line bg-bg px-2 py-2 text-xs"
+            >
+              <option value="hourly">Hourly</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+            <button
+              type="button"
+              disabled={schedBusy}
+              className="rounded-lg bg-fg px-3 py-2 text-xs font-semibold text-bg"
+              onClick={() => {
+                const task = schedTask.trim();
+                if (!task) {
+                  setSchedNote("Write what the agent should do.");
+                  return;
+                }
+                setSchedBusy(true);
+                setSchedNote("Saving…");
+                void fetch("/api/tasks?op=create", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ op: "create", task, schedule: schedEvery, runNow: false }),
+                })
+                  .then(async (res) => {
+                    const data = (await res.json()) as { ok?: boolean; error?: string };
+                    if (!res.ok || data.ok === false) throw new Error(data.error || "Could not save that schedule");
+                    setSchedTask("");
+                    setSchedNote("Saved.");
+                    await loadSchedules();
+                  })
+                  .catch((e) => setSchedNote(e instanceof Error ? e.message : "Could not save that schedule"))
+                  .finally(() => setSchedBusy(false));
+              }}
+            >
+              Create
+            </button>
+            <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => void loadSchedules().then(() => setSchedNote("Refreshed.")).catch((e) => setSchedNote(e instanceof Error ? e.message : "Schedules did not load"))}>
+              Refresh
+            </button>
+          </div>
+          {schedNote && <p className="mb-2 text-xs text-accent">{schedNote}</p>}
+          <div className="space-y-2">
+            {schedules.length === 0 && <p className="text-xs text-muted">No schedules yet.</p>}
+            {schedules.map((task) => (
+              <div key={task.id} className="rounded-lg border border-line px-2 py-2">
+                <div className="text-sm">{task.task}</div>
+                <div className="mt-1 text-[11px] text-muted">
+                  {task.schedule} · {task.lastStatus || "not run yet"}
+                  {task.lastPreview ? ` · ${task.lastPreview.slice(0, 80)}` : ""}
+                </div>
+                <button
+                  type="button"
+                  className="mt-1 rounded-lg border border-line px-2 py-1 text-[11px]"
+                  onClick={() => {
+                    void fetch("/api/tasks?op=delete", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ op: "delete", id: task.id }),
+                    }).then(() => loadSchedules().catch(() => {}));
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
         </Panel>
       )}
 

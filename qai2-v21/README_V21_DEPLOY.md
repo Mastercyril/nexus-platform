@@ -27,12 +27,12 @@ In Vercel Project Settings -> Environment Variables for `quantumnexus`:
 - `OLLAMA_HOST` = reachable Ollama URL (e.g. Cloudflare Tunnel / Tailscale Funnel / Modal)
 - `OLLAMA_MODEL` = `josephdougherty483/qai2` (or `qai2-v21`)
 - `GEMINI_API_KEY` = your Google Gemini API key (fallback)
-- `GEMINI_MODEL` = `gemini-2.5-flash`
+- `GEMINI_MODEL` = `gemini-3.5-flash-lite` (optional; the app also tries gemini-flash-latest, gemini-flash-lite-latest, then gemini-2.5-flash-lite)
 
 ## 4. Verify Live Deployment
 ```bash
-curl https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/api/health
-curl -X POST https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/api/chat \
+curl https://nexus-platform-nexus-1b3b.vercel.app/api/health
+curl -X POST https://nexus-platform-nexus-1b3b.vercel.app/api/chat \
   -H "Content-Type: application/json" \
   -d '{"prompt":"Status check: confirm QAI2 v21 routing and Q-Token state."}'
 ```

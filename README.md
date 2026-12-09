@@ -3,7 +3,7 @@
 Cyril-QAI is the foundation flagship: Ollama model `josephdougherty483/qai2` (QAI2 Standalone v21). Gemini answers only if QAI2 does not.
 
 - Everyday chat: `josephdougherty483/qai2` on the QAI2 host (`QAI2_BASE`, default Modal Ollama)
-- Fallback: Gemini text only (`GEMINI_API_KEY`, default `gemini-2.5-flash`)
+- Fallback: Gemini text only (`GEMINI_API_KEY`). Model order: `gemini-3.5-flash-lite`, `gemini-flash-latest`, `gemini-flash-lite-latest`, `gemini-2.5-flash-lite`.
 - Pictures and video: **Studio lane**, separate from QAI. Puter generation uses only `PUTER_MEDIA_TOKEN`; never the house or Fable credentials.
 - Deep assist: Fable. Deep: Argon. Q-Link is the spoken face.
 
@@ -33,7 +33,7 @@ Mode `grok` is **your** Grok-bot on **QAI2** (`josephdougherty483/qai2`). Same f
 
 ### Studio menu and credentials
 
-Use **Options → Create image / Create video**, or the dedicated Studio prompt and buttons. An empty prompt opens a dialog. Studio has its own request state: QAI chat remains available while media renders, and new Studio messages/errors are excluded from QAI conversation context and memory.
+Use **Options → Create image / Create video**. An empty prompt opens a dialog. The top bar does not repeat those buttons. Studio has its own request state: QAI chat remains available while media renders, and new Studio messages/errors are excluded from QAI conversation context and memory.
 
 Studio uses Puter's image/video generation API, not the Photo Studio or Video Studio editor websites. The menu and result labels remain neutral. Set `PUTER_MEDIA_TOKEN` as a server-only Secret in the deployment environment; never paste it into chat, source, browser storage, or a `VITE_` variable. Do not reuse `PUTER_API_TOKEN` (Fable), house Gemini, or Gateway credentials. Rotate any token exposed in chat. No credential value is returned to the browser.
 

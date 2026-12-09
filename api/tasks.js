@@ -3,9 +3,9 @@
  * 13th Chamber LLC · Cyril · Foundation path
  *
  * Persist tasks in Vercel Blob (same stack as /api/memory).
- * Vercel Cron hits GET/POST ?op=run every hour; this route decides
- * which tasks are due (hourly / daily / monthly / yearly) and
- * executes them via /api/agent (QAI2 foundation).
+ * Vercel Cron hits GET/POST ?op=run once a day (Hobby plan; an hourly
+ * cron fails the deploy). This route still accepts hourly, daily,
+ * weekly, and monthly tasks. The open app runs due tasks in the browser.
  *
  * Ops:
  *   list     GET/POST  – list tasks (optionally by personCode)
@@ -128,7 +128,7 @@ function emptyRegistry() {
 
 function normalizeSchedule(s) {
   const v = String(s || "daily").toLowerCase();
-  if (["once", "hourly", "daily", "monthly", "yearly"].includes(v)) return v;
+  if (["once", "hourly", "daily", "weekly", "monthly", "yearly"].includes(v)) return v;
   return "daily";
 }
 
@@ -142,6 +142,7 @@ function isDue(task, now = new Date()) {
   const ms = now.getTime() - last.getTime();
   if (task.schedule === "hourly") return ms >= 55 * 60 * 1000; // ~55 min grace
   if (task.schedule === "daily") return ms >= 23 * 60 * 60 * 1000;
+  if (task.schedule === "weekly") return ms >= 6.5 * 24 * 60 * 60 * 1000;
   if (task.schedule === "monthly") return ms >= 28 * 24 * 60 * 60 * 1000;
   if (task.schedule === "yearly") return ms >= 360 * 24 * 60 * 60 * 1000;
   return false;

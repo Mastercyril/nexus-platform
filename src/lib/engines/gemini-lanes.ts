@@ -1,6 +1,8 @@
+import { geminiKeyFromEnv, geminiStatusRetries, orderedGeminiModels } from "../../../lib/gemini-models.js";
+
 /** Gemini lanes. House chat is QAI2. These lanes never call QAI.
  *  Vercel AI Gateway first (AI_GATEWAY_API_KEY / CHAMBER_TOKEN).
- *  Direct Gemini second. Gemini 4 needs gateway credit; Flash is the free-tier answer.
+ *  Direct Gemini second, walking the ordered model fallback.
  */
 if (typeof window !== "undefined") {
   throw new Error("Gemini lanes are server-only");
@@ -8,27 +10,18 @@ if (typeof window !== "undefined") {
 
 export type GeminiLane = "carbon" | "hydrogen" | "argon" | "neon";
 
-const FLASH = "google/gemini-2.5-flash";
-const FLASH_LITE = "google/gemini-2.5-flash-lite";
-/** Deep Assist / free path: prefer Flash family (reliable free tier). Named lanes keep identity for routing. */
-const MODELS: Record<GeminiLane, string[]> = {
-  hydrogen: [FLASH, FLASH_LITE, "google/gemini-2.0-flash"],
-  neon: [FLASH, FLASH_LITE, "google/gemini-2.0-flash"],
-  carbon: [FLASH, FLASH_LITE, "google/gemini-2.0-flash"],
-  argon: [FLASH, FLASH_LITE, "google/gemini-2.0-flash"],
-};
-const DIRECT: Record<GeminiLane, string[]> = {
-  hydrogen: ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.0-flash"],
-  neon: ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.0-flash"],
-  carbon: ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.0-flash"],
-  argon: ["gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.0-flash"],
-};
+function modelList() {
+  return orderedGeminiModels(process.env.GEMINI_MODEL);
+}
+function gatewayModels() {
+  return modelList().map((model) => (model.startsWith("google/") ? model : `google/${model}`));
+}
 
 function gatewayKey() {
   return process.env.AI_GATEWAY_API_KEY?.trim() || process.env.CHAMBER_TOKEN?.trim() || "";
 }
 function directKey() {
-  return process.env.GEMINI_API_KEY?.trim() || process.env.GEMINI_MEDIA_API_KEY?.trim() || "";
+  return geminiKeyFromEnv(process.env);
 }
 function clip(s: string, n: number) {
   return s.length > n ? s.slice(0, n) : s;
@@ -38,7 +31,7 @@ export function geminiLanesReady() {
   return Boolean(gatewayKey() || directKey());
 }
 
-async function callGateway(model: string, prompt: string, system: string) {
+async function callGateway(model: string, prompt: string, system: string, signal?: AbortSignal) {
   const res = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -54,19 +47,23 @@ async function callGateway(model: string, prompt: string, system: string) {
       max_tokens: 1200,
       temperature: 0.4,
     }),
-    signal: AbortSignal.timeout(25000),
+    signal,
   });
   const data = (await res.json().catch(() => ({}))) as {
     error?: { message?: string };
     choices?: { message?: { content?: string } }[];
   };
-  if (!res.ok) throw new Error(clip(data.error?.message || `Gateway HTTP ${res.status}`, 180));
+  if (!res.ok) {
+    const err = new Error(clip(data.error?.message || `Gateway HTTP ${res.status}`, 180)) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   const text = data.choices?.[0]?.message?.content?.trim() || "";
   if (!text) throw new Error("Empty reply");
   return text;
 }
 
-async function callDirect(model: string, prompt: string, system: string) {
+async function callDirect(model: string, prompt: string, system: string, signal?: AbortSignal) {
   const secret = directKey();
   if (!secret) throw new Error("Direct Gemini key is not set");
   const res = await fetch(
@@ -79,21 +76,27 @@ async function callDirect(model: string, prompt: string, system: string) {
         contents: [{ role: "user", parts: [{ text: prompt.slice(0, 12000) }] }],
         generationConfig: { maxOutputTokens: 1200, temperature: 0.4 },
       }),
-      signal: AbortSignal.timeout(25000),
+      signal,
     },
   );
   const data = (await res.json().catch(() => ({}))) as {
     error?: { message?: string };
     candidates?: { content?: { parts?: { text?: string }[] } }[];
   };
-  if (!res.ok) throw new Error(clip(data.error?.message || `Gemini HTTP ${res.status}`, 180));
+  if (!res.ok) {
+    const safe = (data.error?.message || `Gemini HTTP ${res.status}`).split(secret).join("••••");
+    const err = new Error(clip(safe, 180)) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
   if (!text) throw new Error("Empty reply");
   return text;
 }
 
-async function callHydrogenMcp(task: string) {
-  const url = process.env.HYDROGEN_MCP_URL?.trim() || process.env.ARGON_MCP_URL?.trim() || "";
+async function callHydrogenMcp(task: string, signal?: AbortSignal) {
+  const argon = (process.env.ARGON_MCP_KEY || "").trim() ? process.env.ARGON_MCP_URL?.trim() || "" : "";
+  const url = process.env.HYDROGEN_MCP_URL?.trim() || argon;
   if (!url) throw new Error("Hydrogen MCP URL is not set");
   const res = await fetch(url, {
     method: "POST",
@@ -104,7 +107,7 @@ async function callHydrogenMcp(task: string) {
       method: "tools/call",
       params: { name: "argon_delegate", arguments: { task, thinking: "low", max_words: 400 } },
     }),
-    signal: AbortSignal.timeout(25000),
+    signal,
   });
   const data = (await res.json().catch(() => ({}))) as {
     result?: { isError?: boolean; content?: { text?: string }[] };
@@ -119,41 +122,56 @@ async function callHydrogenMcp(task: string) {
   return text;
 }
 
-export async function runGeminiLane(lane: GeminiLane, prompt: string, system: string) {
+function laneSignal(outer?: AbortSignal) {
+  const local = AbortSignal.timeout(12000);
+  if (!outer) return local;
+  const child = new AbortController();
+  const stop = () => child.abort();
+  if (outer.aborted || local.aborted) child.abort();
+  outer.addEventListener("abort", stop, { once: true });
+  local.addEventListener("abort", stop, { once: true });
+  return child.signal;
+}
+
+function skipModel(e: unknown) {
+  const status = (e as { status?: number })?.status;
+  if (typeof status === "number") return geminiStatusRetries(status) || status !== 401;
+  return true;
+}
+
+export async function runGeminiLane(lane: GeminiLane, prompt: string, system: string, signal?: AbortSignal) {
   if (!geminiLanesReady()) throw new Error("Lane key is not set. QAI chat was not called.");
   const errors: string[] = [];
   if (lane === "hydrogen") {
     try {
-      const text = await callHydrogenMcp(prompt);
+      const text = await callHydrogenMcp(prompt, laneSignal(signal));
       return { text, model: "deep-research-mcp", note: "Chamber One · Deep Research MCP. QAI was not called." };
     } catch (e) {
       errors.push(e instanceof Error ? e.message : "hydrogen mcp");
     }
   }
   if (gatewayKey()) {
-    for (const model of MODELS[lane]) {
+    for (const model of gatewayModels()) {
+      if (signal?.aborted) break;
       try {
-        const text = await callGateway(model, prompt, system);
-        const usedFlash = model === FLASH;
-        return {
-          text,
-          model,
-          note: usedFlash
-            ? `${lane} used Gemini Flash on the Vercel AI Gateway. Gemini 4 needs gateway credit. QAI was not called.`
-            : `${lane} · ${model}. QAI was not called.`,
-        };
+        const text = await callGateway(model, prompt, system, laneSignal(signal));
+        return { text, model, note: `${lane} · ${model}. QAI was not called.` };
       } catch (e) {
         errors.push(e instanceof Error ? e.message : "gateway");
+        if (!skipModel(e)) break;
       }
     }
   }
   if (directKey()) {
-    for (const model of DIRECT[lane]) {
+    for (const model of modelList()) {
+      if (signal?.aborted) break;
       try {
-        const text = await callDirect(model, prompt, system);
+        const text = await callDirect(model, prompt, system, laneSignal(signal));
         return { text, model, note: `${lane} · ${model} direct. QAI was not called.` };
       } catch (e) {
         errors.push(e instanceof Error ? e.message : "direct");
+        const status = (e as { status?: number }).status;
+        if (status === 401) break;
       }
     }
   }

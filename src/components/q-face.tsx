@@ -11,7 +11,7 @@ const PATCH = {
 } as const;
 
 type Shape = "open" | "ee" | "oo";
-type Viseme = { shape: Shape | null; weight: number; t0: number; t1: number };
+type Mouth = { active: true; shape: Shape | null; weight: number };
 
 const MALE_PREFER = [
   /Google UK English Male/i,
@@ -64,33 +64,19 @@ function clean(text: string) {
     .slice(0, 600);
 }
 
-/** Build time-based visemes so lips track estimated speech duration. */
-function buildVisemes(text: string, durationSec: number): Viseme[] {
-  const s = text.toLowerCase();
-  const raw: { shape: Shape | null; weight: number }[] = [];
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    const n = s[i + 1] || "";
-    if (c === "a") raw.push({ shape: "open", weight: 1 });
-    else if (c === "o") raw.push({ shape: "oo", weight: n === "w" ? 1 : 0.9 });
-    else if (c === "u" || c === "w" || c === "q") raw.push({ shape: "oo", weight: 0.85 });
-    else if (c === "e" || c === "i" || c === "y") raw.push({ shape: "ee", weight: 0.95 });
-    else if ("mbp".includes(c)) raw.push({ shape: null, weight: 0 });
-    else if (c === "f" || c === "v") raw.push({ shape: "ee", weight: 0.4 });
-    else if (/[a-z0-9]/.test(c)) raw.push({ shape: "open", weight: 0.35 });
-    else if (/[.,!?;:]/.test(c)) {
-      raw.push({ shape: null, weight: 0 }, { shape: null, weight: 0 });
-    } else raw.push({ shape: null, weight: 0 });
-  }
-  if (!raw.length) return [];
-  const dur = Math.max(0.4, durationSec);
-  const step = dur / raw.length;
-  return raw.map((r, i) => ({
-    shape: r.shape,
-    weight: r.weight,
-    t0: i * step,
-    t1: (i + 1) * step,
-  }));
+/** Mouth shape from the word that just started. Boundaries drive this, not a clock. */
+function shapeAt(text: string, index: number): { shape: Shape | null; weight: number } {
+  const start = Math.max(0, text.lastIndexOf(" ", Math.max(0, index)) + 1);
+  let end = text.indexOf(" ", Math.max(0, index));
+  if (end < 0) end = text.length;
+  const word = text.slice(start, end).toLowerCase();
+  if (!word) return { shape: null, weight: 0 };
+  if (/[a]/.test(word)) return { shape: "open", weight: 1 };
+  if (/[ouw]/.test(word)) return { shape: "oo", weight: 0.9 };
+  if (/[eiy]/.test(word)) return { shape: "ee", weight: 0.85 };
+  if (/^[mbp]+$/i.test(word)) return { shape: null, weight: 0 };
+  if (/[fv]/.test(word)) return { shape: "ee", weight: 0.4 };
+  return { shape: "open", weight: 0.45 };
 }
 
 type SpeakHandler = (text: string) => void;
@@ -150,7 +136,7 @@ export function QFace() {
     let blinkW = 0;
     let blinkStart = -1;
     let nextBlink = performance.now() + 2000;
-    let speaking: { visemes: Viseme[]; tStart: number; duration: number } | null = null;
+    let speaking: Mouth | null = null;
 
     const sources = {
       base: "/face/q-base.jpg",
@@ -204,27 +190,9 @@ export function QFace() {
       const tgt = { open: 0, ee: 0, oo: 0 };
       let amp = 0;
 
-      if (speaking) {
-        const elapsed = (now - speaking.tStart) / 1000;
-        if (elapsed > speaking.duration + 0.15) {
-          speaking = null;
-        } else {
-          for (const v of speaking.visemes) {
-            if (elapsed >= v.t0 && elapsed < v.t1 && v.shape) {
-              const mid = (v.t0 + v.t1) / 2;
-              const span = Math.max(0.02, (v.t1 - v.t0) / 2);
-              const envelope = 1 - Math.min(1, Math.abs(elapsed - mid) / span);
-              const w = v.weight * (0.55 + 0.45 * envelope);
-              tgt[v.shape] = Math.max(tgt[v.shape], w);
-              amp = Math.max(amp, w);
-            }
-          }
-          // Idle micro-movement while speaking so mouth never freezes mid-sentence
-          if (amp < 0.08) {
-            tgt.open = 0.12 + 0.08 * Math.sin(elapsed * 18);
-            amp = tgt.open;
-          }
-        }
+      if (speaking?.active && speaking.shape) {
+        tgt[speaking.shape] = speaking.weight;
+        amp = speaking.weight;
       }
 
       (["open", "ee", "oo"] as const).forEach((k) => {
@@ -301,8 +269,6 @@ export function QFace() {
         return;
       }
 
-      // ~14 chars/sec for male rate 0.95; clamp duration
-      const estSec = Math.max(0.8, Math.min(45, line.length / 13.5));
       const voice = pickMaleVoice();
       const u = new SpeechSynthesisUtterance(line);
       if (voice) {
@@ -315,27 +281,18 @@ export function QFace() {
       u.pitch = 0.82; // lower = more male
       u.volume = 1;
 
-      const startMouth = (dur: number) => {
-        speaking = {
-          visemes: buildVisemes(line, dur),
-          tStart: performance.now(),
-          duration: dur,
-        };
+      const setMouth = (index: number) => {
+        const next = shapeAt(line, index);
+        speaking = { active: true, shape: next.shape, weight: next.weight };
       };
 
-      // Start mouth slightly before audio if onstart is delayed
-      const kick = window.setTimeout(() => startMouth(estSec), 120);
-
       u.onstart = () => {
-        window.clearTimeout(kick);
-        startMouth(estSec);
+        setMouth(0);
         keepSpeechAlive();
       };
       u.onboundary = (e) => {
-        if (!speaking || e.name === "sentence") return;
-        // Re-anchor timeline to actual spoken position
-        const frac = Math.min(0.98, Math.max(0, e.charIndex / Math.max(1, line.length)));
-        speaking.tStart = performance.now() - frac * speaking.duration * 1000;
+        if (!speaking) setMouth(0);
+        setMouth(typeof e.charIndex === "number" ? e.charIndex : 0);
       };
       u.onend = () => {
         speaking = null;

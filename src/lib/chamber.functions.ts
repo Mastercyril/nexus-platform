@@ -38,6 +38,7 @@ export const askChamber = createServerFn({ method: "POST" })
     routeHint?: string;
     extra?: string;
     attachments?: ChatAttachment[];
+    connectors?: { id?: string; name?: string; extra?: string; hasKey?: boolean; key?: string }[];
     mode?: string;
   }) => {
     const modeRaw = String(input?.mode || "");
@@ -72,6 +73,18 @@ export const askChamber = createServerFn({ method: "POST" })
       routeHint: typeof input?.routeHint === "string" ? input.routeHint.slice(0, 400) : "",
       extra: typeof input?.extra === "string" ? input.extra.slice(0, 2000) : "",
       attachments: validateAttachments(input?.attachments),
+      connectors: Array.isArray(input?.connectors)
+        ? input.connectors.slice(0, 16).flatMap((row) => {
+            const id = String(row?.id || "").slice(0, 40);
+            if (!id) return [];
+            return [{
+              id,
+              name: String(row?.name || id).slice(0, 80),
+              extra: String(row?.extra || "").slice(0, 300),
+              hasKey: Boolean(row?.hasKey || row?.key),
+            }];
+          })
+        : [],
       mode,
     };
   })

@@ -52,7 +52,7 @@ Q-Attention is pairwise \(\beta\) correlation, not \(\mathrm{softmax}(QK^\top)\)
 - Local GUI: `GET /` → `gui/index.html` (Modelife tabs)
 - Puter drop-in: `GET /puter` → hash routes `#chat` `#quantum` `#evolve`
 - Live playground: https://13thchamber.puter.site/#chat
-- Quantum lab: https://13thchamber.puter.site/#quantum
+- Quantum Calculator: https://nexus-platform-nexus-1b3b.vercel.app/quantum/
 - XO Alpha: https://13thchamberllc.grok.me
 - Inc: https://13thchamberinc.puter.site
 - GitHub harvest: Mastercyril/QAI-Neural-Inspired-Quantum-Enhanced-

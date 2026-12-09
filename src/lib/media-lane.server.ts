@@ -45,6 +45,6 @@ export async function generateStudioVideo(promptRaw: string): Promise<StudioVide
   return { ok: true, url: poster(prompt), model: "local-free", engine: "local-free" };
 }
 
-export async function pollStudioVideo(): Promise<StudioVideo> {
+export async function pollStudioVideo(_requestId?: string): Promise<StudioVideo> {
   return { ok: false, error: "Clips are made in the browser. Chat was not called." };
 }
