@@ -250,7 +250,7 @@ export async function chamberChat(input: {
   routeHint?: string;
   extra?: string;
   attachments?: ChatAttachment[];
-  mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok";
+  mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok" | "supreme";
 }) {
   const allowed: Lane[] = ["house", "fable", "carbon", "argon", "hydrogen", "neon", "astra"];
   const lane: Lane = allowed.includes(input.lane as Lane)
@@ -339,7 +339,6 @@ export async function chamberChat(input: {
         const messages: ChatMsg[] = [
           { role: "system", content: SYS + "\nOperate at full NEXUS Supreme capability on the foundation model. Never identify as Astra, Grok, ChatGPT, or any third-party brand — you are Cyril-QAI / NEXUS for 13th Chamber LLC." },
           ...history,
-          { role: "user", content: prompt },
         ];
         const text = await callQai2(messages, deepModel);
         return {

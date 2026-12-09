@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
 import { askChamber, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { freeClip, freeImage } from "@/lib/local-studio";
+import { askBackup } from "@/lib/astra-bridge";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
@@ -34,8 +35,8 @@ type RouteMode = "fast" | "deep" | "math" | "research" | "grok" | "supreme";
 type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon" | "astra";
 type Session = { id: number; title: string; turns: { role: Role; text: string }[] };
 
-const QUANTUM = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/quantum/";
-const GAMES = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/game-maker/";
+const QUANTUM = "/quantum/";
+const GAMES = "/game-maker/";
 const BUILDER = "/game-builder/index.html";
 const PREFS = "nexus.v18.prefs";
 const FACTS = "nexus.v18.facts";
@@ -76,6 +77,14 @@ export function NexusApp() {
   const [selfEvolve, setSelfEvolve] = useState(true);
   const [deep, setDeep] = useState(false);
   const [assist, setAssist] = useState(false);
+  // Free browser-side backup. Only used if QAI2 fails. Stored on this device only.
+  const [backupOn, setBackupOn] = useState<boolean>(() => {
+    try { return typeof window === "undefined" ? true : window.localStorage.getItem("nexus.backup.on") !== "0"; }
+    catch { return true; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem("nexus.backup.on", backupOn ? "1" : "0"); } catch { /* storage blocked */ }
+  }, [backupOn]);
   const [busy, setBusy] = useState(false);
   const [speakOn, setSpeakOn] = useState(false);
   const [fallback, setFallback] = useState(true);
@@ -608,6 +617,25 @@ export function NexusApp() {
       else speak(out.text);
     } catch (e) {
       const stopped = e instanceof DOMException && e.name === "AbortError";
+      // QAI2 stays primary. Only when it truly failed, try the free browser-side backup.
+      if (!stopped && backupOn) {
+        try {
+          const b = await askBackup(
+            [{ role: "system", content: "You are NEXUS for 13th Chamber LLC. Be direct and complete." }, ...history],
+            { signal: ac.signal },
+          );
+          const reply: Msg = { id: uid(), role: "assistant", content: b.text, meta: "NEXUS Supreme · Backup · QAI2 was unavailable" };
+          setMessages((m) => [...m, reply]);
+          rememberTurn("assistant", b.text);
+          if (face) speakAsQ(b.text);
+          else speak(b.text);
+          return;
+        } catch (be) {
+          const bm = be instanceof Error ? be.message : "Backup did not answer.";
+          setMessages((m) => [...m, { id: uid(), role: "assistant", content: bm, meta: "NEXUS Supreme · Backup" }]);
+          return;
+        }
+      }
       const rawMsg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
       const msg = /failed to fetch|network|abort|\b40[123]\b/i.test(rawMsg)
         ? "QAI is still here. That turn did not leave the app. Try again, or use Picture and Video — those stay on this device."
@@ -998,6 +1026,7 @@ export function NexusApp() {
             </Group>
             <Group title="ASSIST">
               <MenuBtn on={assist} onClick={() => setAssist((v) => !v)}>Deep assist: {assist ? "on" : "off"}</MenuBtn>
+              <MenuBtn on={backupOn} onClick={() => setBackupOn((v) => !v)}>Free backup if QAI2 is down: {backupOn ? "on" : "off"}</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Work this in the Deep Research chain: plan, research, reason, code, then compress.", [], { lane: "argon", label: "argon-chain", extra: "Run as Deep Research. Plan, research, reason, code, then compress into the final answer." }); }}>Deep Research chain</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); fileRef.current?.click(); }}>Analyze image</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); void runTurn(text || "Solve 2x + 6 = 20", [], { extra: "Solve this carefully. Show each step, then the final answer.", label: "math", lane: "carbon" }); }}>Math / logic</MenuBtn>
