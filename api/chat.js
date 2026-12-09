@@ -12,6 +12,7 @@ import {
   textGenerationConfig,
   userEndedContents,
 } from "../lib/gemini-models.js";
+import { calculatorBrief } from "../src/lib/quantum/chat-hook.js";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -247,6 +248,10 @@ export default async function handler(req, res) {
     history.pop();
   }
   if (!prompt) return res.status(400).json({ error: "prompt or messages required" });
+  const brief = calculatorBrief(prompt);
+  if (brief) {
+    prompt = `${prompt}\n\nLOCAL CALCULATOR (real output, no IBM). Explain these figures. Do not replace the numbers. Figures marked formula are formulas, not a hardware run. You remain QAI2.\n${brief}`;
+  }
 
   const model = pickChatModel(body);
   const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);

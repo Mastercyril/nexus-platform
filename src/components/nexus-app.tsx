@@ -1086,6 +1086,9 @@ export function NexusApp() {
           <div className="absolute left-3 top-full z-50 max-h-[70vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
             <Group title="STUDIO">
               <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">Pictures and clips. This lane never calls QAI.</p>
+              <a href="/studio" onClick={() => setMenu(false)} className="rounded-lg border border-[#2e2e46] bg-white/5 px-2.5 py-2 text-left text-xs font-semibold text-[#cfcfe0]">
+                Studio
+              </a>
               <MenuBtn onClick={() => askStudio("image")}>Create image</MenuBtn>
               <MenuBtn onClick={() => askStudio("video")}>Create video</MenuBtn>
               <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Deep Research takes the heavy steps</MenuBtn>

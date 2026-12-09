@@ -18,6 +18,8 @@
  * Never logs the raw API key. Bearer tokens are short-lived (~1h).
  */
 
+import { ibmRequested, runLocal } from "../src/lib/quantum/codex.js";
+
 const IAM_URL = "https://iam.cloud.ibm.com/identity/token";
 const Q_BASE = (process.env.IBM_QUANTUM_BASE || "https://quantum.cloud.ibm.com/api/v1").replace(/\/$/, "");
 const API_VERSION = process.env.IBM_API_VERSION || "2026-04-15";
@@ -203,9 +205,36 @@ export default async function handler(req, res) {
   const url = new URL(req.url || "/", "http://localhost");
   let body = {};
   if (req.method === "POST") {
-    body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    try {
+      body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    } catch {
+      body = {};
+    }
   }
-  const op = (body.op || url.searchParams.get("op") || "backends").toLowerCase();
+  const op = String(body.op || url.searchParams.get("op") || "local").toLowerCase();
+
+  if (op === "local" || op === "calc" || op === "calculate" || op === "codex") {
+    try {
+      const input = body.input || body.q || body.text || url.searchParams.get("q") || url.searchParams.get("input") || "QSAM";
+      const grav = body.grav ?? body.gravFactor ?? url.searchParams.get("grav") ?? 0;
+      const mode = body.mode || url.searchParams.get("mode") || "token";
+      return send(res, 200, runLocal({ input, grav, mode }));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return send(res, 400, { ok: false, op: "local", ibm: false, calledIbm: false, error: msg });
+    }
+  }
+
+  if (!ibmRequested(body.ibm ?? url.searchParams.get("ibm"))) {
+    return send(res, 200, {
+      ok: true,
+      ibm: "opt-in",
+      called: false,
+      calledIbm: false,
+      error: "IBM Quantum is opt-in. Pass ibm=1 with your own key. No IBM request was sent.",
+      hint: "Local calculator: /api/quantum?op=local&q=QSAM",
+    });
+  }
 
   try {
     const { apiKey, crn } = pickCreds(req, body);
@@ -222,9 +251,12 @@ export default async function handler(req, res) {
     }
 
     if (!apiKey) {
-      return send(res, 401, {
+      return send(res, 200, {
         ok: false,
-        error: "IBM Quantum API key required (body.apiKey, X-IBM-API-Key, or IBM_QUANTUM_API_KEY env)",
+        ibm: "opt-in",
+        called: false,
+        calledIbm: false,
+        error: "IBM opt-in was set but no API key was sent. Nothing was called.",
       });
     }
 
@@ -254,11 +286,12 @@ export default async function handler(req, res) {
 
     return send(res, 400, {
       ok: false,
-      error: "Unknown op. Use: token | backends | submit | status | result | usage",
+      error: "Unknown op. Use: local | token | backends | submit | status | result | usage. IBM ops also need ibm=1.",
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    const code = /required|API key|CRN/i.test(msg) ? 400 : /IAM|401|unauthorized/i.test(msg) ? 401 : 502;
-    return send(res, code, { ok: false, error: msg });
+    const auth = /IAM|401|unauthorized/i.test(msg);
+    const code = /required|API key|CRN/i.test(msg) ? 400 : auth ? 200 : 502;
+    return send(res, code, { ok: false, ibm: "opt-in", calledIbm: auth, error: auth ? "IBM did not accept the key. No further call was made." : msg });
   }
 }
