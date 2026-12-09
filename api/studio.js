@@ -258,12 +258,67 @@ function readBody(req) {
   });
 }
 
+
+// Small stub endpoints share this one function so the project stays under the Hobby plan's 12-function limit.
+// vercel.json rewrites /api/connector/* and /api/sparklink/{keys,logs} here.
+function stubOp(req, res, op, body) {
+  if (op === "connector-info") {
+    const host = req.headers["x-forwarded-host"] || req.headers.host || "";
+    const proto = req.headers["x-forwarded-proto"] || "https";
+    return send(res, 200, {
+      endpointUrl: host ? `${proto}://${host}/api/mcp` : "/api/mcp",
+      streamEndpointUrl: "/api/studio?op=stream",
+      protocolVersion: "2025-03-26",
+      transport: "JSON",
+      authRequired: false,
+      activeSessions: 0,
+      tools: [],
+      artifactCount: 0,
+      name: "Chamber",
+    });
+  }
+  if (op === "connector-logs") {
+    return send(res, 200, req.method === "DELETE" ? { ok: true } : { logs: [], artifacts: [], activeSessions: 0 });
+  }
+  if (op === "sparklink-logs") {
+    return send(res, 200, req.method === "DELETE" ? { ok: true } : { logs: [] });
+  }
+  if (op === "sparklink-keys") {
+    if (req.method !== "POST") return send(res, 200, { keys: [] });
+    const label = String(body.label || "Chamber").slice(0, 80);
+    const scopes = Array.isArray(body.scopes) ? body.scopes.slice(0, 8).map(String) : [];
+    const code = `chamber-${Date.now().toString(36)}`;
+    return send(res, 200, {
+      credential: {
+        id: code,
+        label,
+        code,
+        tokenPrefix: "chamber",
+        scopes,
+        createdAt: new Date().toISOString(),
+        expiresAt: null,
+        revoked: false,
+        usageCount: 0,
+        lastUsedAt: null,
+      },
+      apiToken: `chamber-session-${code}`,
+      note: "Chamber session code. It is not stored and it does not call a remote key service.",
+    });
+  }
+  return false;
+}
+
 export default async function handler(req, res) {
   cors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
   const url = new URL(req.url || "/", "http://localhost");
   const body = req.method === "POST" ? await readBody(req) : {};
   const op = String(body.op || url.searchParams.get("op") || "info").toLowerCase();
+
+  if (op.startsWith("connector-") || op.startsWith("sparklink-")) {
+    const handled = stubOp(req, res, op, body);
+    if (handled !== false) return handled;
+  }
 
   if (op === "info" || req.method === "GET") {
     return send(res, 200, {

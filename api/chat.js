@@ -12,7 +12,7 @@ import {
   textGenerationConfig,
   userEndedContents,
 } from "../lib/gemini-models.js";
-import { calculatorBrief } from "../src/lib/quantum/chat-hook.js";
+import { calculatorBrief, citeSimulation } from "../src/lib/quantum/chat-hook.js";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -228,6 +228,11 @@ async function callGeminiFallback(prompt, history, signal) {
   throw new Error(last);
 }
 
+function withCounts(payload, userText) {
+  if (!payload || typeof payload.reply !== "string") return payload;
+  return { ...payload, reply: citeSimulation(payload.reply, userText) };
+}
+
 export default async function handler(req, res) {
   cors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
@@ -248,9 +253,10 @@ export default async function handler(req, res) {
     history.pop();
   }
   if (!prompt) return res.status(400).json({ error: "prompt or messages required" });
+  const userPrompt = prompt;
   const brief = calculatorBrief(prompt);
   if (brief) {
-    prompt = `${prompt}\n\nLOCAL CALCULATOR (real output, no IBM). Explain these figures. Do not replace the numbers. Figures marked formula are formulas, not a hardware run. You remain QAI2.\n${brief}`;
+    prompt = `${prompt}\n\nLOCAL CALCULATOR. Cite the statevector probabilities and counts exactly. Do not replace them. Formula lines are formulas. Write the circuit as OpenQASM 2 if you show one. You remain QAI2.\n${brief}`;
   }
 
   const model = pickChatModel(body);
@@ -277,7 +283,7 @@ export default async function handler(req, res) {
   try {
     if (early.kind === "qai") {
       budget.abort();
-      return res.status(200).json({ ...early.value, errors });
+      return res.status(200).json({ ...withCounts(early.value, userPrompt), errors });
     }
     const gem = callGeminiFallback(prompt, history, budget.signal).catch((err) => {
       errors.push(`gemini-fallback: ${err instanceof Error ? err.message : "request failed"}`);
@@ -286,11 +292,11 @@ export default async function handler(req, res) {
     if (primaryFailed) {
       const out = await gem;
       budget.abort();
-      return res.status(200).json({ ...out, errors });
+      return res.status(200).json({ ...withCounts(out, userPrompt), errors });
     }
     const winner = await firstSuccess([primary, gem]);
     budget.abort();
-    return res.status(200).json({ ...winner, errors });
+    return res.status(200).json({ ...withCounts(winner, userPrompt), errors });
   } catch {
     budget.abort();
     return res.status(503).json({
