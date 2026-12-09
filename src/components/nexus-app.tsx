@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
 import { askChamber, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { freeClip, freeImage } from "@/lib/local-studio";
-import { askBackup } from "@/lib/astra-bridge";
+import { askBackup, backupSignedIn } from "@/lib/astra-bridge";
 import { pickAssist } from "@/lib/deep-assist-pick";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
@@ -105,6 +105,8 @@ export function NexusApp() {
     try { return typeof window === "undefined" ? true : window.localStorage.getItem("nexus.backup.on") !== "0"; }
     catch { return true; }
   });
+  const [cloudOpen, setCloudOpen] = useState(false);
+  const cloudResolve = useRef<((ok: boolean) => void) | null>(null);
   useEffect(() => {
     try { window.localStorage.setItem("nexus.backup.on", backupOn ? "1" : "0"); } catch { /* storage blocked */ }
   }, [backupOn]);
@@ -580,6 +582,26 @@ export function NexusApp() {
     }
   }
 
+  function ensureCloudConsent() {
+    try {
+      if (localStorage.getItem("nexus.chamberCloud.ok") === "1") return Promise.resolve(true);
+    } catch { /* storage blocked */ }
+    return new Promise<boolean>((resolve) => {
+      cloudResolve.current = resolve;
+      setCloudOpen(true);
+    });
+  }
+
+  function answerCloud(ok: boolean) {
+    if (ok) {
+      try { localStorage.setItem("nexus.chamberCloud.ok", "1"); } catch { /* storage blocked */ }
+    }
+    setCloudOpen(false);
+    const resolve = cloudResolve.current;
+    cloudResolve.current = null;
+    resolve?.(ok);
+  }
+
   async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string; mode?: RouteMode }) {
     const q = raw.trim();
     const intent = studioIntent(q);
@@ -644,7 +666,33 @@ export function NexusApp() {
       .slice(-10)
       .map((m) => ({ role: m.role, content: m.content }));
     if (attached.length) history[history.length - 1] = { role: "user", content: q || "Analyze the attached files and photos. Summarize their contents and key findings." };
+    let triedCloud = false;
     try {
+      const cloudLane = lane === "fable" || lane === "carbon" || lane === "hydrogen" || lane === "neon";
+      const pick = pickAssist(q || attached.map((f) => f.name).join(" "), { hasImage: attached.some((f) => Boolean(f.dataUrl)) });
+      if (cloudLane && pick.kind !== "research") {
+        const ok = await ensureCloudConsent();
+        if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
+        if (ok) {
+          triedCloud = true;
+          try {
+            const b = await askBackup(
+              [{ role: "system", content: "You are NEXUS for 13th Chamber LLC. Be direct and complete." }, ...history],
+              { signal: ac.signal, models: pick.models },
+            );
+            if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
+            setFiles([]);
+            const reply: Msg = { id: uid(), role: "assistant", content: b.text, meta: `Deep Assist · ${pick.label}` };
+            setMessages((m) => [...m, reply]);
+            rememberTurn("assistant", b.text);
+            if (face) speakAsQ(b.text);
+            else speak(b.text);
+            return;
+          } catch (cloudError) {
+            if (ac.signal.aborted || (cloudError instanceof DOMException && cloudError.name === "AbortError")) throw cloudError;
+          }
+        }
+      }
       const out = await askChamber({
         data: {
           messages: history,
@@ -700,8 +748,10 @@ export function NexusApp() {
       else speak(out.text);
     } catch (e) {
       const stopped = e instanceof DOMException && e.name === "AbortError";
-      // QAI2 stays primary. Only when it truly failed, try the free browser-side backup.
-      if (!stopped && backupOn) {
+      // House chat stays on QAI2. Chamber Cloud sign-in opens only from Deep Assist,
+      // and only after our own prompt. A visitor who is already signed in can still
+      // use the backup when QAI2 itself fails.
+      if (!stopped && backupOn && !triedCloud && backupSignedIn()) {
         try {
           const pick = pickAssist(q, { hasImage: attached.some((f) => Boolean(f.dataUrl)) });
           const b = await askBackup(
@@ -1322,6 +1372,21 @@ export function NexusApp() {
         </div>
       )}
 
+      {cloudOpen && (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-3" onClick={() => answerCloud(false)}>
+          <div role="dialog" aria-labelledby="cloud-title" className="w-full max-w-md rounded-2xl border border-line bg-surface p-4" onClick={(e) => e.stopPropagation()}>
+            <h2 id="cloud-title" className="mb-2 font-display text-lg font-bold">Chamber Cloud</h2>
+            <p className="mb-3 text-sm leading-relaxed text-muted">
+              Deep Assist uses Chamber Cloud for this task. A one-time sign-in window will open. Nexus does not charge you. House chat stays on QAI2.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => answerCloud(false)}>Not now</button>
+              <button type="button" className="rounded-lg bg-fg px-3 py-2 text-xs font-semibold text-bg" onClick={() => answerCloud(true)}>Continue</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {settings && (
         <div className="fixed inset-0 z-50 grid place-items-end bg-black/50 p-3 sm:place-items-center" onClick={() => setSettings(false)}>
           <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-4" role="dialog" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
@@ -1718,7 +1783,7 @@ export function NexusApp() {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Open sign-in
+                  {connectorById(focusId)?.signInLabel || "Open sign-in"}
                 </a>
                 <button
                   type="button"

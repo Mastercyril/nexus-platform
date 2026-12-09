@@ -6,6 +6,7 @@ export type Connector = {
   keyLabel: string;
   extraLabel?: string;
   signIn: string;
+  signInLabel?: string;
   hint: string;
 };
 
@@ -132,7 +133,8 @@ export const CONNECTORS: Connector[] = [
     name: "Chamber Cloud",
     keyLabel: "API token",
     signIn: "https://puter.com",
-    hint: "Optional token for secondary deep and media workers. House chat stays on QAI2.",
+    signInLabel: "Open Chamber Cloud sign-in",
+    hint: "Optional Chamber Cloud token for secondary deep and media workers. House chat stays on QAI2.",
   },
 ];
 

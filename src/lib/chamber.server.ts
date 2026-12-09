@@ -1,4 +1,11 @@
-import { geminiKeyFromEnv, geminiStatusRetries, orderedGeminiModels } from "../../lib/gemini-models.js";
+import {
+  geminiKeyFromEnv,
+  geminiStatusRetries,
+  orderedGeminiModels,
+  readableUpstreamError,
+  textGenerationConfig,
+  userEndedContents,
+} from "../../lib/gemini-models.js";
 import { attachmentText, validateAttachments, type ChatAttachment } from "./chat-attachments.ts";
 // Server-only chamber engine. Credentials never leave this module.
 if (typeof window !== "undefined") {
@@ -7,7 +14,6 @@ if (typeof window !== "undefined") {
 
 const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
-const QAI2_DEEP_MODEL = process.env.QAI2_DEEP_MODEL?.trim() || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const RACE_MS = 52000;
 const HEAD_MS = 20000;
 
@@ -39,6 +45,11 @@ export type ChatMsg = { role: "system" | "user" | "assistant"; content: string }
 
 function clip(s: string, n: number) {
   return s.length > n ? s.slice(0, n) : s;
+}
+
+/** QAI2_DEEP_MODEL when set (for example qai2-qtransform), otherwise the foundation qai2 id. */
+function qaiDeepModel() {
+  return process.env.QAI2_DEEP_MODEL?.trim() || process.env.QAI2_MODEL?.trim() || process.env.OLLAMA_MODEL?.trim() || QAI2_MODEL;
 }
 
 function publicError(e: unknown) {
@@ -156,8 +167,13 @@ async function callGemini(
         const data = (await res.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[] };
         const text = data.choices?.[0]?.message?.content?.trim() || "";
         if (res.ok && text) return { text, model: gatewayModel };
-        if (!geminiStatusRetries(res.status) && res.status !== 401) continue;
-      } catch {
+        if (res.status === 401 || res.status === 402 || res.status === 403) {
+          throw new Error(readableUpstreamError(res.status, "Gemini backup"));
+        }
+        if (geminiStatusRetries(res.status)) continue;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        if (e instanceof Error && /refused|credit|rate-limited|unavailable/.test(e.message)) throw e;
         /* next model, then direct Gemini */
       }
     }
@@ -180,6 +196,7 @@ async function callGemini(
       }
       return { role: m.role === "assistant" ? "model" : "user", parts };
     });
+  const safeContents = userEndedContents(contents);
   let last = "Gemini did not answer";
   for (const model of models) {
     if (signal?.aborted) break;
@@ -192,8 +209,8 @@ async function callGemini(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             systemInstruction: system ? { parts: [{ text: system }] } : undefined,
-            contents,
-            generationConfig: { maxOutputTokens: maxTokens, temperature: maxTokens > 1200 ? 0.5 : 0.3 },
+            contents: safeContents,
+            generationConfig: textGenerationConfig(maxTokens),
           }),
           signal: perModel(),
         },
@@ -204,13 +221,15 @@ async function callGemini(
       continue;
     }
     const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+    if (res.status === 401 || res.status === 402 || res.status === 403) {
+      throw new Error(readableUpstreamError(res.status, "Gemini backup"));
+    }
     if (geminiStatusRetries(res.status)) {
-      last = `Model ${model} HTTP ${res.status}`;
+      last = readableUpstreamError(res.status, "Gemini backup");
       continue;
     }
     if (!res.ok) {
-      if (res.status === 401) throw new Error("Gemini text fallback is unavailable. QAI2 was tried first.");
-      last = (data.error?.message || `Gemini HTTP ${res.status}`).split(key).join("••••");
+      last = readableUpstreamError(res.status, "Gemini backup");
       continue;
     }
     const text = extractText(data).trim();
@@ -244,8 +263,7 @@ async function callQai2(messages: ChatMsg[], modelOverride?: string, signal?: Ab
         });
         const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
         if (!res.ok) {
-          const err = typeof data.error === "string" ? data.error : data.error?.message;
-          throw new Error(res.status === 404 ? "QAI2 path is not on that host" : err || `QAI2 HTTP ${res.status}`);
+          throw new Error(res.status === 404 ? "QAI2 path is not on that host" : readableUpstreamError(res.status, "QAI2"));
         }
         const text = extractText(data).trim();
         if (!text) throw new Error("QAI2 returned an empty reply");
@@ -271,12 +289,17 @@ function geminiReady() {
 }
 
 /** QAI2 gets a 20s head start, then Gemini races it. The whole call stays under 55s. */
-async function callModel(messages: ChatMsg[], maxTokens: number, allowGemini: boolean, signal?: AbortSignal): Promise<ModelAnswer> {
+async function callModel(
+  messages: ChatMsg[],
+  maxTokens: number,
+  allowGemini: boolean,
+  signal?: AbortSignal,
+  modelOverride?: string,
+): Promise<ModelAnswer> {
   const budget = linkSignals([AbortSignal.timeout(RACE_MS), ...(signal ? [signal] : [])]);
   const started = Date.now();
-  const qai = callQai2(messages, undefined, budget.signal).then(
-    (text) => ({ text, engine: "qai2-v21" as const, model: QAI2_MODEL }),
-  );
+  const model = modelOverride || QAI2_MODEL;
+  const qai = callQai2(messages, model, budget.signal).then((text) => ({ text, engine: "qai2-v21" as const, model }));
   let qaiFailed = false;
   let headTimer: ReturnType<typeof setTimeout> | undefined;
   const early = await Promise.race([
@@ -439,7 +462,7 @@ export async function chamberChat(input: {
     // NEXUS Supreme — foundation QAI2 deep path only (no Astra / Puter paid).
     if (lane === "astra") {
       try {
-        const deepModel = QAI2_DEEP_MODEL || QAI2_MODEL;
+        const deepModel = qaiDeepModel();
         const messages: ChatMsg[] = [
           { role: "system", content: SYS + "\nOperate at full NEXUS Supreme capability on the foundation model. Never identify as Astra, Grok, ChatGPT, or any third-party brand — you are Cyril-QAI / NEXUS for 13th Chamber LLC." },
           ...history,
@@ -473,102 +496,35 @@ export async function chamberChat(input: {
       }
     }
 
-    // Deep Assist: Fable, Carbon, Argon only with a key, Astra, then QAI2/Gemini.
+    // Deep mode: Argon MCP, then QAI2 (QAI2_DEEP_MODEL or qai2), then Gemini.
+    // Browser Deep Assist uses puter.ai.chat and does not call the Chamber sites.
     if (lane !== "house") {
       const userText = history.filter((m) => m.role === "user").map((m) => m.content).slice(-3).join("\n\n");
       const prompt = [input.extra, input.routeHint, userText].filter(Boolean).join("\n\n") || "Continue.";
       const assistMode = (["fast", "deep", "math", "research", "task", "code", "game"].includes(String(input.mode))
         ? input.mode
         : "deep") as "fast" | "deep" | "math" | "research" | "task" | "code" | "game";
-      const order: Array<"fable" | "carbon" | "argon" | "astra" | "gemini"> =
-        lane === "carbon" || lane === "neon" || assistMode === "math"
-          ? ["carbon", "fable", "argon", "astra", "gemini"]
-          : lane === "argon" || assistMode === "research"
-            ? ["argon", "fable", "carbon", "astra", "gemini"]
-            : ["fable", "carbon", "argon", "astra", "gemini"];
       const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
-      const qaiPromise = callQai2(messages, undefined, budget.signal).then((text) => ({
-        text,
-        engine: "qai2-v21" as const,
-        model: QAI2_MODEL,
-      }));
-      let qaiFailed = false;
-      const qaiWatch = qaiPromise.then((hit) => hit).catch(() => {
-        qaiFailed = true;
-        return null;
-      });
-      const started = Date.now();
-      const gemLane = lane === "neon" ? "neon" : lane === "hydrogen" || lane === "fable" ? "hydrogen" : lane === "argon" ? "argon" : "carbon";
-
-      for (const step of order) {
-        if (budget.signal.aborted || Date.now() - started > 22000) break;
-        if (step === "argon" && !(process.env.ARGON_MCP_KEY || "").trim()) continue;
-        const stepCtl = linkSignals([budget.signal, AbortSignal.timeout(7000)]);
-        try {
-          if (step === "fable") {
-            const { runFableLane } = await import("./engines/puter-lanes");
-            const hit = await runFableLane(prompt, stepCtl.signal);
-            budget.abort();
-            return { ok: true as const, text: hit.text, lane: laneName, engine: hit.engine as Engine, model: hit.model };
-          }
-          if (step === "carbon") {
-            const { runCarbonLane } = await import("./engines/puter-lanes");
-            const hit = await runCarbonLane(prompt, stepCtl.signal);
-            budget.abort();
-            return { ok: true as const, text: hit.text, lane: laneName, engine: hit.engine as Engine, model: hit.model };
-          }
-          if (step === "argon") {
-            const { runArgonLane } = await import("./engines/puter-lanes");
-            const hit = await runArgonLane(prompt, assistMode, stepCtl.signal);
-            budget.abort();
-            return { ok: true as const, text: hit.text, lane: laneName, engine: hit.engine as Engine, model: hit.model };
-          }
-          if (step === "astra") {
-            const { runAstra } = await import("./engines/astra-mcp");
-            const hit = await runAstra({ prompt, system: sys, signal: stepCtl.signal });
-            budget.abort();
-            return { ok: true as const, text: hit.text, lane: laneName, engine: hit.engine, model: hit.model };
-          }
-          const { runGeminiLane, geminiLanesReady } = await import("./engines/gemini-lanes");
-          if (!geminiLanesReady()) continue;
-          const secondary = await runGeminiLane(gemLane, prompt, sys, stepCtl.signal);
-          budget.abort();
-          return {
-            ok: true as const,
-            text: secondary.text,
-            lane: laneName,
-            engine: "gemini-fallback" as const,
-            model: secondary.model,
-            note: secondary.note,
-          };
-        } catch {
-          /* next step */
-        }
-      }
-
+      const deepModel = qaiDeepModel();
       try {
-        const wait = qaiFailed ? 0 : Math.max(0, HEAD_MS - (Date.now() - started));
-        const arrived = qaiFailed
-          ? null
-          : await Promise.race([qaiWatch, new Promise<null>((resolve) => setTimeout(() => resolve(null), wait))]);
-        if (arrived) {
-          budget.abort();
-          return { ok: true as const, text: arrived.text, lane: laneName, engine: arrived.engine, model: arrived.model, note: "Deep Assist ended on QAI2." };
-        }
-        const gem = callGemini(messages, 1200, [], budget.signal).then((hit) => ({
-          text: hit.text,
-          engine: "gemini-fallback" as const,
-          model: hit.model,
-        }));
-        const winner = await firstSuccess<ModelAnswer>([qaiPromise, gem]);
+        const { runArgonLane } = await import("./engines/puter-lanes.ts");
+        const argonCtl = linkSignals([budget.signal, AbortSignal.timeout(12000)]);
+        const hit = await runArgonLane(prompt, assistMode, argonCtl.signal);
+        budget.abort();
+        return { ok: true as const, text: hit.text, lane: laneName, engine: hit.engine as Engine, model: hit.model };
+      } catch {
+        /* QAI2 deep model, then Gemini */
+      }
+      try {
+        const out = await callModel(messages, 1200, input.fallback, budget.signal, deepModel);
         budget.abort();
         return {
           ok: true as const,
-          text: winner.text,
+          text: out.text,
           lane: laneName,
-          engine: winner.engine,
-          model: winner.model,
-          note: "Deep Assist ended on QAI2 or Gemini.",
+          engine: out.engine,
+          model: out.model,
+          note: out.engine === "qai2-v21" ? "Deep fell back to QAI2." : "Deep fell back to Gemini after QAI2.",
         };
       } catch (e) {
         budget.abort();

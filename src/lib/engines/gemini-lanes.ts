@@ -1,4 +1,5 @@
-import { geminiKeyFromEnv, geminiStatusRetries, orderedGeminiModels } from "../../../lib/gemini-models.js";
+import { geminiKeyFromEnv, geminiStatusRetries, orderedGeminiModels, readableUpstreamError, textGenerationConfig } from "../../../lib/gemini-models.js";
+import { argonMcpUrl } from "./puter-lanes";
 
 /** Gemini lanes. House chat is QAI2. These lanes never call QAI.
  *  Vercel AI Gateway first (AI_GATEWAY_API_KEY / CHAMBER_TOKEN).
@@ -45,7 +46,6 @@ async function callGateway(model: string, prompt: string, system: string, signal
         { role: "user", content: prompt.slice(0, 12000) },
       ],
       max_tokens: 1200,
-      temperature: 0.4,
     }),
     signal,
   });
@@ -54,7 +54,7 @@ async function callGateway(model: string, prompt: string, system: string, signal
     choices?: { message?: { content?: string } }[];
   };
   if (!res.ok) {
-    const err = new Error(clip(data.error?.message || `Gateway HTTP ${res.status}`, 180)) as Error & { status?: number };
+    const err = new Error(readableUpstreamError(res.status, "Gemini backup")) as Error & { status?: number };
     err.status = res.status;
     throw err;
   }
@@ -74,7 +74,7 @@ async function callDirect(model: string, prompt: string, system: string, signal?
       body: JSON.stringify({
         systemInstruction: system ? { parts: [{ text: system }] } : undefined,
         contents: [{ role: "user", parts: [{ text: prompt.slice(0, 12000) }] }],
-        generationConfig: { maxOutputTokens: 1200, temperature: 0.4 },
+        generationConfig: textGenerationConfig(1200),
       }),
       signal,
     },
@@ -84,8 +84,7 @@ async function callDirect(model: string, prompt: string, system: string, signal?
     candidates?: { content?: { parts?: { text?: string }[] } }[];
   };
   if (!res.ok) {
-    const safe = (data.error?.message || `Gemini HTTP ${res.status}`).split(secret).join("••••");
-    const err = new Error(clip(safe, 180)) as Error & { status?: number };
+    const err = new Error(readableUpstreamError(res.status, "Gemini backup")) as Error & { status?: number };
     err.status = res.status;
     throw err;
   }
@@ -95,8 +94,10 @@ async function callDirect(model: string, prompt: string, system: string, signal?
 }
 
 async function callHydrogenMcp(task: string, signal?: AbortSignal) {
-  const argon = (process.env.ARGON_MCP_KEY || "").trim() ? process.env.ARGON_MCP_URL?.trim() || "" : "";
-  const url = process.env.HYDROGEN_MCP_URL?.trim() || argon;
+  const explicit = process.env.HYDROGEN_MCP_URL?.trim() || "";
+  const hasArgon = Boolean((process.env.ARGON_MCP_URL || "").trim() || (process.env.ARGON_MCP_KEY || "").trim());
+  const argon = hasArgon ? argonMcpUrl() : "";
+  const url = explicit || argon;
   if (!url) throw new Error("Hydrogen MCP URL is not set");
   const res = await fetch(url, {
     method: "POST",
@@ -105,7 +106,7 @@ async function callHydrogenMcp(task: string, signal?: AbortSignal) {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name: "argon_delegate", arguments: { task, thinking: "low", max_words: 400 } },
+      params: { name: "argon_reason", arguments: { problem: task } },
     }),
     signal,
   });
@@ -113,7 +114,7 @@ async function callHydrogenMcp(task: string, signal?: AbortSignal) {
     result?: { isError?: boolean; content?: { text?: string }[] };
     error?: { message?: string };
   };
-  if (!res.ok) throw new Error(`Hydrogen MCP HTTP ${res.status}`);
+  if (!res.ok) throw new Error(readableUpstreamError(res.status, "Deep Research"));
   const text = data.result?.content?.[0]?.text?.trim() || "";
   if (!text) throw new Error(data.error?.message || "Empty Hydrogen MCP reply");
   if (data.result?.isError || /credits left|upgrade your plan|argon error/i.test(text)) {

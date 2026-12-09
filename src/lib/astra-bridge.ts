@@ -12,6 +12,8 @@
  * Nothing user-facing here names the provider; labels stay 13th Chamber / NEXUS.
  */
 
+import { isRejectedModel } from "./deep-assist-pick";
+
 type Msg = { role: "user" | "assistant" | "system"; content: string };
 
 type PuterChatPart = { text?: string };
@@ -114,13 +116,18 @@ export async function askBackup(
       errors.push(`${model}: empty`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e ?? "");
-      errors.push(`${model}: ${msg}`);
-      if (isCreditError(msg)) {
+      const safe = msg.replace(/puter/gi, "Chamber Cloud");
+      errors.push(safe);
+      if (isCreditError(safe)) {
         throw new Error(
           "Your free monthly backup allowance is used up. It resets monthly, and QAI2 stays available.",
         );
       }
+      if (/sign-?in|popup blocked|not signed/i.test(safe) && !isRejectedModel(safe)) {
+        throw new Error("Chamber Cloud sign-in did not finish. QAI2 can still answer.");
+      }
+      if (!isRejectedModel(safe) && /network|failed to fetch|load/i.test(safe)) break;
     }
   }
-  throw new Error(`Backup did not answer (${errors[errors.length - 1] || "no response"}).`);
+  throw new Error("Chamber Cloud did not answer. QAI2 can still answer.");
 }
