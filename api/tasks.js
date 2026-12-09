@@ -46,48 +46,32 @@ function pathHistory(taskId) {
   return `${BLOB_PREFIX}/history-${taskId}.json`;
 }
 
-async function blobPut(pathname, body) {
+function blobToken() {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!token) throw new Error("BLOB_READ_WRITE_TOKEN not configured");
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    "x-api-version": "7",
-    "x-content-type": "text/plain",
-    "x-add-random-suffix": "0",
-    "x-access": "private",
+  return token;
+}
+
+function blobHeaders(extra = {}) {
+  return {
+    Authorization: `Bearer ${blobToken()}`,
+    "x-api-version": "13",
+    "x-vercel-blob-access": "private",
+    ...extra,
   };
-  let res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
+}
+
+async function blobPut(pathname, body) {
+  const res = await fetch(`https://vercel.com/api/blob/?pathname=${encodeURIComponent(pathname)}`, {
     method: "PUT",
-    headers: { ...headers, "x-allow-overwrite": "true" },
+    headers: blobHeaders({
+      "x-content-type": "text/plain",
+      "x-add-random-suffix": "0",
+      "x-allow-overwrite": "1",
+    }),
     body: typeof body === "string" ? body : JSON.stringify(body),
     signal: AbortSignal.timeout(20000),
   });
-  if (res.status === 400 || res.status === 409) {
-    try {
-      const list = await fetch(
-        `https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=5`,
-        {
-          headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
-          signal: AbortSignal.timeout(12000),
-        }
-      );
-      const data = await list.json();
-      for (const b of data?.blobs || []) {
-        await fetch(b.url, {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
-        }).catch(() => {});
-      }
-    } catch {
-      /* ignore */
-    }
-    res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
-      method: "PUT",
-      headers,
-      body: typeof body === "string" ? body : JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
-    });
-  }
   if (!res.ok) {
     const t = await res.text().catch(() => "");
     throw new Error(`Blob put HTTP ${res.status} ${t.slice(0, 180)}`);
@@ -96,23 +80,19 @@ async function blobPut(pathname, body) {
 }
 
 async function blobGet(pathname) {
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  if (!token) throw new Error("BLOB_READ_WRITE_TOKEN not configured");
   const list = await fetch(
-    `https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=5`,
-    {
-      headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
-      signal: AbortSignal.timeout(15000),
-    }
+    `https://vercel.com/api/blob/?prefix=${encodeURIComponent(pathname)}&limit=5`,
+    { headers: blobHeaders(), signal: AbortSignal.timeout(15000) }
   );
   if (!list.ok) return null;
   const data = await list.json();
   const blobs = data?.blobs || [];
   if (!blobs.length) return null;
-  blobs.sort((a, b) =>
-    String(b.uploadedAt || "").localeCompare(String(a.uploadedAt || ""))
-  );
-  const res = await fetch(blobs[0].url, { signal: AbortSignal.timeout(12000) });
+  blobs.sort((a, b) => String(b.uploadedAt || "").localeCompare(String(a.uploadedAt || "")));
+  const res = await fetch(blobs[0].url, {
+    headers: { Authorization: `Bearer ${blobToken()}` },
+    signal: AbortSignal.timeout(12000),
+  });
   if (!res.ok) return null;
   const text = await res.text();
   try {
