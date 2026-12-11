@@ -54,7 +54,7 @@ async function callQai2(messages: ChatMsg[]): Promise<string> {
     { url: `${QAI2_BASE}/v1/chat/completions`, body: { model: QAI2_MODEL, stream: false, messages } },
   ];
   const budget = AbortSignal.timeout(25000);
-  let last = "QAI2 did not answer";
+  const last = "QAI2 did not answer";
   const controllers = attempts.map(() => new AbortController());
   const onAbort = () => controllers.forEach((c) => c.abort());
   if (budget.aborted) onAbort();

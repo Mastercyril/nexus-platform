@@ -278,7 +278,9 @@ function tokenIdentityKey(token: string): string {
             .digest("base64url");
         }
       }
-    } catch {}
+    } catch {
+      // Preserve the current token fallback when digest inputs are unavailable.
+    }
   }
   return createHash("sha256").update(token).digest("base64url");
 }
