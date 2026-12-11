@@ -1,3 +1,5 @@
+/* eslint-disable react-refresh/only-export-components */
+
 import { useEffect, useRef } from "react";
 
 const SRC_W = 1280;

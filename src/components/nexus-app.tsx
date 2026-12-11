@@ -14,14 +14,12 @@ import { splitJob, studioIntent, type TaskStep } from "@/lib/task-split";
 import { firstDelay, pickIndex, SUBJECTS, twoHourDelay, unitInterval, wakeQuestion, wikiUrl } from "@/lib/wakeup";
 import {
   loadBank,
-  saveBank,
   addFact,
   removeFact,
   addEntry,
   removeEntry,
   clearBank,
   exportBankJson,
-  factBlock as bankFactBlock,
   memoryContextForPrompt,
   recallForQuery,
   ensurePersonCode,
@@ -66,7 +64,6 @@ function taskDue(task: SchedTask, now = Date.now()) {
   if (task.schedule === "monthly") return ms >= 28 * 24 * 60 * 60 * 1000;
   return ms >= 23 * 60 * 60 * 1000;
 }
-const PERSON = "nexus.person.code";
 const WAKE_NEXT = "nexus.v18.wake.next";
 const WAKE_SEEN = "nexus.v18.wake.seen";
 
@@ -200,6 +197,9 @@ export function NexusApp() {
     } else if (lane === "hydrogen" || lane === "carbon" || lane === "neon" || lane === "argon") {
       void runTurn(q.get("q") || "Say what you can do in one line.", [], { lane, label: lane });
     }
+  // Read query parameters once at mount; the Studio helpers are intentionally
+  // recreated with the component and are not state dependencies.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -229,7 +229,7 @@ export function NexusApp() {
     localStorage.setItem(FACTS, JSON.stringify(facts.slice(-50)));
   }, [facts]);
   useEffect(() => {
-    localStorage.setItem(HISTORY, JSON.stringify(messages.slice(-30).map(({ image, video, ...m }) => m)));
+    localStorage.setItem(HISTORY, JSON.stringify(messages.slice(-30).map(({ image: _image, video: _video, ...m }) => m)));
   }, [messages]);
 
   useEffect(() => {
