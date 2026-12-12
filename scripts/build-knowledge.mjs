@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 
 const WP = "https://13thchamberllc.com/wp-json/wp/v2";
 const UA = { "User-Agent": "Mozilla/5.0 NexusKnowledge/1.0" };
-const MAX_CHUNK = 700;      // characters per passage
+const MAX_CHUNK = 900;      // characters per passage
 const OVERLAP = 80;
 const SKIP_SLUGS = new Set(["video-session", "aliveai", "aliveai-2", "cyrilq"]); // app shells with no prose
 
@@ -19,13 +19,20 @@ export function clean(html) {
     .replace(SECRET, "[redacted]").replace(INJECT, "[removed]").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 }
 export function chunk(text, size = MAX_CHUNK, overlap = OVERLAP) {
-  const parts = text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
-  const out = []; let cur = "";
-  for (const p of parts) {
-    if ((cur + " " + p).length > size && cur) { out.push(cur.trim()); cur = cur.slice(-overlap) + " " + p; } else cur = cur ? cur + " " + p : p;
-    while (cur.length > size * 1.6) { out.push(cur.slice(0, size)); cur = cur.slice(size - overlap); }
+  // Split into sentences so a fact is never separated from its qualifier ("on Solana. ... not a Solana transfer").
+  const sentences = text.replace(/\n+/g, " \u0001 ").split(/(?<=[.!?])\s+(?=[A-Z0-9\u201c"(\[])|\s\u0001\s/).map((x) => x.trim()).filter(Boolean);
+  const out = []; let cur = [];
+  const len = (arr) => arr.join(" ").length;
+  for (const sent of sentences) {
+    const piece = sent.length > size * 1.5 ? sent.slice(0, size * 1.5) : sent; // guard against one giant run-on
+    if (cur.length && len(cur) + piece.length + 1 > size) {
+      out.push(cur.join(" ").trim());
+      // carry the last sentence forward so each passage keeps its lead-in context
+      cur = overlap > 0 && cur[cur.length - 1].length <= size / 2 ? [cur[cur.length - 1]] : [];
+    }
+    cur.push(piece);
   }
-  if (cur.trim().length > 40) out.push(cur.trim());
+  if (cur.length && len(cur) > 40) out.push(cur.join(" ").trim());
   return out;
 }
 
