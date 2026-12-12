@@ -13,6 +13,7 @@ import {
   userEndedContents,
 } from "../lib/gemini-models.js";
 import { recallFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
+import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -305,7 +306,16 @@ export default async function handler(req, res) {
   const nxCode = String(req.headers["x-nexus-code"] || "");
   const nxSecret = String(req.headers["x-nexus-secret"] || "");
   const hasIdentity = Boolean(nxCode && nxSecret);
-  const sysExtra = hasIdentity ? memoryPreamble(await recallFor(nxCode, nxSecret)) : "";
+  // Two separate sources, kept apart: shared published knowledge (same for everyone, read-only)
+  // and this visitor's own private memory (only with a valid code and secret).
+  let knowledge = "";
+  try {
+    knowledge = knowledgePreamble(searchKnowledge(prompt));
+  } catch {
+    knowledge = "";
+  }
+  const visitor = hasIdentity ? memoryPreamble(await recallFor(nxCode, nxSecret)) : "";
+  const sysExtra = knowledge + visitor;
   const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
   const errors = [];
   const primary = callPrimary(prompt, history, model, budget.signal, sysExtra).catch((err) => {
