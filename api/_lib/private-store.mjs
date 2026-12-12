@@ -82,30 +82,6 @@ async function saveRecord(io, code, record) {
 function blobToken() {
   return (process.env.BLOB_READ_WRITE_TOKEN || "").trim();
 }
-async function blobGetRaw(pathname) {
-  const token = blobToken();
-  if (!token) throw new StoreUnavailable("no storage token");
-  const list = await fetch(`https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=5`, {
-    headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
-    signal: AbortSignal.timeout(15e3)
-  });
-  if (!list.ok) throw new StoreUnavailable(`storage list failed (${list.status})`);
-  const data = await list.json();
-  const blobs = data.blobs || [];
-  if (!blobs.length || !blobs[0].url) return null;
-  blobs.sort((a, b) => String(b.uploadedAt || "").localeCompare(String(a.uploadedAt || "")));
-  const res = await fetch(blobs[0].url, {
-    headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(12e3)
-  });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new StoreUnavailable(`storage read failed (${res.status})`);
-  try {
-    return await res.json();
-  } catch {
-    throw new StoreUnavailable("stored record is unreadable");
-  }
-}
 var StoreUnavailable = class extends Error {
   constructor(message) {
     super(message);
@@ -115,23 +91,50 @@ var StoreUnavailable = class extends Error {
 function isStoreUnavailable(err) {
   return err instanceof Error && err.name === "StoreUnavailable";
 }
+var sdkOverride = null;
+function useBlobSdk(sdk2) {
+  sdkOverride = sdk2;
+}
+async function sdk() {
+  if (sdkOverride) return sdkOverride;
+  if (!blobToken()) throw new StoreUnavailable("no storage token");
+  return await import("@vercel/blob");
+}
+function reason(err, what) {
+  const name = err instanceof Error ? err.constructor.name : "Error";
+  const msg = err instanceof Error ? err.message : "";
+  const code = msg.replace(/^Vercel Blob:\s*/i, "").replace(/[^a-zA-Z0-9 _.,:()-]/g, "").slice(0, 70);
+  return new StoreUnavailable(`${what} (${name}${code ? ": " + code : ""})`);
+}
+async function blobGetRaw(pathname) {
+  const blob = await sdk();
+  let result;
+  try {
+    result = await blob.get(pathname, { access: "private", token: blobToken() || void 0, useCache: false });
+  } catch (err) {
+    if (err instanceof Error && err.constructor.name === "BlobNotFoundError") return null;
+    throw reason(err, "storage read failed");
+  }
+  if (!result || result.statusCode === 404 || !result.stream) return null;
+  try {
+    const text = await new Response(result.stream).text();
+    return JSON.parse(text);
+  } catch {
+    throw new StoreUnavailable("stored record is unreadable");
+  }
+}
 async function blobPutRaw(pathname, record) {
-  const token = blobToken();
-  if (!token) throw new StoreUnavailable("no storage token");
-  const res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
-    method: "PUT",
-    headers: blobWriteHeaders(token),
-    body: JSON.stringify(record),
-    signal: AbortSignal.timeout(2e4)
-  });
-  if (!res.ok) {
-    let code = "";
-    try {
-      const body = await res.json();
-      code = String(body?.error?.code || "").replace(/[^a-z0-9_]/gi, "").slice(0, 40);
-    } catch {
-    }
-    throw new StoreUnavailable(`storage refused the write (${res.status}${code ? " " + code : ""})`);
+  const blob = await sdk();
+  try {
+    await blob.put(pathname, JSON.stringify(record), {
+      access: "private",
+      token: blobToken() || void 0,
+      contentType: "application/json",
+      addRandomSuffix: false,
+      allowOverwrite: true
+    });
+  } catch (err) {
+    throw reason(err, "storage refused the write");
   }
 }
 function blobStore() {
@@ -157,5 +160,6 @@ export {
   recordPath,
   saveRecord,
   secretMatches,
-  stripSecrets
+  stripSecrets,
+  useBlobSdk
 };

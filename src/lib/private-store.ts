@@ -106,31 +106,6 @@ function blobToken() {
   return (process.env.BLOB_READ_WRITE_TOKEN || "").trim();
 }
 
-async function blobGetRaw(pathname: string): Promise<PrivateRecord | null> {
-  const token = blobToken();
-  if (!token) throw new StoreUnavailable("no storage token");
-  const list = await fetch(`https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=5`, {
-    headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!list.ok) throw new StoreUnavailable(`storage list failed (${list.status})`);
-  const data = (await list.json()) as { blobs?: { url?: string; uploadedAt?: string }[] };
-  const blobs = data.blobs || [];
-  if (!blobs.length || !blobs[0].url) return null;
-  blobs.sort((a, b) => String(b.uploadedAt || "").localeCompare(String(a.uploadedAt || "")));
-  const res = await fetch(blobs[0].url as string, {
-    headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(12000),
-  });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new StoreUnavailable(`storage read failed (${res.status})`);
-  try {
-    return (await res.json()) as PrivateRecord;
-  } catch {
-    throw new StoreUnavailable("stored record is unreadable");
-  }
-}
-
 export class StoreUnavailable extends Error {
   constructor(message: string) {
     super(message);
@@ -143,24 +118,61 @@ export function isStoreUnavailable(err: unknown): boolean {
   return err instanceof Error && err.name === "StoreUnavailable";
 }
 
+type BlobSdk = {
+  put(path: string, body: string, opts: Record<string, unknown>): Promise<unknown>;
+  get(path: string, opts: Record<string, unknown>): Promise<{ statusCode?: number; stream?: ReadableStream } | null>;
+};
+
+let sdkOverride: BlobSdk | null = null;
+/** Tests inject a fake SDK here. */
+export function useBlobSdk(sdk: BlobSdk | null) {
+  sdkOverride = sdk;
+}
+
+async function sdk(): Promise<BlobSdk> {
+  if (sdkOverride) return sdkOverride;
+  if (!blobToken()) throw new StoreUnavailable("no storage token");
+  return (await import("@vercel/blob")) as unknown as BlobSdk;
+}
+
+function reason(err: unknown, what: string): StoreUnavailable {
+  const name = err instanceof Error ? err.constructor.name : "Error";
+  const msg = err instanceof Error ? err.message : "";
+  const code = msg.replace(/^Vercel Blob:\s*/i, "").replace(/[^a-zA-Z0-9 _.,:()-]/g, "").slice(0, 70);
+  return new StoreUnavailable(`${what} (${name}${code ? ": " + code : ""})`);
+}
+
+async function blobGetRaw(pathname: string): Promise<PrivateRecord | null> {
+  const blob = await sdk();
+  let result;
+  try {
+    result = await blob.get(pathname, { access: "private", token: blobToken() || undefined, useCache: false });
+  } catch (err) {
+    // Only a missing record means "new visitor". A missing STORE or any other error must not.
+    if (err instanceof Error && err.constructor.name === "BlobNotFoundError") return null;
+    throw reason(err, "storage read failed");
+  }
+  if (!result || result.statusCode === 404 || !result.stream) return null;
+  try {
+    const text = await new Response(result.stream).text();
+    return JSON.parse(text) as PrivateRecord;
+  } catch {
+    throw new StoreUnavailable("stored record is unreadable");
+  }
+}
+
 async function blobPutRaw(pathname: string, record: PrivateRecord) {
-  const token = blobToken();
-  if (!token) throw new StoreUnavailable("no storage token");
-  const res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
-    method: "PUT",
-    headers: blobWriteHeaders(token),
-    body: JSON.stringify(record),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!res.ok) {
-    let code = "";
-    try {
-      const body = (await res.json()) as { error?: { code?: string } };
-      code = String(body?.error?.code || "").replace(/[^a-z0-9_]/gi, "").slice(0, 40);
-    } catch {
-      /* body is optional */
-    }
-    throw new StoreUnavailable(`storage refused the write (${res.status}${code ? " " + code : ""})`);
+  const blob = await sdk();
+  try {
+    await blob.put(pathname, JSON.stringify(record), {
+      access: "private",
+      token: blobToken() || undefined,
+      contentType: "application/json",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    });
+  } catch (err) {
+    throw reason(err, "storage refused the write");
   }
 }
 

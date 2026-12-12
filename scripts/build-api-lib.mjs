@@ -11,6 +11,10 @@ const targets = [
   ["src/lib/engines/wp-memory.ts", "api/_lib/wp-memory.mjs"],
 ];
 for (const [entry, outfile] of targets) {
-  execFileSync("npx", ["--yes", "esbuild@0.24", entry, "--bundle", "--format=esm", "--platform=node", "--target=node20", `--outfile=${outfile}`, "--log-level=error"], { stdio: "inherit" });
+  execFileSync(
+    "npx",
+    ["--yes", "esbuild@0.24", entry, "--bundle", "--format=esm", "--platform=node", "--target=node20", "--external:@vercel/blob", `--outfile=${outfile}`, "--log-level=error"],
+    { stdio: "inherit" },
+  );
   console.log("built", outfile);
 }
