@@ -66,7 +66,6 @@ export default async function handler(req, res) {
   const task = String(body.task || body.prompt || "").trim();
   if (!task) return res.status(400).json({ ok: false, error: "task required" });
 
-  const maxSteps = Math.min(8, Math.max(1, Number(body.maxSteps) || 4));
   const deadlineMs = Math.min(120000, Math.max(15000, Number(body.deadlineMs) || 60000));
   const started = Date.now();
   const personCode = String(body.code || body.personCode || req.headers["x-nexus-code"] || "");
@@ -97,6 +96,7 @@ export default async function handler(req, res) {
       if (ranked.length) ragBlock = "\n\nFOUNDATION RAG:\n" + ranked.map((x,i)=>`### [${i+1}] ${x.d.title}\n${x.d.text.slice(0,2000)}`).join("\n\n");
     }
   } catch { /* non-fatal */ }
+  if (ragBlock) context += ragBlock;
 
   const planText = await qai2([
       { role: "system", content: "You are NEXUS Agent on QAI2 (house + deep dual path). Break the user task into 2-5 concrete steps. Use FOUNDATION RAG if provided. Reply as a numbered list only." },

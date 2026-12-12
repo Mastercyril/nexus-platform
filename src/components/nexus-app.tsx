@@ -17,14 +17,12 @@ import { answerWake, isEvolveDue, LISTEN_MS, nextEvolveAt, planWake, readEvolveC
 import { SUBJECTS } from "@/lib/wakeup";
 import {
   loadBank,
-  saveBank,
   addFact,
   removeFact,
   addEntry,
   removeEntry,
   clearBank,
   exportBankJson,
-  factBlock as bankFactBlock,
   memoryContextForPrompt,
   recallForQuery,
   type MemoryBank,
@@ -68,7 +66,6 @@ function taskDue(task: SchedTask, now = Date.now()) {
   if (task.schedule === "monthly") return ms >= 28 * 24 * 60 * 60 * 1000;
   return ms >= 23 * 60 * 60 * 1000;
 }
-
 const MODE_HINT: Record<RouteMode, string> = {
   fast: "",
   deep: "Think carefully. Short answer first, then the reasoning.",
@@ -216,6 +213,9 @@ export function NexusApp() {
     } else if (lane === "hydrogen" || lane === "carbon" || lane === "neon" || lane === "argon") {
       void runTurn(q.get("q") || "Say what you can do in one line.", [], { lane, label: lane });
     }
+  // Read query parameters once at mount; the Studio helpers are intentionally
+  // recreated with the component and are not state dependencies.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

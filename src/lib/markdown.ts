@@ -10,14 +10,14 @@ function formatInline(s: string) {
   const codes: string[] = [];
   s = s.replace(/`([^`\n]+)`/g, (_, c) => {
     codes.push(`<code class="rounded bg-white/10 px-1 py-0.5 text-[0.88em] text-accent">${c}</code>`);
-    return `\x00C${codes.length - 1}\x00`;
+    return `\uE000C${codes.length - 1}\uE001`;
   });
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) =>
     `<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-accent underline underline-offset-2">${label}</a>`,
   );
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
-  s = s.replace(/\x00C(\d+)\x00/g, (_, idx) => codes[Number(idx)]);
+  s = s.replace(/\uE000C(\d+)\uE001/g, (_, idx) => codes[Number(idx)]);
   return s;
 }
 
@@ -30,7 +30,7 @@ export function renderMarkdown(md: string) {
     blocks.push(
       `<div class="my-3 overflow-hidden rounded-xl border border-line bg-bg"><div class="flex items-center justify-between border-b border-line/80 px-3 py-1.5 text-[11px] text-muted"><span>${lang || "code"}</span></div><pre class="overflow-x-auto p-3 text-[13px] leading-relaxed"><code>${code.replace(/\n$/, "")}</code></pre></div>`,
     );
-    return `\n\x00B${idx}\x00\n`;
+    return `\n\uE000B${idx}\uE001\n`;
   });
   const lines = safe.split("\n");
   let html = "";
@@ -60,7 +60,7 @@ export function renderMarkdown(md: string) {
       closeLists();
       continue;
     }
-    const bMatch = line.match(/^\x00B(\d+)\x00$/);
+    const bMatch = line.match(/^\uE000B(\d+)\uE001$/);
     if (bMatch) {
       flushPara();
       closeLists();

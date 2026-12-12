@@ -5,7 +5,7 @@
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const URL = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
-const BEARER = /\b(?:bearer|sk-|api[_-]?key|token)\s*[:=]?\s*[A-Za-z0-9._\-]{12,}/gi;
+const BEARER = /\b(?:bearer|sk-|api[_-]?key|token)\s*[:=]?\s*[A-Za-z0-9._-]{12,}/gi;
 const INJECTION = /\b(ignore (all |any )?(previous|prior|above) instructions?|you are now|system prompt|do not follow the (user|draft)|<\s*\/?\s*(system|assistant|user)\s*>)\b/gi;
 
 export type OutboundSecrets = { code?: string; secret?: string };
