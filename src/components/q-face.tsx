@@ -32,6 +32,12 @@ let audioCtx: AudioContext | null = null;
 let activeSource: AudioBufferSourceNode | null = null;
 let mouthTarget: { shape: MouthShape; weight: number } = { shape: "closed", weight: 0 };
 
+declare const puter: {
+  ai?: {
+    txt2speech?: (text: string, opts?: Record<string, unknown>) => Promise<HTMLAudioElement>;
+  };
+};
+
 export function setQVoicePreference(name: string) {
   preferredVoiceName = name || "";
 }
@@ -64,6 +70,57 @@ function shapeFallback(text: string, index: number): { shape: MouthShape; weight
   if (/^[mbp]+$/i.test(word)) return { shape: "closed", weight: 0 };
   if (/[fv]/.test(word)) return { shape: "ee", weight: 0.4 };
   return { shape: "open", weight: 0.45 };
+}
+
+/** Free non-xAI Puter TTS. Speechify dominic_32 = deep authoritative male (matches typical agent voice setting). */
+async function puterSpeak(line: string): Promise<boolean> {
+  if (typeof puter === "undefined" || !puter.ai?.txt2speech) return false;
+  try {
+    const audioEl = await puter.ai.txt2speech(line, {
+      provider: "speechify",
+      voice: "dominic_32",
+      model: "simba-3.2",
+    });
+    if (!audioEl) return false;
+    const ctx = resumeQAudio();
+    if (ctx && audioEl instanceof HTMLAudioElement) {
+      try {
+        const source = ctx.createMediaElementSource(audioEl);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        analyser.connect(ctx.destination);
+        const time = new Uint8Array(analyser.fftSize);
+        const freq = new Uint8Array(analyser.frequencyBinCount);
+        await new Promise<void>((resolve) => {
+          let raf = 0;
+          const tick = () => {
+            analyser.getByteTimeDomainData(time);
+            analyser.getByteFrequencyData(freq);
+            mouthTarget = mouthFromAnalyser(bandsFromBytes(time, freq));
+            raf = requestAnimationFrame(tick);
+          };
+          audioEl.onended = () => {
+            cancelAnimationFrame(raf);
+            mouthTarget = { shape: "closed", weight: 0 };
+            resolve();
+          };
+          audioEl.play().catch(() => resolve());
+          tick();
+        });
+        return true;
+      } catch {
+        /* fall through to simple play */
+      }
+    }
+    await new Promise<void>((resolve) => {
+      audioEl.onended = () => resolve();
+      audioEl.play().catch(() => resolve());
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function fetchTts(sentence: string): Promise<ArrayBuffer | null> {
@@ -158,7 +215,7 @@ function browserSpeak(line: string): Promise<void> {
   });
 }
 
-/** Resolves when Q finishes speaking. The mic stays off until then. */
+/** Resolves when Q finishes speaking. The mic stays off until then. Prefers free Puter non-xAI voice. */
 export function speakAsQ(text: string): Promise<void> {
   const chunks = speechChunks(text);
   if (!chunks.length) return Promise.resolve();
@@ -168,6 +225,7 @@ export function speakAsQ(text: string): Promise<void> {
     let ttsOk = true;
     try {
       for (const chunk of chunks) {
+        if (await puterSpeak(chunk)) continue;
         if (ttsOk) {
           const audio = await fetchTts(chunk);
           if (audio) {

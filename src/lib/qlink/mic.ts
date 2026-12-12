@@ -1,10 +1,10 @@
-/** One mic path. Recognition stays off while Q is speaking. */
+/** One mic path. Recognition stays off while Q is speaking. Improved: interim results + silence auto-send for clear talk. */
 
 type SpeechRec = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string; isFinal?: boolean }>> }) => void) | null;
   onerror: ((ev: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
@@ -14,7 +14,9 @@ type SpeechRec = {
 export type ListenHandlers = {
   lang: string;
   ms?: number;
+  silenceMs?: number;
   onHeard: (text: string) => void;
+  onInterim?: (text: string) => void;
   onDone?: () => void;
   onStatus?: (text: string) => void;
 };
@@ -22,6 +24,7 @@ export type ListenHandlers = {
 let speaking = false;
 let current: SpeechRec | null = null;
 let waitTimer = 0;
+let silenceTimer = 0;
 
 export function setQSpeaking(value: boolean) {
   speaking = value;
@@ -34,6 +37,7 @@ export function qIsSpeaking() {
 
 export function stopListening() {
   window.clearTimeout(waitTimer);
+  window.clearTimeout(silenceTimer);
   const rec = current;
   current = null;
   try {
@@ -53,12 +57,14 @@ function recognitionCtor(): (new () => SpeechRec) | null {
 
 const RECOVERABLE = new Set(["no-speech", "network", "aborted", "audio-capture"]);
 
-/** Listen after speech has finished. Retries recoverable mic errors until the deadline. */
+/** Listen after speech has finished. Interim + silence detection so user can talk clearly without cutoff. */
 export function listenFor(handlers: ListenHandlers): { stop: () => void } {
   stopListening();
   const Rec = recognitionCtor();
   const deadline = Date.now() + (handlers.ms ?? 20000);
+  const silenceMs = handlers.silenceMs ?? 1600;
   let settled = false;
+  let finalText = "";
   const finish = (heard?: string) => {
     if (settled) return;
     settled = true;
@@ -73,7 +79,7 @@ export function listenFor(handlers: ListenHandlers): { stop: () => void } {
       return;
     }
     if (Date.now() >= deadline) {
-      finish();
+      finish(finalText || undefined);
       return;
     }
     if (!Rec) {
@@ -84,10 +90,25 @@ export function listenFor(handlers: ListenHandlers): { stop: () => void } {
     const rec = new Rec();
     rec.lang = handlers.lang || "en-US";
     rec.continuous = true;
-    rec.interimResults = false;
+    rec.interimResults = true;
     rec.onresult = (ev) => {
-      const heard = ev.results[ev.results.length - 1]?.[0]?.transcript?.trim() || "";
-      if (heard.length > 1) finish(heard);
+      let interim = "";
+      let final = "";
+      for (let i = 0; i < ev.results.length; i++) {
+        const res = ev.results[i];
+        const t = res[0]?.transcript?.trim() || "";
+        if (res.isFinal) final += t + " ";
+        else interim += t + " ";
+      }
+      final = final.trim();
+      interim = interim.trim();
+      if (final) finalText = (finalText + " " + final).trim();
+      const display = (finalText + " " + interim).trim();
+      if (display) handlers.onInterim?.(display);
+      window.clearTimeout(silenceTimer);
+      if (display.length > 1) {
+        silenceTimer = window.setTimeout(() => finish(finalText || display), silenceMs);
+      }
     };
     rec.onerror = (ev) => {
       const code = ev?.error || "";
@@ -117,5 +138,5 @@ export function listenFor(handlers: ListenHandlers): { stop: () => void } {
     }
   };
   arm();
-  return { stop: () => finish() };
+  return { stop: () => finish(finalText || undefined) };
 }
