@@ -15,6 +15,7 @@ import {
 import { recallFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
 import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
 import { noteGap } from "./_lib/gaps.mjs";
+import { withReasoningProtocol } from "./_lib/reasoning.js";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -95,11 +96,11 @@ async function callPrimary(prompt, history, model, signal, sysExtra = "") {
   if (ollama && ollama !== api) bases.push(ollama);
   if (!bases.length) bases.push(QAI2_DEFAULT);
 
-  const messages = [
+  const messages = withReasoningProtocol([
     { role: "system", content: SYSTEM_PROMPT + sysExtra },
     ...(Array.isArray(history) ? history : []),
     { role: "user", content: prompt },
-  ];
+  ]);
   const headers = { "Content-Type": "application/json" };
   if (process.env.NEXUS_API_KEY) headers.Authorization = `Bearer ${process.env.NEXUS_API_KEY}`;
 
@@ -108,7 +109,7 @@ async function callPrimary(prompt, history, model, signal, sysExtra = "") {
     attempts.push(
       { url: `${base}/api/chat`, body: { model, messages, stream: false } },
       { url: `${base}/v1/chat/completions`, body: { model, messages, stream: false } },
-      { url: `${base}/api/chat`, body: { prompt, history, backend: "qai2" } },
+      { url: `${base}/api/chat`, body: { prompt, history: [messages[0], ...history], backend: "qai2" } },
     );
   }
   const controllers = attempts.map(() => new AbortController());
