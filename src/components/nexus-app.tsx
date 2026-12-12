@@ -1039,6 +1039,9 @@ export function NexusApp() {
           NEX<span className="text-accent">US</span>
         </div>
         <div className="flex items-center gap-1">
+          <a className="rounded-full px-2.5 py-2 text-[13px] text-accent hover:bg-white/5" href="/forge">
+            Forge
+          </a>
           <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href={BUILDER}>
             Unity builder
           </a>
