@@ -54,6 +54,9 @@ async function saveRecord(io, code, record) {
   record.updatedAt = Date.now();
   await io.put(recordPath(code), record);
 }
+function isStoreUnavailable(err) {
+  return err instanceof Error && err.name === "StoreUnavailable";
+}
 function stripSecrets(record) {
   const { secretHash: _hash, qlinkNotes: _notes, ...rest } = record;
   return rest;
@@ -66,7 +69,13 @@ function asStrings(value, max, each) {
 }
 async function handlePrivateRecord(method, code, secret, body, io, kind) {
   if (!isUnguessableCode(code)) return { status: 401, body: { ok: false } };
-  const loaded = await loadRecord(io, code, secret);
+  let loaded;
+  try {
+    loaded = await loadRecord(io, code, secret);
+  } catch (err) {
+    if (isStoreUnavailable(err)) return { status: 503, body: { ok: false, error: "memory storage unavailable" } };
+    throw err;
+  }
   if (!loaded.record) return { status: loaded.status, body: { ok: false } };
   const record = loaded.record;
   if (method === "GET") {
@@ -85,7 +94,12 @@ async function handlePrivateRecord(method, code, secret, body, io, kind) {
   }
   if (method !== "POST") return { status: 405, body: { ok: false } };
   applyAction(record, body, kind);
-  await saveRecord(io, code, record);
+  try {
+    await saveRecord(io, code, record);
+  } catch (err) {
+    if (isStoreUnavailable(err)) return { status: 503, body: { ok: false, error: "memory storage unavailable" } };
+    throw err;
+  }
   if (kind === "evolve") return { status: 200, body: { ok: true, saved: true, count: record.evolve.length } };
   if (kind === "qlink") return { status: 200, body: { ok: true, saved: true } };
   return {

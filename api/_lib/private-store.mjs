@@ -84,12 +84,12 @@ function blobToken() {
 }
 async function blobGetRaw(pathname) {
   const token = blobToken();
-  if (!token) return null;
+  if (!token) throw new StoreUnavailable("no storage token");
   const list = await fetch(`https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=5`, {
     headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
     signal: AbortSignal.timeout(15e3)
   });
-  if (!list.ok) return null;
+  if (!list.ok) throw new StoreUnavailable(`storage list failed (${list.status})`);
   const data = await list.json();
   const blobs = data.blobs || [];
   if (!blobs.length || !blobs[0].url) return null;
@@ -98,22 +98,33 @@ async function blobGetRaw(pathname) {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(12e3)
   });
-  if (!res.ok) return null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new StoreUnavailable(`storage read failed (${res.status})`);
   try {
     return await res.json();
   } catch {
-    return null;
+    throw new StoreUnavailable("stored record is unreadable");
   }
+}
+var StoreUnavailable = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "StoreUnavailable";
+  }
+};
+function isStoreUnavailable(err) {
+  return err instanceof Error && err.name === "StoreUnavailable";
 }
 async function blobPutRaw(pathname, record) {
   const token = blobToken();
-  if (!token) return;
-  await fetch(`https://blob.vercel-storage.com/${pathname}`, {
+  if (!token) throw new StoreUnavailable("no storage token");
+  const res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
     method: "PUT",
     headers: blobWriteHeaders(token),
     body: JSON.stringify(record),
     signal: AbortSignal.timeout(2e4)
   });
+  if (!res.ok) throw new StoreUnavailable(`storage refused the write (${res.status})`);
 }
 function blobStore() {
   return {
@@ -126,11 +137,13 @@ function stripSecrets(record) {
   return rest;
 }
 export {
+  StoreUnavailable,
   blobStore,
   blobWriteHeaders,
   decideAccess,
   emptyRecord,
   hashSecret,
+  isStoreUnavailable,
   loadRecord,
   memoryMap,
   recordPath,

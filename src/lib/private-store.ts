@@ -108,12 +108,12 @@ function blobToken() {
 
 async function blobGetRaw(pathname: string): Promise<PrivateRecord | null> {
   const token = blobToken();
-  if (!token) return null;
+  if (!token) throw new StoreUnavailable("no storage token");
   const list = await fetch(`https://blob.vercel-storage.com?prefix=${encodeURIComponent(pathname)}&limit=5`, {
     headers: { Authorization: `Bearer ${token}`, "x-api-version": "7" },
     signal: AbortSignal.timeout(15000),
   });
-  if (!list.ok) return null;
+  if (!list.ok) throw new StoreUnavailable(`storage list failed (${list.status})`);
   const data = (await list.json()) as { blobs?: { url?: string; uploadedAt?: string }[] };
   const blobs = data.blobs || [];
   if (!blobs.length || !blobs[0].url) return null;
@@ -122,23 +122,37 @@ async function blobGetRaw(pathname: string): Promise<PrivateRecord | null> {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(12000),
   });
-  if (!res.ok) return null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new StoreUnavailable(`storage read failed (${res.status})`);
   try {
     return (await res.json()) as PrivateRecord;
   } catch {
-    return null;
+    throw new StoreUnavailable("stored record is unreadable");
   }
+}
+
+export class StoreUnavailable extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StoreUnavailable";
+  }
+}
+
+/** Name-based check so it still matches when modules are bundled into separate files. */
+export function isStoreUnavailable(err: unknown): boolean {
+  return err instanceof Error && err.name === "StoreUnavailable";
 }
 
 async function blobPutRaw(pathname: string, record: PrivateRecord) {
   const token = blobToken();
-  if (!token) return;
-  await fetch(`https://blob.vercel-storage.com/${pathname}`, {
+  if (!token) throw new StoreUnavailable("no storage token");
+  const res = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
     method: "PUT",
     headers: blobWriteHeaders(token),
     body: JSON.stringify(record),
     signal: AbortSignal.timeout(20000),
   });
+  if (!res.ok) throw new StoreUnavailable(`storage refused the write (${res.status})`);
 }
 
 export function blobStore(): StoreIO {

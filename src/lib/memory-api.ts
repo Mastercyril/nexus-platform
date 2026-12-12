@@ -4,6 +4,7 @@
  */
 import { isUnguessableCode } from "./nexus-identity.ts";
 import {
+  isStoreUnavailable,
   loadRecord,
   saveRecord,
   stripSecrets,
@@ -35,7 +36,13 @@ export async function handlePrivateRecord(
   kind: "memory" | "evolve" | "qlink",
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!isUnguessableCode(code)) return { status: 401, body: { ok: false } };
-  const loaded = await loadRecord(io, code, secret);
+  let loaded;
+  try {
+    loaded = await loadRecord(io, code, secret);
+  } catch (err) {
+    if (isStoreUnavailable(err)) return { status: 503, body: { ok: false, error: "memory storage unavailable" } };
+    throw err;
+  }
   if (!loaded.record) return { status: loaded.status, body: { ok: false } };
   const record = loaded.record;
 
@@ -56,7 +63,12 @@ export async function handlePrivateRecord(
 
   if (method !== "POST") return { status: 405, body: { ok: false } };
   applyAction(record, body, kind);
-  await saveRecord(io, code, record);
+  try {
+    await saveRecord(io, code, record);
+  } catch (err) {
+    if (isStoreUnavailable(err)) return { status: 503, body: { ok: false, error: "memory storage unavailable" } };
+    throw err;
+  }
   if (kind === "evolve") return { status: 200, body: { ok: true, saved: true, count: record.evolve.length } };
   if (kind === "qlink") return { status: 200, body: { ok: true, saved: true } };
   return {
