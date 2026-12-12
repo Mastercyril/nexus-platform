@@ -14,6 +14,7 @@ import {
 } from "../lib/gemini-models.js";
 import { recallFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
 import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
+import { noteGap } from "./_lib/gaps.mjs";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -22,6 +23,8 @@ const HEAD_MS = 20000;
 const QAI2_DEFAULT = "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run";
 
 export const config = { maxDuration: 60 };
+
+const ABOUT_US = /\b(qsam|qbtc|qchain|qai2|nexus|q-?link|q-?token|qelts?|qels|score|escort|q-?sink|13th chamber|quantum[- ]proof|airdrop|wallet|genesis|oracle|codex|astra)\b/i;
 
 function pickChatModel(body) {
   const mode = String(body?.mode || body?.lane || "").toLowerCase();
@@ -310,7 +313,11 @@ export default async function handler(req, res) {
   // and this visitor's own private memory (only with a valid code and secret).
   let knowledge = "";
   try {
-    knowledge = knowledgePreamble(searchKnowledge(prompt));
+    const hits = searchKnowledge(prompt);
+    knowledge = knowledgePreamble(hits);
+    // A question about 13th Chamber that the published pages could not answer is a learning gap.
+    // Only a scrubbed, anonymous question is kept (no code, no identity, nothing personal).
+    if (!hits.length && ABOUT_US.test(prompt)) void noteGap(prompt);
   } catch {
     knowledge = "";
   }

@@ -1,0 +1,14 @@
+{
+  "_note": "Only pages listed or matching these rules are harvested. Old opinion posts are excluded until Joseph approves them.",
+  "defaults": { "minChars": 250, "maxChars": 40000, "maxCodeRatio": 0.04, "minSentences": 3 },
+  "sources": [
+    { "name": "llc", "api": "https://public-api.wordpress.com/wp/v2/sites/249383743", "posts": true },
+    {
+      "name": "inc",
+      "api": "https://public-api.wordpress.com/wp/v2/sites/181585120",
+      "posts": true,
+      "modifiedAfter": "2025-05-01",
+      "skipSlugs": ["1536-2", "1981-2", "shop", "quantum-hub", "quantumpay-wallet-download"]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "built": "2026-12-12T15:02:08.367Z",
+  "sources": [
+    {
+      "name": "llc",
+      "scanned": 63,
+      "kept": 45,
+      "dropped": {
+        "code or markup": 1,
+        "no real sentences": 6,
+        "thin": 8,
+        "placeholder or boilerplate": 3
+      }
+    },
+    {
+      "name": "inc",
+      "scanned": 134,
+      "kept": 12,
+      "dropped": {
+        "thin": 11,
+        "no real sentences": 3,
+        "code or markup": 6,
+        "not on allowlist": 5,
+        "older than cutoff": 94,
+        "placeholder or boilerplate": 3
+      }
+    }
+  ],
+  "kept": 57,
+  "dropped": {}
+}
