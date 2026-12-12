@@ -1,4 +1,4 @@
-import { publicHealth } from "../src/lib/public-surface.ts";
+import { publicHealth } from "./_lib/public-surface.mjs";
 
 export default function handler(_req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");

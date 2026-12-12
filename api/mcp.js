@@ -2,7 +2,7 @@
  * /api/mcp — Nexus custom MCP (JSON-RPC).
  * Memory and evolve require the per-user secret. Public text is redacted.
  */
-import { redactPublic } from "../src/lib/public-surface.ts";
+import { redactPublic } from "./_lib/public-surface.mjs";
 const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
 

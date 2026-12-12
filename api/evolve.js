@@ -1,8 +1,8 @@
 /**
  * /api/evolve — per-user evolve bank. Secret required. No public reads.
  */
-import { handlePrivateRecord } from "../src/lib/memory-api.ts";
-import { blobStore } from "../src/lib/private-store.ts";
+import { handlePrivateRecord } from "./_lib/memory-api.mjs";
+import { blobStore } from "./_lib/private-store.mjs";
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");

@@ -12,6 +12,7 @@ import {
   textGenerationConfig,
   userEndedContents,
 } from "../lib/gemini-models.js";
+import { recallFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -82,7 +83,7 @@ function extractQai2Reply(data) {
   return typeof reply === "string" ? reply.trim() : "";
 }
 
-async function callPrimary(prompt, history, model, signal) {
+async function callPrimary(prompt, history, model, signal, sysExtra = "") {
   const bases = [];
   const api = (process.env.QAI2_API_URL || process.env.QAI2_BASE || "").replace(/\/$/, "");
   const ollama = (process.env.OLLAMA_HOST || "").replace(/\/$/, "");
@@ -91,7 +92,7 @@ async function callPrimary(prompt, history, model, signal) {
   if (!bases.length) bases.push(QAI2_DEFAULT);
 
   const messages = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: SYSTEM_PROMPT + sysExtra },
     ...(Array.isArray(history) ? history : []),
     { role: "user", content: prompt },
   ];
@@ -148,7 +149,7 @@ async function callPrimary(prompt, history, model, signal) {
   }
 }
 
-async function callGeminiFallback(prompt, history, signal) {
+async function callGeminiFallback(prompt, history, signal, sysExtra = "") {
   const apiKey = geminiKeyFromEnv(process.env);
   const gateway = process.env.AI_GATEWAY_API_KEY || process.env.CHAMBER_TOKEN || "";
   if (!apiKey && !gateway) throw new Error("GEMINI_API_KEY not set");
@@ -176,7 +177,7 @@ async function callGeminiFallback(prompt, history, signal) {
           body: JSON.stringify({
             model: model.startsWith("google/") ? model : `google/${model}`,
             messages: [
-              { role: "system", content: SYSTEM_PROMPT },
+              { role: "system", content: SYSTEM_PROMPT + sysExtra },
               ...(Array.isArray(history) ? history : []),
               { role: "user", content: prompt },
             ],
@@ -201,7 +202,7 @@ async function callGeminiFallback(prompt, history, signal) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+            system_instruction: { parts: [{ text: SYSTEM_PROMPT + sysExtra }] },
             contents: safeContents,
             generationConfig: textGenerationConfig(800),
           }),
@@ -301,9 +302,13 @@ export default async function handler(req, res) {
   if (!prompt) return res.status(400).json({ error: "prompt or messages required" });
 
   const model = pickChatModel(body);
+  const nxCode = String(req.headers["x-nexus-code"] || "");
+  const nxSecret = String(req.headers["x-nexus-secret"] || "");
+  const hasIdentity = Boolean(nxCode && nxSecret);
+  const sysExtra = hasIdentity ? memoryPreamble(await recallFor(nxCode, nxSecret)) : "";
   const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
   const errors = [];
-  const primary = callPrimary(prompt, history, model, budget.signal).catch((err) => {
+  const primary = callPrimary(prompt, history, model, budget.signal, sysExtra).catch((err) => {
     errors.push(`qai2: ${err instanceof Error ? err.message : "request failed"}`);
     throw err;
   });
@@ -324,20 +329,23 @@ export default async function handler(req, res) {
   try {
     if (early.kind === "qai") {
       budget.abort();
-      return res.status(200).json({ ...early.value, errors });
+      if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, early.value);
+      return res.status(200).json({ ...early.value, errors, memory: hasIdentity });
     }
-    const gem = callGeminiFallback(prompt, history, budget.signal).catch((err) => {
+    const gem = callGeminiFallback(prompt, history, budget.signal, sysExtra).catch((err) => {
       errors.push(`gemini-fallback: ${err instanceof Error ? err.message : "request failed"}`);
       throw err;
     });
     if (primaryFailed) {
       const out = await gem;
       budget.abort();
-      return res.status(200).json({ ...out, errors });
+      if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, out);
+      return res.status(200).json({ ...out, errors, memory: hasIdentity });
     }
     const winner = await firstSuccess([primary, gem]);
     budget.abort();
-    return res.status(200).json({ ...winner, errors });
+    if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, winner);
+    return res.status(200).json({ ...winner, errors, memory: hasIdentity });
   } catch {
     budget.abort();
     return res.status(503).json({

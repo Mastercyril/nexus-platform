@@ -1,9 +1,9 @@
 /**
  * /api/memory — private per-user record. Secret required. No public reads.
  */
-import { handlePrivateRecord } from "../src/lib/memory-api.ts";
-import { blobStore } from "../src/lib/private-store.ts";
-import { writeMemoryPage } from "../src/lib/engines/wp-memory.ts";
+import { handlePrivateRecord } from "./_lib/memory-api.mjs";
+import { blobStore } from "./_lib/private-store.mjs";
+import { writeMemoryPage } from "./_lib/wp-memory.mjs";
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
