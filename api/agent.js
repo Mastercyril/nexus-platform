@@ -68,7 +68,8 @@ export default async function handler(req, res) {
 
   const deadlineMs = Math.min(120000, Math.max(15000, Number(body.deadlineMs) || 60000));
   const started = Date.now();
-  const personCode = body.personCode || req.headers["x-person-code"] || "";
+  const personCode = String(body.code || body.personCode || req.headers["x-nexus-code"] || "");
+  const personSecret = String(body.secret || req.headers["x-nexus-secret"] || "");
   const steps = [];
   let context = "";
 
@@ -106,7 +107,7 @@ export default async function handler(req, res) {
     // Execute remaining time budget with one synthesis pass
     const remain = deadlineMs - (Date.now() - started);
     if (remain < 8000) {
-      return res.status(200).json({ ok: true, engine: "grok-bot-qai2", model: pickModel(true), steps, text: planText, timedOut: true });
+      return res.status(200).json({ ok: true, engine: "grok-bot-qai2", model: "QAI2", steps, text: planText, timedOut: true });
     }
 
     const result = await qai2([
@@ -123,14 +124,13 @@ export default async function handler(req, res) {
     steps.push({ step: "execute", ok: true, preview: result.slice(0, 200) });
 
     // Optional memory write-back
-    if (personCode && process.env.BLOB_READ_WRITE_TOKEN) {
+    if (/^[a-f0-9]{32}$/i.test(personCode) && /^[a-f0-9]{64}$/i.test(personSecret) && process.env.BLOB_READ_WRITE_TOKEN) {
       try {
         const origin = `https://${req.headers.host}`;
         await fetch(`${origin}/api/memory`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Person-Code": String(personCode) },
+          headers: { "Content-Type": "application/json", "X-Nexus-Code": personCode, "X-Nexus-Secret": personSecret },
           body: JSON.stringify({
-            personCode,
             action: "add_episode",
             episode: { kind: "agent", task: task.slice(0, 400), summary: result.slice(0, 800) },
           }),
@@ -142,11 +142,10 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       engine: "grok-bot-qai2",
-      model: QAI2_MODEL,
+      model: "QAI2",
       steps,
       text: result,
       elapsedMs: Date.now() - started,
-      personCode: personCode || undefined,
     });
   } catch (e) {
     return res.status(500).json({

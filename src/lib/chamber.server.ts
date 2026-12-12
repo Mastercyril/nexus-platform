@@ -281,7 +281,7 @@ async function callQai2(messages: ChatMsg[], modelOverride?: string, signal?: Ab
 type ModelAnswer = { text: string; engine: Engine; model: string };
 
 export type ChamberReply =
-  | { ok: true; text: string; lane: string; engine: string; model: string; note?: string }
+  | { ok: true; text: string; lane: string; engine: string; model: string; note?: string; qlink?: boolean }
   | { ok: false; error: string };
 
 function geminiReady() {
@@ -369,6 +369,8 @@ export async function chamberChat(input: {
   attachments?: ChatAttachment[];
   connectors?: { id: string; name: string; extra?: string; hasKey?: boolean }[];
   mode?: "fast" | "deep" | "math" | "research" | "task" | "code" | "game" | "grok" | "supreme";
+  qlink?: boolean;
+  nexus?: { code?: string; secret?: string };
 }): Promise<ChamberReply> {
   const allowed: Lane[] = ["house", "fable", "carbon", "argon", "hydrogen", "neon", "astra"];
   const lane: Lane = allowed.includes(input.lane as Lane)
@@ -394,6 +396,22 @@ export async function chamberChat(input: {
     .filter(Boolean)
     .join("\n\n");
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
+  const userText = [...history].reverse().find((m) => m.role === "user")?.content || "";
+  const seal = async (reply: ChamberReply): Promise<ChamberReply> => {
+    if (!reply.ok || input.qlink === false) return reply;
+    if (reply.engine !== "qai2-v21" && reply.engine !== "qai2-deep" && reply.engine !== "grok-bot-qai2") return reply;
+    const code = String(input.nexus?.code || "");
+    const secret = String(input.nexus?.secret || "");
+    if (!code || !secret) return reply;
+    try {
+      const { consultQLink } = await import("./qlink/bridge.server.ts");
+      const linked = await consultQLink({ draft: reply.text, userText, identity: { code, secret } });
+      if (!linked.consulted || !linked.text) return reply;
+      return { ...reply, text: linked.text, qlink: true, note: "QAI2 v21 · Q-Link consulted" };
+    } catch {
+      return reply;
+    }
+  };
   const laneName =
     lane === "house"
       ? "Cyril-QAI"
@@ -421,7 +439,7 @@ export async function chamberChat(input: {
     if (media.length) {
       try {
         const seen = await callGemini(messages, 2400, media);
-        return { ok: true as const, text: seen.text, lane: laneName, engine: "gemini-vision" as const, model: seen.model };
+        return seal({ ok: true as const, text: seen.text, lane: laneName, engine: "gemini-vision" as const, model: seen.model });
       } catch (e) {
         return { ok: false as const, error: `Attachment analysis unavailable (${publicError(e)}). Files were not analyzed. Retry with a configured vision/document-capable provider.` };
       }
@@ -435,26 +453,26 @@ export async function chamberChat(input: {
           const lastUser = [...history].reverse().find((m) => m.role === "user")?.content || "";
           const prompt = [input.extra, lastUser].filter(Boolean).join("\n\n") || "Continue.";
           const bot = await runGrokBot(prompt, history);
-          return {
+          return seal({
             ok: true as const,
             text: bot.text,
             lane: "Grok-bot",
             engine: "grok-bot-qai2" as const,
             model: bot.model,
-            note: `NEXUS Agent · ${bot.model}`,
-          };
+            note: "NEXUS Agent",
+          });
         }
       } catch (e) {
         const note = publicError(e);
         const out = await callModel(messages, advanced ? 1600 : 900, input.fallback);
-        return {
+        return seal({
           ok: true as const,
           text: out.text,
           lane: laneName,
           engine: out.engine,
           model: out.model,
           note: `Grok bot path failed (${note}). House path answered.`,
-        };
+        });
       }
     }
 
@@ -468,25 +486,25 @@ export async function chamberChat(input: {
           ...history,
         ];
         const text = await callQai2(messages, deepModel, AbortSignal.timeout(RACE_MS));
-        return {
+        return seal({
           ok: true as const,
           text,
           lane: "NEXUS Supreme",
           engine: "qai2-deep" as const,
           model: deepModel,
           note: "NEXUS Supreme on foundation QAI deep model.",
-        };
+        });
       } catch (e) {
         try {
           const out = await callModel(messages, 1600, input.fallback);
-          return {
+          return seal({
             ok: true as const,
             text: out.text,
             lane: "NEXUS Supreme",
             engine: out.engine,
             model: out.model,
             note: `Foundation deep did not answer (${publicError(e)}). House path answered.`,
-          };
+          });
         } catch (fallbackError) {
           return {
             ok: false as const,
@@ -511,21 +529,21 @@ export async function chamberChat(input: {
         const argonCtl = linkSignals([budget.signal, AbortSignal.timeout(12000)]);
         const hit = await runArgonLane(prompt, assistMode, argonCtl.signal);
         budget.abort();
-        return { ok: true as const, text: hit.text, lane: laneName, engine: hit.engine as Engine, model: hit.model };
+        return seal({ ok: true as const, text: hit.text, lane: laneName, engine: hit.engine as Engine, model: hit.model });
       } catch {
         /* QAI2 deep model, then Gemini */
       }
       try {
         const out = await callModel(messages, 1200, input.fallback, budget.signal, deepModel);
         budget.abort();
-        return {
+        return seal({
           ok: true as const,
           text: out.text,
           lane: laneName,
           engine: out.engine,
           model: out.model,
           note: out.engine === "qai2-v21" ? "Deep fell back to QAI2." : "Deep fell back to Gemini after QAI2.",
-        };
+        });
       } catch (e) {
         budget.abort();
         return { ok: false as const, error: `Deep Assist did not answer (${publicError(e)}).` };
@@ -533,7 +551,7 @@ export async function chamberChat(input: {
     }
 
     const out = await callModel(messages, advanced ? 1600 : 900, input.fallback);
-    return { ok: true as const, text: out.text, lane: laneName, engine: out.engine, model: out.model };
+    return seal({ ok: true as const, text: out.text, lane: laneName, engine: out.engine, model: out.model });
   } catch (e) {
     return { ok: false as const, error: publicError(e) };
   }

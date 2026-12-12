@@ -1,83 +1,106 @@
 /**
- * WordPress memory datacenter helpers.
- * Each Nexus person code maps to a stable numeric slot; conversation snapshots
- * are stored as WordPress pages under a Memory parent when WP credentials exist.
- * This is independent of QAI2 and Puter model routing.
+ * Optional WordPress mirror. Off unless WP_MEMORY_ENABLED=1.
+ * Pages are private and addressed by an unguessable id, never a 6-digit slot.
  */
+import { isUnguessableCode, normalizeCode } from "../nexus-identity.ts";
 
 function wpBase() {
-  return (process.env.WORDPRESS_URL || process.env.WP_URL || "https://13thchamberllc.com").replace(/\/$/, "");
+  return (process.env.WORDPRESS_URL || process.env.WP_URL || "").replace(/\/$/, "");
+}
+
+export function wpMemoryEnabled() {
+  return /^(1|true|yes|on)$/i.test(String(process.env.WP_MEMORY_ENABLED || process.env.WORDPRESS_MEMORY || ""));
 }
 
 function wpAuth() {
-  // Application password as "user:pass" or WPCOM token
   const app = (process.env.WORDPRESS_APP_PASSWORD || process.env.WP_APP_PASSWORD || "").trim();
   const token = (process.env.WPCOM_TOKEN || "").trim();
-  if (app.includes(":")) {
-    return "Basic " + Buffer.from(app).toString("base64");
-  }
+  if (app.includes(":")) return "Basic " + Buffer.from(app).toString("base64");
   if (token) return `Bearer ${token}`;
   return "";
 }
 
-/** Stable positive int from person code / user id string. */
-export function memorySlot(personCode: string): number {
-  const s = String(personCode || "guest").trim() || "guest";
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) % 900000 + 100000; // 6-digit slot 100000–999999
+export function memoryPageSlug(id: string): string {
+  if (!isUnguessableCode(id)) throw new Error("WordPress memory requires an unguessable id");
+  return `nx-${normalizeCode(id)}`;
 }
 
-export async function recallMemoryPage(slot: number) {
-  const auth = wpAuth();
-  const url = `${wpBase()}/wp-json/wp/v2/pages?slug=nexus-memory-${slot}&status=publish,draft,private`;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (auth) headers.Authorization = auth;
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
-  if (!res.ok) return { ok: false as const, error: `WordPress memory HTTP ${res.status}` };
-  const pages = (await res.json()) as { id: number; content?: { rendered?: string }; link?: string }[];
-  if (!pages?.length) return { ok: true as const, empty: true as const, slot };
-  const html = pages[0].content?.rendered || "";
-  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 12000);
-  return { ok: true as const, empty: false as const, slot, id: pages[0].id, link: pages[0].link, text };
+export function wpCreatePayload(id: string, html: string) {
+  return {
+    title: "Nexus memory",
+    content: html,
+    slug: memoryPageSlug(id),
+    status: "private" as const,
+  };
 }
 
-export async function writeMemoryPage(slot: number, title: string, bodyMarkdown: string) {
-  const auth = wpAuth();
-  if (!auth) return { ok: false as const, error: "WordPress credentials not set on the host" };
-  const slug = `nexus-memory-${slot}`;
-  const content = bodyMarkdown
+function htmlOf(body: string) {
+  return body
     .slice(0, 50000)
     .split("\n")
     .map((line) => `<p>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`)
     .join("\n");
+}
 
-  const existing = await recallMemoryPage(slot);
+export async function recallMemoryPage(id: string) {
+  if (!wpMemoryEnabled()) return { ok: false as const, skipped: true as const, disabled: true as const };
+  const auth = wpAuth();
+  const base = wpBase();
+  if (!auth || !base) return { ok: false as const, skipped: true as const, disabled: true as const };
+  let slug = "";
+  try {
+    slug = memoryPageSlug(id);
+  } catch {
+    return { ok: false as const, error: "unguessable id required" };
+  }
+  const headers: Record<string, string> = { Accept: "application/json", Authorization: auth };
+  const res = await fetch(`${base}/wp-json/wp/v2/pages?slug=${slug}&status=private`, {
+    headers,
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) return { ok: false as const, error: "WordPress memory did not answer" };
+  const pages = (await res.json()) as { id: number; content?: { rendered?: string } }[];
+  if (!pages?.length) return { ok: true as const, empty: true as const, slug };
+  const text = (pages[0].content?.rendered || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 12000);
+  return { ok: true as const, empty: false as const, slug, id: pages[0].id, text };
+}
+
+export async function writeMemoryPage(id: string, bodyMarkdown: string) {
+  if (!wpMemoryEnabled()) return { ok: false as const, skipped: true as const, disabled: true as const };
+  const auth = wpAuth();
+  const base = wpBase();
+  if (!auth || !base) return { ok: false as const, skipped: true as const, disabled: true as const };
+  let slug = "";
+  try {
+    slug = memoryPageSlug(id);
+  } catch {
+    return { ok: false as const, error: "unguessable id required" };
+  }
+  const content = htmlOf(bodyMarkdown);
   const headers: Record<string, string> = {
     Authorization: auth,
     "Content-Type": "application/json",
     Accept: "application/json",
   };
+  const payload = wpCreatePayload(id, content);
+  const existing = await recallMemoryPage(id);
   if (existing.ok && !existing.empty && existing.id) {
-    const res = await fetch(`${wpBase()}/wp-json/wp/v2/pages/${existing.id}`, {
+    const res = await fetch(`${base}/wp-json/wp/v2/pages/${existing.id}`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ title, content, status: "private" }),
+      body: JSON.stringify({ title: payload.title, content, status: "private" }),
       signal: AbortSignal.timeout(20000),
     });
-    if (!res.ok) return { ok: false as const, error: `WordPress update HTTP ${res.status}` };
-    return { ok: true as const, id: existing.id, slot, updated: true as const };
+    if (!res.ok) return { ok: false as const, error: "WordPress memory update failed" };
+    return { ok: true as const, id: existing.id, slug, updated: true as const };
   }
-  const res = await fetch(`${wpBase()}/wp-json/wp/v2/pages`, {
+  const res = await fetch(`${base}/wp-json/wp/v2/pages`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ title: title || `Nexus Memory ${slot}`, content, slug, status: "private" }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(20000),
   });
-  if (!res.ok) return { ok: false as const, error: `WordPress create HTTP ${res.status}` };
+  if (!res.ok) return { ok: false as const, error: "WordPress memory create failed" };
   const page = (await res.json()) as { id?: number };
-  return { ok: true as const, id: page.id, slot, updated: false as const };
+  return { ok: true as const, id: page.id, slug, updated: false as const };
 }

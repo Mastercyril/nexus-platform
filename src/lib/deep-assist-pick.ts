@@ -20,7 +20,7 @@ const LOGIC = /\b(math|solve|prove|equation|calculate|logic|probability|derive|s
 const RESEARCH = /\b(research|compare|analy[sz]e|summari[sz]e|report|strategy|plan|pros and cons|deep dive|literature)\b/i;
 
 /**
- * Ids checked against https://api.puter.com/puterai/chat/models on 2026-12-09.
+ * Ids checked against the live catalog on 2026-12-09.
  * Short names are what the picker suggests; the qualified id is the live catalog entry
  * used when a short name is rejected.
  */

@@ -1,6 +1,16 @@
 /* eslint-disable react-refresh/only-export-components */
 
 import { useEffect, useRef } from "react";
+import { setQSpeaking, stopListening } from "@/lib/qlink/mic";
+import {
+  bandsFromBytes,
+  isNeuralVoice,
+  mouthFromAnalyser,
+  rankVoices,
+  smoothMouth,
+  speechChunks,
+  type MouthShape,
+} from "@/lib/qlink/voice";
 
 const SRC_W = 1280;
 const SRC_H = 720;
@@ -12,125 +22,197 @@ const PATCH = {
   blink: { x: 520, y: 190, w: 260, h: 110 },
 } as const;
 
-type Shape = "open" | "ee" | "oo";
-type Mouth = { active: true; shape: Shape | null; weight: number };
-
-const MALE_PREFER = [
-  /Google UK English Male/i,
-  /Microsoft (Guy|Andrew|Brian|Davis|Christopher|Eric|Roger|David|Mark)/i,
-  /\bDaniel\b/i,
-  /\bAlex\b/i,
-  /\bFred\b/i,
-  /English \(United States\) Male/i,
-  /en-US-.*Male/i,
-  /\bMale\b/i,
-  /Microsoft George/i,
-  /Google US English/i, // often neutral; still better than known female
-];
-const FEMALE = /female|samantha|victoria|zira|aria|jenny|sara|karen|moira|tessa|fiona|susan|linda|heather|emma|amy|joanna|karen|nicky|hazel|serena|martha/i;
+type Identity = { code: string; secret: string };
 
 let preferredVoiceName = "";
+let currentLang = "en-US";
+let identityGetter: () => Identity | null = () => null;
+const ttsCache = new Map<string, ArrayBuffer>();
+let audioCtx: AudioContext | null = null;
+let activeSource: AudioBufferSourceNode | null = null;
+let mouthTarget: { shape: MouthShape; weight: number } = { shape: "closed", weight: 0 };
 
-/** Prefer a male system voice by name (from Settings). */
 export function setQVoicePreference(name: string) {
   preferredVoiceName = name || "";
 }
 
-function pickMaleVoice(): SpeechSynthesisVoice | null {
-  const vs = window.speechSynthesis?.getVoices?.() || [];
-  if (!vs.length) return null;
-  if (preferredVoiceName) {
-    const named = vs.find((v) => v.name === preferredVoiceName);
-    if (named && !FEMALE.test(named.name)) return named;
-  }
-  const en = vs.filter((v) => /^en(-|_|\b)/i.test(v.lang) || /english/i.test(v.name));
-  const pool = en.length ? en : vs;
-  const notFemale = pool.filter((v) => !FEMALE.test(v.name));
-  for (const re of MALE_PREFER) {
-    const hit = notFemale.find((v) => re.test(v.name));
-    if (hit) return hit;
-  }
-  // Prefer names containing Male or Guy
-  const explicit = notFemale.find((v) => /male|guy|daniel|david|mark|alex|fred|george|brian/i.test(v.name));
-  if (explicit) return explicit;
-  return notFemale[0] || pool[0] || null;
+export function setQLang(lang: string) {
+  currentLang = lang || "en-US";
 }
 
-function clean(text: string) {
-  return text
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/[#*_`>[\]|]/g, " ")
-    .replace(/https?:\/\/\S+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 600);
+export function setQIdentity(get: () => Identity | null) {
+  identityGetter = get;
 }
 
-/** Mouth shape from the word that just started. Boundaries drive this, not a clock. */
-function shapeAt(text: string, index: number): { shape: Shape | null; weight: number } {
+export function resumeQAudio() {
+  const Ctx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) audioCtx = new Ctx();
+  if (audioCtx.state === "suspended") void audioCtx.resume();
+  return audioCtx;
+}
+
+function shapeFallback(text: string, index: number): { shape: MouthShape; weight: number } {
   const start = Math.max(0, text.lastIndexOf(" ", Math.max(0, index)) + 1);
   let end = text.indexOf(" ", Math.max(0, index));
   if (end < 0) end = text.length;
   const word = text.slice(start, end).toLowerCase();
-  if (!word) return { shape: null, weight: 0 };
+  if (!word) return { shape: "closed", weight: 0 };
   if (/[a]/.test(word)) return { shape: "open", weight: 1 };
   if (/[ouw]/.test(word)) return { shape: "oo", weight: 0.9 };
   if (/[eiy]/.test(word)) return { shape: "ee", weight: 0.85 };
-  if (/^[mbp]+$/i.test(word)) return { shape: null, weight: 0 };
+  if (/^[mbp]+$/i.test(word)) return { shape: "closed", weight: 0 };
   if (/[fv]/.test(word)) return { shape: "ee", weight: 0.4 };
   return { shape: "open", weight: 0.45 };
 }
 
-type SpeakHandler = (text: string) => void;
-let bound: SpeakHandler | null = null;
-let queued = "";
-let resumeTimer: number | null = null;
-
-function keepSpeechAlive() {
-  // Chrome pauses TTS when the tab is quiet; nudge it while speaking.
-  if (resumeTimer != null) return;
-  resumeTimer = window.setInterval(() => {
-    if (!window.speechSynthesis) return;
-    if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
-    }
-    if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-      if (resumeTimer != null) {
-        window.clearInterval(resumeTimer);
-        resumeTimer = null;
-      }
-    }
-  }, 250);
+async function fetchTts(sentence: string): Promise<ArrayBuffer | null> {
+  const cached = ttsCache.get(sentence);
+  if (cached) return cached.slice(0);
+  const id = identityGetter();
+  if (!id) return null;
+  try {
+    const res = await fetch("/api/chat?op=tts", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Nexus-Code": id.code,
+        "X-Nexus-Secret": id.secret,
+      },
+      body: JSON.stringify({ text: sentence }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { skipped?: boolean; audioBase64?: string };
+    if (!res.ok || data.skipped || !data.audioBase64) return null;
+    const bin = Uint8Array.from(atob(data.audioBase64), (c) => c.charCodeAt(0));
+    if (ttsCache.size > 32) ttsCache.clear();
+    ttsCache.set(sentence, bin.buffer);
+    return bin.buffer.slice(0);
+  } catch {
+    return null;
+  }
 }
 
-/** Speak through the open face so the mouth tracks the male voice. */
-export function speakAsQ(text: string) {
-  const line = clean(text);
-  if (!line) return;
-  if (bound) bound(line);
-  else queued = line;
+async function playBuffer(buf: ArrayBuffer): Promise<void> {
+  const ctx = resumeQAudio();
+  if (!ctx) throw new Error("no audio");
+  if (ctx.state === "suspended") await ctx.resume();
+  const audio = await ctx.decodeAudioData(buf.slice(0));
+  const src = ctx.createBufferSource();
+  src.buffer = audio;
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  src.connect(analyser);
+  analyser.connect(ctx.destination);
+  activeSource = src;
+  const time = new Uint8Array(analyser.fftSize);
+  const freq = new Uint8Array(analyser.frequencyBinCount);
+  await new Promise<void>((resolve) => {
+    let raf = 0;
+    const tick = () => {
+      analyser.getByteTimeDomainData(time);
+      analyser.getByteFrequencyData(freq);
+      mouthTarget = mouthFromAnalyser(bandsFromBytes(time, freq));
+      raf = requestAnimationFrame(tick);
+    };
+    src.onended = () => {
+      cancelAnimationFrame(raf);
+      mouthTarget = { shape: "closed", weight: 0 };
+      if (activeSource === src) activeSource = null;
+      resolve();
+    };
+    src.start();
+    tick();
+  });
+}
+
+function browserSpeak(line: string): Promise<void> {
+  return new Promise((resolve) => {
+    const synth = window.speechSynthesis;
+    if (!synth) {
+      resolve();
+      return;
+    }
+    const voices = synth.getVoices();
+    const picked = rankVoices(
+      voices.map((voice) => ({ name: voice.name, lang: voice.lang })),
+      { lang: currentLang, preferredName: preferredVoiceName },
+    );
+    const neural = picked && isNeuralVoice(picked) ? voices.find((voice) => voice.name === picked.name) : null;
+    const u = new SpeechSynthesisUtterance(line);
+    u.lang = currentLang || neural?.lang || "en-US";
+    u.rate = 1;
+    u.pitch = 1;
+    if (neural) u.voice = neural;
+    u.onboundary = (event) => {
+      if (neural) return;
+      mouthTarget = shapeFallback(line, typeof event.charIndex === "number" ? event.charIndex : 0);
+    };
+    const done = () => {
+      mouthTarget = { shape: "closed", weight: 0 };
+      resolve();
+    };
+    u.onend = done;
+    u.onerror = done;
+    synth.cancel();
+    synth.speak(u);
+  });
+}
+
+/** Resolves when Q finishes speaking. The mic stays off until then. */
+export function speakAsQ(text: string): Promise<void> {
+  const chunks = speechChunks(text);
+  if (!chunks.length) return Promise.resolve();
+  stopListening();
+  setQSpeaking(true);
+  return (async () => {
+    let ttsOk = true;
+    try {
+      for (const chunk of chunks) {
+        if (ttsOk) {
+          const audio = await fetchTts(chunk);
+          if (audio) {
+            try {
+              await playBuffer(audio);
+              continue;
+            } catch {
+              ttsOk = false;
+            }
+          } else ttsOk = false;
+        }
+        await browserSpeak(chunk);
+      }
+    } finally {
+      setQSpeaking(false);
+      mouthTarget = { shape: "closed", weight: 0 };
+    }
+  })();
 }
 
 export function stopQ() {
-  queued = "";
-  window.speechSynthesis?.cancel();
-  if (resumeTimer != null) {
-    window.clearInterval(resumeTimer);
-    resumeTimer = null;
+  try {
+    activeSource?.stop();
+  } catch {
+    /* already ended */
   }
-  bound?.("");
+  activeSource = null;
+  window.speechSynthesis?.cancel();
+  setQSpeaking(false);
+  mouthTarget = { shape: "closed", weight: 0 };
 }
 
 export function QFace() {
   const elRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    const unlock = () => {
+      resumeQAudio();
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
     const el = elRef.current;
-    if (!el) return;
+    if (!el) return () => window.removeEventListener("pointerdown", unlock);
     const g = el.getContext("2d");
-    if (!g) return;
+    if (!g) return () => window.removeEventListener("pointerdown", unlock);
 
-    let alive = true;
     let raf = 0;
     let lastT = 0;
     const t0 = performance.now();
@@ -138,7 +220,6 @@ export function QFace() {
     let blinkW = 0;
     let blinkStart = -1;
     let nextBlink = performance.now() + 2000;
-    let speaking: Mouth | null = null;
 
     const sources = {
       base: "/face/q-base.jpg",
@@ -164,7 +245,6 @@ export function QFace() {
       }),
     ).catch(() => {});
 
-    // Warm voices list early (async on many browsers)
     window.speechSynthesis?.getVoices?.();
     const onVoices = () => window.speechSynthesis?.getVoices?.();
     window.speechSynthesis?.addEventListener?.("voiceschanged", onVoices);
@@ -179,27 +259,21 @@ export function QFace() {
     resize();
     window.addEventListener("resize", resize);
 
-    function ease(cur: number, tgt: number, dt: number, tau: number) {
-      return cur + (tgt - cur) * (1 - Math.exp(-dt / tau));
-    }
-
     function frame(now: number) {
       raf = requestAnimationFrame(frame);
       if (!imgs.base || !g || !el) return;
       const dt = lastT ? Math.min(0.05, (now - lastT) / 1000) : 0.016;
       lastT = now;
       const t = (now - t0) / 1000;
+      const mouth = mouthTarget;
       const tgt = { open: 0, ee: 0, oo: 0 };
       let amp = 0;
-
-      if (speaking?.active && speaking.shape) {
-        tgt[speaking.shape] = speaking.weight;
-        amp = speaking.weight;
+      if (mouth.shape !== "closed" && mouth.weight > 0) {
+        tgt[mouth.shape] = mouth.weight;
+        amp = mouth.weight;
       }
-
       (["open", "ee", "oo"] as const).forEach((k) => {
-        const goal = tgt[k];
-        weights[k] = ease(weights[k], goal, dt, goal >= weights[k] ? 0.04 : 0.055);
+        weights[k] = smoothMouth(weights[k], tgt[k], dt);
       });
 
       if (now > nextBlink && blinkStart < 0) blinkStart = now;
@@ -218,7 +292,7 @@ export function QFace() {
       let s = Math.max(W / SRC_W, H / SRC_H);
       if (W / H < 1) s = Math.max(s, (H * 0.95) / SRC_H);
       const breath = 1 + 0.004 * Math.sin(t * 1.6);
-      const nod = speaking ? 0.6 * Math.sin(t * 5.3) * amp : 0;
+      const nod = amp ? 0.6 * Math.sin(t * 5.3) * amp : 0;
       const sx = 2.2 * Math.sin(t * 0.37) + 1.1 * Math.sin(t * 0.91);
       const sy = 1.4 * Math.sin(t * 0.29) + nod;
       const cx = W / 2 + sx * s;
@@ -232,11 +306,7 @@ export function QFace() {
       g.drawImage(imgs.base, 0, 0);
 
       const keys = ["open", "ee", "oo"] as const;
-      const drawW: Record<(typeof keys)[number], number> = {
-        open: weights.open,
-        ee: weights.ee,
-        oo: weights.oo,
-      };
+      const drawW: Record<(typeof keys)[number], number> = { open: weights.open, ee: weights.ee, oo: weights.oo };
       let Wsum = drawW.open + drawW.ee + drawW.oo;
       if (Wsum > 1) {
         keys.forEach((k) => {
@@ -263,69 +333,11 @@ export function QFace() {
     }
     raf = requestAnimationFrame(frame);
 
-    function talk(line: string) {
-      if (!alive) return;
-      window.speechSynthesis?.cancel();
-      if (!line) {
-        speaking = null;
-        return;
-      }
-
-      const voice = pickMaleVoice();
-      const u = new SpeechSynthesisUtterance(line);
-      if (voice) {
-        u.voice = voice;
-        u.lang = voice.lang || "en-US";
-      } else {
-        u.lang = "en-US";
-      }
-      u.rate = 0.95;
-      u.pitch = 0.82; // lower = more male
-      u.volume = 1;
-
-      const setMouth = (index: number) => {
-        const next = shapeAt(line, index);
-        speaking = { active: true, shape: next.shape, weight: next.weight };
-      };
-
-      u.onstart = () => {
-        setMouth(0);
-        keepSpeechAlive();
-      };
-      u.onboundary = (e) => {
-        if (!speaking) setMouth(0);
-        setMouth(typeof e.charIndex === "number" ? e.charIndex : 0);
-      };
-      u.onend = () => {
-        speaking = null;
-      };
-      u.onerror = () => {
-        speaking = null;
-      };
-
-      // Chrome: need cancel + speak on user-gesture path; face open counts after click
-      window.speechSynthesis?.speak(u);
-      keepSpeechAlive();
-    }
-
-    bound = talk;
-    if (queued) {
-      const line = queued;
-      queued = "";
-      talk(line);
-    }
-
     return () => {
-      alive = false;
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("pointerdown", unlock);
       window.speechSynthesis?.removeEventListener?.("voiceschanged", onVoices);
-      window.speechSynthesis?.cancel();
-      if (resumeTimer != null) {
-        window.clearInterval(resumeTimer);
-        resumeTimer = null;
-      }
-      if (bound === talk) bound = null;
     };
   }, []);
 

@@ -3,15 +3,18 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
 import { askChamber, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { freeClip, freeImage } from "@/lib/local-studio";
-import { askBackup, backupSignedIn } from "@/lib/astra-bridge";
+import { askBackup } from "@/lib/astra-bridge";
 import { pickAssist } from "@/lib/deep-assist-pick";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
-import { QFace, speakAsQ, stopQ, setQVoicePreference } from "@/components/q-face";
+import { QFace, resumeQAudio, setQIdentity, setQLang, setQVoicePreference, speakAsQ, stopQ } from "@/components/q-face";
 import { ENTITIES, sroute, type SRoute } from "@/lib/sroute";
 import { splitJob, studioIntent, type TaskStep } from "@/lib/task-split";
-import { firstDelay, pickIndex, SUBJECTS, twoHourDelay, unitInterval, wakeQuestion, wikiUrl } from "@/lib/wakeup";
+import { ensureIdentity, formatNexusNumber, nexusHeaders, userScopeKey, type NexusIdentity } from "@/lib/nexus-identity";
+import { listenFor as listenMic, stopListening } from "@/lib/qlink/mic";
+import { answerWake, isEvolveDue, LISTEN_MS, nextEvolveAt, planWake, readEvolveCache, summaryFromPageText, wikiSummaryUrl } from "@/lib/qlink/wake";
+import { SUBJECTS } from "@/lib/wakeup";
 import {
   loadBank,
   addFact,
@@ -22,7 +25,6 @@ import {
   exportBankJson,
   memoryContextForPrompt,
   recallForQuery,
-  ensurePersonCode,
   type MemoryBank,
   type SearchHit,
 } from "@/lib/memory-bank";
@@ -37,11 +39,11 @@ type Session = { id: number; title: string; turns: { role: Role; text: string }[
 const QUANTUM = "/quantum/";
 const GAMES = "/game-maker/";
 const BUILDER = "/game-builder/index.html";
-const PREFS = "nexus.v18.prefs";
-const FACTS = "nexus.v18.facts";
-const HISTORY = "nexus.v18.history";
-const SESSIONS = "nexus.v18.sessions";
-const KEYS = "nexus.v18.keys";
+const PREFS = "prefs";
+const FACTS = "facts";
+const HISTORY = "history";
+const SESSIONS = "sessions";
+const KEYS = "keys";
 
 type SchedTask = {
   id: string;
@@ -64,9 +66,6 @@ function taskDue(task: SchedTask, now = Date.now()) {
   if (task.schedule === "monthly") return ms >= 28 * 24 * 60 * 60 * 1000;
   return ms >= 23 * 60 * 60 * 1000;
 }
-const WAKE_NEXT = "nexus.v18.wake.next";
-const WAKE_SEEN = "nexus.v18.wake.seen";
-
 const MODE_HINT: Record<RouteMode, string> = {
   fast: "",
   deep: "Think carefully. Short answer first, then the reasoning.",
@@ -102,8 +101,7 @@ export function NexusApp() {
     try { return typeof window === "undefined" ? true : window.localStorage.getItem("nexus.backup.on") !== "0"; }
     catch { return true; }
   });
-  const [cloudOpen, setCloudOpen] = useState(false);
-  const cloudResolve = useRef<((ok: boolean) => void) | null>(null);
+  const [lang, setLang] = useState("en-US");
   useEffect(() => {
     try { window.localStorage.setItem("nexus.backup.on", backupOn ? "1" : "0"); } catch { /* storage blocked */ }
   }, [backupOn]);
@@ -165,26 +163,44 @@ export function NexusApp() {
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const liveRef = useRef<Session | null>(null);
+  const identityRef = useRef<NexusIdentity | null>(null);
+  const langRef = useRef("en-US");
+  const selfEvolveRef = useRef(true);
+  langRef.current = lang;
+  selfEvolveRef.current = selfEvolve;
+
+  function currentId() {
+    if (!identityRef.current) {
+      identityRef.current = ensureIdentity();
+      setQIdentity(() => identityRef.current);
+    }
+    return identityRef.current;
+  }
+
+  function scoped(name: string) {
+    return userScopeKey(currentId().code, name);
+  }
 
   useEffect(() => {
     if (studioAsk && !studioDialogRef.current?.open) studioDialogRef.current?.showModal();
   }, [studioAsk]);
 
   useEffect(() => {
-    const p = load(PREFS, { speak: false, fallback: true, voice: "", assist: false, selfEvolve: true, mode: "fast" as RouteMode });
+    const p = load(scoped(PREFS), { speak: false, fallback: true, voice: "", lang: "en-US", assist: false, selfEvolve: true, mode: "fast" as RouteMode });
     setSelfEvolve(p.selfEvolve !== false);
     setSpeakOn(!!p.speak);
     setFallback(p.fallback !== false);
     setVoice(p.voice || "");
+    setLang(p.lang || "en-US");
     setAssist(!!p.assist);
     setMode(p.mode || "fast");
-    const b = loadBank();
+    const b = loadBank(currentId().code);
     setBank(b);
     setFacts(b.facts);
-    const hist = load(HISTORY, [] as Msg[]);
+    const hist = load(scoped(HISTORY), [] as Msg[]);
     if (hist.length) setMessages(hist.slice(-30));
-    setSessions(load(SESSIONS, [] as Session[]));
-    const bag = load(KEYS, {} as Record<string, { key?: string; extra?: string }>);
+    setSessions(load(scoped(SESSIONS), [] as Session[]));
+    const bag = load(scoped(KEYS), {} as Record<string, { key?: string; extra?: string }>);
     setSavedIds(Object.keys(bag).filter((id) => (bag[id]?.key || "").length >= 8 || (id === "ollama" && !!bag[id]?.extra)));
     const q = new URLSearchParams(window.location.search);
     const studio = q.get("studio");
@@ -203,12 +219,19 @@ export function NexusApp() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(PREFS, JSON.stringify({ speak: speakOn, fallback, voice, assist, mode, selfEvolve }));
-  }, [speakOn, fallback, voice, assist, mode, selfEvolve]);
+    localStorage.setItem(scoped(PREFS), JSON.stringify({ speak: speakOn, fallback, voice, assist, mode, selfEvolve, lang }));
+  }, [speakOn, fallback, voice, assist, mode, selfEvolve, lang]);
 
   useEffect(() => {
     setQVoicePreference(voice);
-  }, [voice]);
+    const match = voices.find((item) => item.name === voice);
+    if (match?.lang) setLang(match.lang);
+  }, [voice, voices]);
+
+  useEffect(() => {
+    setQLang(lang);
+    langRef.current = lang;
+  }, [lang]);
 
   useEffect(() => {
     // Prefer listing male voices first in settings
@@ -226,10 +249,10 @@ export function NexusApp() {
     return () => window.speechSynthesis?.removeEventListener?.("voiceschanged", fill);
   }, []);
   useEffect(() => {
-    localStorage.setItem(FACTS, JSON.stringify(facts.slice(-50)));
+    localStorage.setItem(scoped(FACTS), JSON.stringify(facts.slice(-50)));
   }, [facts]);
   useEffect(() => {
-    localStorage.setItem(HISTORY, JSON.stringify(messages.slice(-30).map(({ image: _image, video: _video, ...m }) => m)));
+    localStorage.setItem(scoped(HISTORY), JSON.stringify(messages.slice(-30).map(({ image, video, ...m }) => m)));
   }, [messages]);
 
   useEffect(() => {
@@ -237,178 +260,157 @@ export function NexusApp() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, busy]);
 
-  const voiceRef = useRef("");
-  voiceRef.current = voice;
-
   useEffect(() => {
-    type SpeechRec = {
-      lang: string;
-      continuous: boolean;
-      interimResults: boolean;
-      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-      onerror: (() => void) | null;
-      onend: (() => void) | null;
-      start: () => void;
-      stop: () => void;
-    };
+    const id = currentId();
+    setQIdentity(() => identityRef.current);
     let timer = 0;
     let tick = 0;
     let alive = true;
-    let rec: SpeechRec | null = null;
-    let listening = false;
+    let running = false;
+    const nextKey = () => userScopeKey(id.code, "wake.next");
 
-    function say(line: string) {
-      speakAsQ(line);
-    }
-
-    function listenFor(ms: number, onHeard: (text: string) => void, onDone: () => void) {
-      const w = window as Window & {
-        SpeechRecognition?: new () => SpeechRec;
-        webkitSpeechRecognition?: new () => SpeechRec;
-      };
-      const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
-      const deadline = Date.now() + ms;
-      let settled = false;
-      const finish = (heard?: string) => {
-        if (settled) return;
-        settled = true;
-        listening = false;
-        window.clearInterval(tick);
-        setWakeLeft(0);
-        try {
-          rec?.stop();
-        } catch {
-          /* already stopped */
-        }
-        rec = null;
-        if (heard) onHeard(heard);
-        else onDone();
-      };
-      const arm = () => {
-        if (!alive || settled) return;
-        if (Date.now() >= deadline) {
-          finish();
-          return;
-        }
-        if (!Rec) {
-          setFaceStatus("Voice input is not in this browser. Type an answer in the chat.");
-          return;
-        }
-        const r = new Rec();
-        r.lang = "en-US";
-        r.continuous = true;
-        r.interimResults = false;
-        r.onresult = (ev) => {
-          const heard = ev.results[ev.results.length - 1]?.[0]?.transcript?.trim() || "";
-          if (heard.length > 1) finish(heard);
-        };
-        r.onerror = () => {
-          if (!settled) setFaceStatus("Mic needs a tap. I am still waiting.");
-        };
-        r.onend = () => {
-          if (!settled && alive) window.setTimeout(arm, 400);
-        };
-        rec = r;
-        try {
-          r.start();
-          listening = true;
-          setListening(true);
-        } catch {
-          setFaceStatus("Tap the mic, then answer out loud.");
-        }
-      };
-      window.clearInterval(tick);
-      tick = window.setInterval(() => {
-        const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-        setWakeLeft(left);
-        if (left <= 0) finish();
-      }, 1000);
-      setWakeLeft(Math.ceil(ms / 1000));
-      arm();
+    function arm(when: number) {
+      localStorage.setItem(nextKey(), String(when));
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void rise(), Math.max(1000, when - Date.now()));
     }
 
     async function rise() {
-      if (!alive || listening) return;
-      localStorage.setItem(WAKE_SEEN, "1");
-      const subject = SUBJECTS[pickIndex(SUBJECTS.length)];
-      const roll = unitInterval();
+      if (!alive || running) return;
+      if (!selfEvolveRef.current) {
+        arm(nextEvolveAt(Date.now(), id.code));
+        return;
+      }
+      running = true;
+      const idNow = currentId();
       setFace(true);
-      setFaceStatus("Q-Link is waking up");
-      setFaceLog(`Wake roll ${roll.toFixed(4)}\nLooking up ${subject}`);
-      let blurb = subject;
+      setFaceStatus("Q is reading");
+      let entries = readEvolveCache(localStorage.getItem(userScopeKey(idNow.code, "evolve")));
       try {
-        const page = await readSite({ data: { url: wikiUrl(subject) } });
-        if (page.ok && page.text) {
-          const sentence = page.text.split(/(?<=\.)\s/).find((s) => s.length > 40 && s.length < 240) || page.text.slice(0, 180);
-          blurb = sentence.trim();
+        const res = await fetch("/api/evolve", { headers: nexusHeaders(idNow) });
+        if (res.ok) {
+          const data = (await res.json()) as { entries?: typeof entries };
+          if (Array.isArray(data.entries) && data.entries.length) entries = data.entries as typeof entries;
         }
       } catch {
-        blurb = subject;
+        /* local evolve cache */
       }
-      const question = wakeQuestion(subject, blurb);
-      const saved = `Evolved ${new Date().toLocaleString()}: ${subject}. ${blurb.slice(0, 160)}`;
-      setFacts((f) => [...f, saved].slice(-50));
-      setBank((b) => addFact(b || loadBank(), saved));
-      setRoute(sroute(subject + " " + blurb));
-      setMessages((m) => [...m, { id: uid(), role: "assistant", content: question, meta: "QAI2 v21 · Q-Link wake · saved" }]);
-      setFaceLog(`Q-Link\n${subject}\nSaved. Listening for five minutes.`);
+      const ask = async (prompt: string) => {
+        const out = await askChamber({
+          data: {
+            messages: [{ role: "user", content: prompt }],
+            lane: "house",
+            fallback: true,
+            mode: "fast",
+            qlink: false,
+            nexusCode: idNow.code,
+            nexusSecret: idNow.secret,
+          },
+        });
+        if (!out.ok) throw new Error(out.error);
+        return out.text;
+      };
+      let planned: { subject: string; summary: string; question: string };
+      try {
+        planned = await planWake({
+          entries,
+          catalog: SUBJECTS,
+          ask,
+          readSummary: async (subject) => {
+            const page = await readSite({ data: { url: wikiSummaryUrl(subject) } });
+            return page.ok ? summaryFromPageText(page.text || "") : subject;
+          },
+          consult: async (draft, userText) => {
+            const res = await fetch("/api/chat?op=qlink", {
+              method: "POST",
+              headers: nexusHeaders(idNow),
+              body: JSON.stringify({ draft, userText }),
+            });
+            return res.json();
+          },
+        });
+      } catch {
+        running = false;
+        arm(nextEvolveAt(Date.now(), id.code));
+        return;
+      }
+      const { subject, summary, question } = planned;
       setFaceStatus("Asking out loud");
-      say(question);
-      listenFor(
-        5 * 60 * 1000,
-        (heard) => {
-          setFacts((f) => [...f, `Your wake answer on ${subject}: ${heard}`].slice(-50));
-          setBank((b) => addFact(b || loadBank(), `Your wake answer on ${subject}: ${heard}`));
-          setMessages((m) => [
-            ...m,
-            { id: uid(), role: "user", content: heard },
-            {
-              id: uid(),
-              role: "assistant",
-              content: `Kept. I will carry your answer on ${subject} into the next turn.`,
-              meta: "QAI2 v21 · Q-Link wake · evolved",
-            },
-          ]);
-          setFaceStatus("Heard you");
-          say(`Kept. I saved what you said about ${subject}.`);
-          setListening(false);
-          schedule(twoHourDelay());
-        },
-        () => {
-          setFaceStatus("Five minutes passed. I kept the note.");
-          setListening(false);
-          schedule(twoHourDelay());
-        },
+      setFaceLog(`${subject}\nListening for five minutes.`);
+      setMessages((m) => [...m, { id: uid(), role: "assistant", content: question, meta: "QAI2 v21 · evolve" }]);
+      setRoute(sroute(subject + " " + summary));
+      await speakAsQ(question);
+      if (!alive) return;
+      const deadline = Date.now() + LISTEN_MS;
+      window.clearInterval(tick);
+      tick = window.setInterval(() => {
+        setWakeLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+      }, 1000);
+      setWakeLeft(Math.ceil(LISTEN_MS / 1000));
+      const heard = await new Promise<string>((resolve) => {
+        listenMic({
+          lang: langRef.current || "en-US",
+          ms: LISTEN_MS,
+          onHeard: (text) => resolve(text),
+          onDone: () => resolve(""),
+          onStatus: (text) => setFaceStatus(text),
+        });
+      });
+      window.clearInterval(tick);
+      setWakeLeft(0);
+      setListening(false);
+      const reply = await answerWake({ subject, question, heard, summary, ask });
+      const entry = { id: uid(), subject, summary: summary.slice(0, 500), question, heard, reply, ts: Date.now() };
+      const nextEntries = [entry, ...entries].slice(0, 80);
+      localStorage.setItem(userScopeKey(idNow.code, "evolve"), JSON.stringify(nextEntries));
+      void fetch("/api/evolve", {
+        method: "POST",
+        headers: nexusHeaders(idNow),
+        body: JSON.stringify({ evolve: entry }),
+      }).catch(() => undefined);
+      setFacts((f) => [...f, `${subject}: ${reply.slice(0, 160)}`].slice(-50));
+      setBank((b) =>
+        addEntry(addFact(b || loadBank(idNow.code), `${subject}: ${summary.slice(0, 180)}`), {
+          title: `Evolved: ${subject}`,
+          body: `Q asked: ${question}\nHeard: ${heard || "(no answer)"}\nReply: ${reply}`,
+          kind: "note",
+        }),
       );
+      setMessages((m) => [
+        ...m,
+        ...(heard ? [{ id: uid(), role: "user" as const, content: heard }] : []),
+        { id: uid(), role: "assistant" as const, content: reply, meta: "QAI2 v21 · evolve" },
+      ]);
+      setFaceStatus("Saved the study note");
+      await speakAsQ(reply);
+      running = false;
+      arm(nextEvolveAt(Date.now(), idNow.code));
     }
 
-    function schedule(ms: number) {
-      const when = Date.now() + ms;
-      localStorage.setItem(WAKE_NEXT, String(when));
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => void rise(), ms);
+    function check() {
+      if (document.visibilityState === "hidden") return;
+      const next = Number(localStorage.getItem(nextKey()) || 0);
+      if (isEvolveDue(Date.now(), next || null)) void rise();
+      else arm(next);
     }
-
-    const seen = localStorage.getItem(WAKE_SEEN) === "1";
-    const saved = Number(localStorage.getItem(WAKE_NEXT) || 0);
-    if (!seen) schedule(firstDelay());
-    else if (!saved || saved <= Date.now()) schedule(twoHourDelay());
-    else timer = window.setTimeout(() => void rise(), Math.max(1000, saved - Date.now()));
-
+    const onVis = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    const boot = window.setTimeout(check, 1500);
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      window.clearTimeout(boot);
       window.clearInterval(tick);
-      try {
-        rec?.stop();
-      } catch {
-        /* ignore */
-      }
+      document.removeEventListener("visibilitychange", onVis);
+      stopListening();
     };
   }, []);
 
+
   function savedConnectors() {
-    const bag = load(KEYS, {} as Record<string, { key?: string; extra?: string }>);
+    const bag = load(scoped(KEYS), {} as Record<string, { key?: string; extra?: string }>);
     return Object.entries(bag).flatMap(([id, value]) => {
       const item = connectorById(id);
       if (!item) return [];
@@ -475,22 +477,12 @@ export function NexusApp() {
     liveRef.current = live;
     const next = [...sessions.filter((s) => s.id !== live.id), live].slice(-40);
     setSessions(next);
-    localStorage.setItem(SESSIONS, JSON.stringify(next));
+    localStorage.setItem(scoped(SESSIONS), JSON.stringify(next));
   }
 
   function speak(value: string) {
-    if (!speakOn || !window.speechSynthesis || !value) return;
-    const clean = value.replace(/```[\s\S]*?```/g, " code ").replace(/[#*_`>/[\]]/g, " ").slice(0, 1600);
-    const u = new SpeechSynthesisUtterance(clean);
-    const voicesNow = window.speechSynthesis.getVoices();
-    const v =
-      (voice && voicesNow.find((x) => x.name === voice)) ||
-      voicesNow.find((x) => /male|guy|daniel|david|mark|alex|fred|george|brian|andrew/i.test(x.name) && !/female/i.test(x.name)) ||
-      null;
-    if (v) u.voice = v;
-    u.pitch = 0.85;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+    if (!speakOn || !value) return;
+    void speakAsQ(value);
   }
 
   function memoryCommand(q: string): string | null {
@@ -499,12 +491,12 @@ export function NexusApp() {
       const line = m[1].trim();
       setFacts((f) => [...f, line].slice(-100));
       setBank((b) => addFact(b || loadBank(), line));
-      return `Saved to your memory bank (slot ${(bank || loadBank()).slot}): **${line}**`;
+      return `Saved to your memory bank: **${line}**`;
     }
     if (/what do you (?:remember|know) about me/i.test(q)) {
       const b = bank || loadBank();
       return b.facts.length
-        ? `Memory bank slot **${b.slot}** · code **${b.personCode}**\n\n` + b.facts.map((f) => "- " + f).join("\n")
+        ? `Nexus number **${b.nexusNumber}**\n\n` + b.facts.map((f) => "- " + f).join("\n")
         : 'I don\'t have anything saved yet. Open Memory bank in the menu, or say "remember that …".';
     }
     if (/^(?:please\s+)?(?:forget everything|clear (?:my )?memory)\s*[.!]?$/i.test(q.trim())) {
@@ -582,26 +574,6 @@ export function NexusApp() {
     }
   }
 
-  function ensureCloudConsent() {
-    try {
-      if (localStorage.getItem("nexus.chamberCloud.ok") === "1") return Promise.resolve(true);
-    } catch { /* storage blocked */ }
-    return new Promise<boolean>((resolve) => {
-      cloudResolve.current = resolve;
-      setCloudOpen(true);
-    });
-  }
-
-  function answerCloud(ok: boolean) {
-    if (ok) {
-      try { localStorage.setItem("nexus.chamberCloud.ok", "1"); } catch { /* storage blocked */ }
-    }
-    setCloudOpen(false);
-    const resolve = cloudResolve.current;
-    cloudResolve.current = null;
-    resolve?.(ok);
-  }
-
   async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string; mode?: RouteMode }) {
     const q = raw.trim();
     const intent = studioIntent(q);
@@ -666,33 +638,8 @@ export function NexusApp() {
       .slice(-10)
       .map((m) => ({ role: m.role, content: m.content }));
     if (attached.length) history[history.length - 1] = { role: "user", content: q || "Analyze the attached files and photos. Summarize their contents and key findings." };
-    let triedCloud = false;
     try {
-      const cloudLane = lane === "fable" || lane === "carbon" || lane === "hydrogen" || lane === "neon";
-      const pick = pickAssist(q || attached.map((f) => f.name).join(" "), { hasImage: attached.some((f) => Boolean(f.dataUrl)) });
-      if (cloudLane && pick.kind !== "research") {
-        const ok = await ensureCloudConsent();
-        if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
-        if (ok) {
-          triedCloud = true;
-          try {
-            const b = await askBackup(
-              [{ role: "system", content: "You are NEXUS for 13th Chamber LLC. Be direct and complete." }, ...history],
-              { signal: ac.signal, models: pick.models },
-            );
-            if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
-            setFiles([]);
-            const reply: Msg = { id: uid(), role: "assistant", content: b.text, meta: `Deep Assist · ${pick.label}` };
-            setMessages((m) => [...m, reply]);
-            rememberTurn("assistant", b.text);
-            if (face) speakAsQ(b.text);
-            else speak(b.text);
-            return;
-          } catch (cloudError) {
-            if (ac.signal.aborted || (cloudError instanceof DOMException && cloudError.name === "AbortError")) throw cloudError;
-          }
-        }
-      }
+      const idNow = currentId();
       const out = await askChamber({
         data: {
           messages: history,
@@ -703,6 +650,8 @@ export function NexusApp() {
           extra: hint,
           attachments: attached,
           connectors: savedConnectors(),
+          nexusCode: idNow.code,
+          nexusSecret: idNow.secret,
         },
       });
       if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
@@ -730,7 +679,11 @@ export function NexusApp() {
             : lane === "fable" || lane === "argon" || lane === "carbon" || lane === "hydrogen" || lane === "neon"
               ? "Deep Assist"
               : out.lane;
-      const meta = `QAI2 v21 · ${who} · ${engLabel} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
+      const qlink = Boolean((out as { qlink?: boolean }).qlink);
+      if (qlink) setBank((b) => addFact(b || loadBank(currentId().code), "Q-Link consulted."));
+      const meta = qlink
+        ? "QAI2 v21 · Q-Link consulted"
+        : `QAI2 v21 · ${who} · ${engLabel} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
       const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
       setMessages((m) => [...m, reply]);
       rememberTurn("assistant", out.text);
@@ -751,7 +704,7 @@ export function NexusApp() {
       // House chat stays on QAI2. Chamber Cloud sign-in opens only from Deep Assist,
       // and only after our own prompt. A visitor who is already signed in can still
       // use the backup when QAI2 itself fails.
-      if (!stopped && backupOn && !triedCloud && backupSignedIn()) {
+      if (!stopped && backupOn) {
         try {
           const pick = pickAssist(q, { hasImage: attached.some((f) => Boolean(f.dataUrl)) });
           const b = await askBackup(
@@ -913,120 +866,66 @@ export function NexusApp() {
   }
 
   function listen(into: "composer" | "face") {
-    const w = window as Window & {
-      SpeechRecognition?: new () => SpeechRecognition;
-      webkitSpeechRecognition?: new () => SpeechRecognition;
-    };
-    type SpeechRecognition = {
-      lang: string;
-      continuous: boolean;
-      interimResults: boolean;
-      maxAlternatives: number;
-      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-      onerror: ((ev: { error?: string }) => void) | null;
-      onend: (() => void) | null;
-      start: () => void;
-      stop: () => void;
-    };
-    const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Rec) {
-      ping("Voice input needs Chrome or Edge on HTTPS");
-      if (into === "face") setFaceStatus("Mic not supported in this browser");
-      return;
-    }
-
-    const startRec = () => {
-      const r = new Rec();
-      r.lang = "en-US";
-      r.continuous = false;
-      r.interimResults = false;
-      r.maxAlternatives = 1;
-      setListening(true);
-      if (into === "face") setFaceStatus("Listening… speak now");
-      r.onresult = (ev) => {
-        const heard = ev.results[0][0].transcript;
+    resumeQAudio();
+    setListening(true);
+    if (into === "face") setFaceStatus("Listening… speak now");
+    listenMic({
+      lang: langRef.current || "en-US",
+      ms: into === "face" ? 20000 : 15000,
+      onStatus: (text) => {
+        if (into === "face") setFaceStatus(text);
+        else ping(text);
+      },
+      onHeard: (heard) => {
         setListening(false);
         if (into === "composer") {
           setText(heard);
           void runTurn(heard, files);
-        } else {
-          setFaceStatus("Heard: " + heard);
-          void (async () => {
-            const sr = sroute(heard);
-            setRoute(sr);
-            setFaceLog(`Q-Link\nS-Route ${sr.winner} · R18 ${sr.r18.toFixed(3)} · Q-Token ${sr.tokens}`);
-            const out = await askChamber({
-              data: {
-                messages: [{ role: "user", content: heard }],
-                lane: "house",
-                mode: "fast",
-                fallback,
-                routeHint: sr.winner,
-                extra: "You are speaking face to face as Q, male humanoid on QAI2. Keep the spoken answer under 90 words unless asked for detail.",
-                connectors: savedConnectors(),
-              },
-            });
-            const said = out.ok ? out.text : "I am here. Ask again in a moment.";
-            setFaceLog(`${sr.winner}\n${said}`);
-            setFaceStatus("Speaking · Q-Link");
-            speakAsQ(said);
-            setMessages((m) => [
-              ...m,
-              { id: uid(), role: "user", content: heard },
-              { id: uid(), role: "assistant", content: said, meta: `QAI2 v21 · Q-Link · S-Route ${sr.winner}` },
-            ]);
-          })();
+          return;
         }
-      };
-      r.onerror = (ev) => {
-        setListening(false);
-        const err = ev?.error || "blocked";
-        const msg =
-          err === "not-allowed"
-            ? "Mic permission denied — allow microphone for this site"
-            : err === "no-speech"
-              ? "No speech heard — tap mic and try again"
-              : err === "audio-capture"
-                ? "No microphone found"
-                : "Mic error: " + err;
-        if (into === "face") setFaceStatus(msg);
-        else ping(msg);
-      };
-      r.onend = () => setListening(false);
-      try {
-        r.start();
-      } catch {
-        setListening(false);
-        if (into === "face") setFaceStatus("Mic busy — tap again");
-        else ping("Mic busy — tap again");
-      }
-    };
-
-    // Unlock mic permission first (required on many mobile browsers)
-    if (navigator.mediaDevices?.getUserMedia) {
-      navigator.mediaDevices
-        .getUserMedia({ audio: true })
-        .then((stream) => {
-          stream.getTracks().forEach((tr) => tr.stop());
-          startRec();
-        })
-        .catch(() => {
-          if (into === "face") setFaceStatus("Allow microphone, then tap mic again");
-          else ping("Allow microphone access, then try again");
-          setListening(false);
-        });
-    } else {
-      startRec();
-    }
+        setFaceStatus("Heard: " + heard);
+        void (async () => {
+          const sr = sroute(heard);
+          setRoute(sr);
+          const idNow = currentId();
+          const out = await askChamber({
+            data: {
+              messages: [{ role: "user", content: heard }],
+              lane: "house",
+              mode: "fast",
+              fallback,
+              routeHint: sr.winner,
+              extra: "You are speaking face to face as Q. Keep the spoken answer under 90 words unless asked for detail.",
+              connectors: savedConnectors(),
+              nexusCode: idNow.code,
+              nexusSecret: idNow.secret,
+            },
+          });
+          const said = out.ok ? out.text : "I am here. Ask again in a moment.";
+          const meta = out.ok && out.qlink ? "QAI2 v21 · Q-Link consulted" : `QAI2 v21 · Q-Link · S-Route ${sr.winner}`;
+          if (out.ok && out.qlink) setBank((b) => addFact(b || loadBank(idNow.code), "Q-Link consulted."));
+          setFaceLog(`${sr.winner}\n${said}`);
+          setFaceStatus("Speaking");
+          await speakAsQ(said);
+          setMessages((m) => [
+            ...m,
+            { id: uid(), role: "user", content: heard },
+            { id: uid(), role: "assistant", content: said, meta },
+          ]);
+        })();
+      },
+      onDone: () => setListening(false),
+    });
   }
 
 
+
   function personCode() {
-    const c = ensurePersonCode();
-    const b = bank || loadBank();
+    const shown = formatNexusNumber(currentId().code);
+    const b = bank || loadBank(currentId().code);
     if (!bank) setBank(b);
-    navigator.clipboard?.writeText(c).catch(() => {});
-    ping(`Memory code ${c} · slot ${b.slot}`);
+    navigator.clipboard?.writeText(shown).catch(() => {});
+    ping(`Your Nexus number is ${shown}`);
   }
 
   const bars = useMemo(() => ENTITIES.map((e) => ({ e, p: route.probs[e] })).sort((a, b) => b.p - a.p), [route]);
@@ -1372,21 +1271,6 @@ export function NexusApp() {
         </div>
       )}
 
-      {cloudOpen && (
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-3" onClick={() => answerCloud(false)}>
-          <div role="dialog" aria-labelledby="cloud-title" className="w-full max-w-md rounded-2xl border border-line bg-surface p-4" onClick={(e) => e.stopPropagation()}>
-            <h2 id="cloud-title" className="mb-2 font-display text-lg font-bold">Chamber Cloud</h2>
-            <p className="mb-3 text-sm leading-relaxed text-muted">
-              Deep Assist uses Chamber Cloud for this task. A one-time sign-in window will open. Nexus does not charge you. House chat stays on QAI2.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => answerCloud(false)}>Not now</button>
-              <button type="button" className="rounded-lg bg-fg px-3 py-2 text-xs font-semibold text-bg" onClick={() => answerCloud(true)}>Continue</button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {settings && (
         <div className="fixed inset-0 z-50 grid place-items-end bg-black/50 p-3 sm:place-items-center" onClick={() => setSettings(false)}>
           <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-4" role="dialog" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
@@ -1434,6 +1318,15 @@ export function NexusApp() {
                 ))}
               </select>
             </label>
+            <label className="mb-3 block text-sm">
+              Listening language
+              <select className="mt-1 w-full rounded-lg border border-line bg-bg px-2 py-2" value={lang} onChange={(e) => setLang(e.target.value)}>
+                <option value="en-US">English (US)</option>
+                <option value="en-GB">English (UK)</option>
+                <option value="es-ES">Spanish</option>
+                <option value="fr-FR">French</option>
+              </select>
+            </label>
             <p className="mb-3 text-xs leading-relaxed text-muted">
               Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini text answers only if QAI2 does not. Create image and Create video are a separate studio and do not use QAI. Say "remember that …" to save a fact.
               {facts.length ? ` ${facts.length} facts saved.` : ""}
@@ -1444,7 +1337,7 @@ export function NexusApp() {
               onClick={() => {
                 setMessages([]);
                 liveRef.current = null;
-                localStorage.removeItem(HISTORY);
+                localStorage.removeItem(scoped(HISTORY));
                 setSettings(false);
                 ping("Chat cleared");
               }}
@@ -1517,20 +1410,25 @@ export function NexusApp() {
               setText("");
               setFaceStatus("Speaking · Q-Link");
               void (async () => {
+                const idNow = currentId();
                 const out = await askChamber({
                   data: {
                     messages: [{ role: "user", content: heard }],
                     lane: "house",
                     mode: "fast",
                     fallback,
-                    extra: "You are speaking face to face as Q, male humanoid on QAI2. Keep the spoken answer under 90 words unless asked for detail.",
+                    extra: "You are speaking face to face as Q. Keep the spoken answer under 90 words unless asked for detail.",
                     connectors: savedConnectors(),
+                    nexusCode: idNow.code,
+                    nexusSecret: idNow.secret,
                   },
                 });
                 const said = out.ok ? out.text : "I am here.";
+                const meta = out.ok && out.qlink ? "QAI2 v21 · Q-Link consulted" : "QAI2 v21 · Q-Link";
+                if (out.ok && out.qlink) setBank((b) => addFact(b || loadBank(idNow.code), "Q-Link consulted."));
                 setFaceLog(said);
-                speakAsQ(said);
-                setMessages((m) => [...m, { id: uid(), role: "user", content: heard }, { id: uid(), role: "assistant", content: said, meta: "QAI2 v21 · Q-Link" }]);
+                await speakAsQ(said);
+                setMessages((m) => [...m, { id: uid(), role: "user", content: heard }, { id: uid(), role: "assistant", content: said, meta }]);
               })();
             }}
           >
@@ -1560,9 +1458,9 @@ export function NexusApp() {
         <Panel title="Vector memory bank" onClose={() => setMemoryOpen(false)}>
           <div className="space-y-3 text-sm">
             <div className="rounded-lg border border-line bg-bg px-3 py-2 font-mono text-[12px] text-muted">
-              <div>Code: <span className="text-fg">{(bank || loadBank()).personCode}</span></div>
+              <div>Nexus number: <span className="text-fg">{(bank || loadBank(currentId().code)).nexusNumber}</span></div>
               <div>
-                Slot: <span className="text-accent">{(bank || loadBank()).slot}</span> · {(bank || loadBank()).facts.length} facts · {(bank || loadBank()).entries.length} notes ·{" "}
+                Nexus number: <span className="text-accent">{(bank || loadBank(currentId().code)).nexusNumber}</span> · {(bank || loadBank(currentId().code)).facts.length} facts · {(bank || loadBank(currentId().code)).entries.length} notes ·{" "}
                 <span className="text-accent">{(bank || loadBank()).vectors?.length || 0}</span> vectors (dim 256)
               </div>
             </div>
@@ -1788,14 +1686,16 @@ export function NexusApp() {
                 className="w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm"
               />
               <div className="flex flex-wrap gap-2">
-                <a
-                  className="rounded-lg border border-line px-3 py-2 text-xs"
-                  href={connectorById(focusId)?.signIn}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {connectorById(focusId)?.signInLabel || "Open sign-in"}
-                </a>
+                {connectorById(focusId)?.signIn ? (
+                  <a
+                    className="rounded-lg border border-line px-3 py-2 text-xs"
+                    href={connectorById(focusId)?.signIn}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {connectorById(focusId)?.signInLabel || "Open sign-in"}
+                  </a>
+                ) : null}
                 <button
                   type="button"
                   disabled={connectBusy}
@@ -1811,9 +1711,9 @@ export function NexusApp() {
                         setConnectNote(out.error);
                         return;
                       }
-                      const bag = load<Record<string, { key: string; extra: string }>>(KEYS, {});
+                      const bag = load<Record<string, { key: string; extra: string }>>(scoped(KEYS), {});
                       bag[item.id] = { key: keyDraft, extra: extraDraft };
-                      localStorage.setItem(KEYS, JSON.stringify(bag));
+                      localStorage.setItem(scoped(KEYS), JSON.stringify(bag));
                       setSavedIds((ids) => [...new Set([...ids, item.id])]);
                       setKeyDraft("");
                       setConnectNote(out.detail + ". Saved on this device.");
@@ -1827,9 +1727,9 @@ export function NexusApp() {
                     type="button"
                     className="rounded-lg border border-line px-3 py-2 text-xs"
                     onClick={() => {
-                      const bag = load<Record<string, { key: string }>>(KEYS, {});
+                      const bag = load<Record<string, { key: string }>>(scoped(KEYS), {});
                       delete bag[focusId];
-                      localStorage.setItem(KEYS, JSON.stringify(bag));
+                      localStorage.setItem(scoped(KEYS), JSON.stringify(bag));
                       setSavedIds((ids) => ids.filter((id) => id !== focusId));
                       setConnectNote("Removed from this browser.");
                     }}

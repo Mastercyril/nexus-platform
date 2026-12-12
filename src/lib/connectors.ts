@@ -132,9 +132,9 @@ export const CONNECTORS: Connector[] = [
     id: "puter",
     name: "Chamber Cloud",
     keyLabel: "API token",
-    signIn: "https://puter.com",
-    signInLabel: "Open Chamber Cloud sign-in",
-    hint: "Optional Chamber Cloud token for secondary deep and media workers. House chat stays on QAI2.",
+    signIn: "",
+    signInLabel: "Token stays in this browser",
+    hint: "Optional token for a secondary worker. House chat stays on QAI2.",
   },
 ];
 

@@ -50,10 +50,9 @@ export function pickIndex(n: number) {
   return Math.min(n - 1, Math.floor(unitInterval() * n));
 }
 
-/** About two hours, swung by the generator: 100 to 140 minutes. */
+/** Evolve runs every 3 hours. Jitter lives in src/lib/qlink/wake.ts. */
 export function twoHourDelay() {
-  const minutes = 120 + pickIndex(41) - 20;
-  return minutes * 60 * 1000;
+  return 3 * 60 * 60 * 1000;
 }
 
 /** First open only, so the browser version actually comes online this session. */
