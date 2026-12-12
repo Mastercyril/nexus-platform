@@ -40,7 +40,7 @@ export async function handlePrivateRecord(
   try {
     loaded = await loadRecord(io, code, secret);
   } catch (err) {
-    if (isStoreUnavailable(err)) return { status: 503, body: { ok: false, error: "memory storage unavailable" } };
+    if (isStoreUnavailable(err)) return { status: 503, body: { ok: false, error: "memory storage unavailable", reason: String((err as Error).message).slice(0, 80) } };
     throw err;
   }
   if (!loaded.record) return { status: loaded.status, body: { ok: false } };
@@ -66,7 +66,7 @@ export async function handlePrivateRecord(
   try {
     await saveRecord(io, code, record);
   } catch (err) {
-    if (isStoreUnavailable(err)) return { status: 503, body: { ok: false, error: "memory storage unavailable" } };
+    if (isStoreUnavailable(err)) return { status: 503, body: { ok: false, error: "memory storage unavailable", reason: String((err as Error).message).slice(0, 80) } };
     throw err;
   }
   if (kind === "evolve") return { status: 200, body: { ok: true, saved: true, count: record.evolve.length } };

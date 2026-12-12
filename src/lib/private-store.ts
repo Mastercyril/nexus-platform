@@ -152,7 +152,16 @@ async function blobPutRaw(pathname: string, record: PrivateRecord) {
     body: JSON.stringify(record),
     signal: AbortSignal.timeout(20000),
   });
-  if (!res.ok) throw new StoreUnavailable(`storage refused the write (${res.status})`);
+  if (!res.ok) {
+    let code = "";
+    try {
+      const body = (await res.json()) as { error?: { code?: string } };
+      code = String(body?.error?.code || "").replace(/[^a-z0-9_]/gi, "").slice(0, 40);
+    } catch {
+      /* body is optional */
+    }
+    throw new StoreUnavailable(`storage refused the write (${res.status}${code ? " " + code : ""})`);
+  }
 }
 
 export function blobStore(): StoreIO {
