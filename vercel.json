@@ -83,5 +83,23 @@
       "path": "/api/tasks?op=run",
       "schedule": "0 14 * * *"
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/connector/info",
+      "destination": "/api/studio?op=connector-info"
+    },
+    {
+      "source": "/api/connector/logs",
+      "destination": "/api/studio?op=connector-logs"
+    },
+    {
+      "source": "/api/sparklink/keys",
+      "destination": "/api/studio?op=sparklink-keys"
+    },
+    {
+      "source": "/api/sparklink/logs",
+      "destination": "/api/studio?op=sparklink-logs"
+    }
   ]
 }

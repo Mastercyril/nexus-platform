@@ -1,4 +1,5 @@
 import { validateAttachments, type ChatAttachment } from "./chat-attachments";
+import { calculatorBrief, citeSimulation } from "./quantum/chat-hook.js";
 import { createServerFn } from "@tanstack/react-start";
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
@@ -90,7 +91,20 @@ export const askChamber = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     const { chamberChat } = await import("./chamber.server");
-    return chamberChat(data);
+    const last = [...data.messages].reverse().find((m) => m.role === "user");
+    const brief = last ? calculatorBrief(last.content) : "";
+    const extra = brief
+      ? [
+          data.extra,
+          "LOCAL CALCULATOR. Cite the statevector probabilities and counts exactly. Do not replace them. Formula lines are formulas. Write the circuit as OpenQASM 2 if you show one. You remain QAI2.",
+          brief,
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      : data.extra;
+    const out = await chamberChat(brief ? { ...data, extra } : data);
+    if (out.ok && out.text) return { ...out, text: citeSimulation(out.text, last?.content || "") };
+    return out;
   });
 
 export const readSite = createServerFn({ method: "POST" })
