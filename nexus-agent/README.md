@@ -31,6 +31,8 @@ Set these on the **Nexus Agent** project:
 | `QAI2_API_URL` | No | Alias of `QAI2_BASE` when that one is unset. |
 | `QAI2_MODEL` | No | Defaults to `josephdougherty483/qai2`. |
 | `OLLAMA_MODEL` | No | Alias of `QAI2_MODEL`. |
+| `QAI2_TIMEOUT_MS` | No | Per-request wait for QAI2. Defaults to 150000 so a cold Modal host can wake. |
+| `QAI2_BUDGET_MS` | No | Total time spent on QAI2 before trying Gemini. Defaults to 240000. |
 | `NEXUS_API_KEY` | No | Bearer sent to the Ollama host when the host requires one. |
 | `GEMINI_API_KEY` | For backup | Used only after QAI2 fails. `GOOGLE_API_KEY` is accepted as an alias. |
 | `GEMINI_MODEL` | No | Defaults to `gemini-3.5-flash-lite`. Retired ids are ignored. Temperature is never sent. |

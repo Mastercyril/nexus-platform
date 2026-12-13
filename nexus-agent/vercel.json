@@ -6,7 +6,7 @@
   "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
   "crons": [{ "path": "/api/run-due", "schedule": "0 14 * * *" }],
   "functions": {
-    "api/run-due.mjs": { "maxDuration": 60 },
-    "api/tasks.mjs": { "maxDuration": 60 }
+    "api/run-due.mjs": { "maxDuration": 300 },
+    "api/tasks.mjs": { "maxDuration": 300 }
   }
 }
