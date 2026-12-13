@@ -389,7 +389,7 @@ export async function runTask(storage, userId, taskId, deps) {
   if (!deps.force && task.runningUntil && new Date(task.runningUntil).getTime() > now.getTime()) {
     throw httpError(409, "Task is already running");
   }
-  task.runningUntil = new Date(now.getTime() + 120000).toISOString();
+  task.runningUntil = new Date(now.getTime() + 300000).toISOString();
   await save(storage, userId, first);
 
   const agent = task.agentId ? first.agents.find((item) => item.id === task.agentId) || null : null;
@@ -442,6 +442,9 @@ export async function runTask(storage, userId, taskId, deps) {
 export async function runDue(storage, deps) {
   const now = deps.now();
   const budget = deps.budget ?? 8;
+  // Stop starting new tasks once this elapses so a slow model call still finishes
+  // inside the function limit. Tasks left over stay due for the next run.
+  const stopStartingAt = Date.now() + (deps.startWindowMs ?? 45000);
   const keys = await storage.list(USER_PREFIX);
   let ran = 0;
   let failed = 0;
@@ -453,7 +456,7 @@ export async function runDue(storage, deps) {
     assertOwns(userId, key);
     const state = await load(storage, userId);
     for (const task of state.tasks) {
-      if (ran + failed >= budget) {
+      if (ran + failed >= budget || (ran + failed > 0 && Date.now() > stopStartingAt)) {
         capped = true;
         return { ok: true, ran, failed, skipped, capped };
       }

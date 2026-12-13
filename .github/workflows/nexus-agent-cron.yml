@@ -24,8 +24,8 @@ jobs:
             echo "Set repository secrets NEXUS_AGENT_URL and CRON_SECRET."
             exit 1
           fi
-          url="${NEXUS_AGENT_URL%/}/api/tasks?op=run"
-          curl --fail-with-body --silent --show-error --max-time 120 \
+          url="${NEXUS_AGENT_URL%/}/api/run-due"
+          curl --fail-with-body --silent --show-error --max-time 290 \
             -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
