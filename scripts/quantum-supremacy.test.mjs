@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { histogram } from "../public/quantum/composer.js";
+import { readQuantumFile, READER_UNAVAILABLE } from "../api/_lib/quantum-read.mjs";
 import {
   linearXeb,
   mixNoise,
@@ -77,6 +78,16 @@ test("uniform noise drives Linear XEB to zero and the fallback names no vendor",
   const note = readerFallback("notes.pdf");
   assert.match(note, /stayed on this device/);
   assert.doesNotMatch(note, /puter|tavus|gemini|claude|gpt|401|402|failed to fetch/i);
+});
+
+test("a missing reader key does not surface a status code", async (t) => {
+  if (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GEMINI_MEDIA_API_KEY) {
+    return t.skip();
+  }
+  const out = await readQuantumFile({ name: "notes.txt", text: "H on qubit 0." });
+  assert.equal(out.ok, false);
+  assert.equal(out.error, READER_UNAVAILABLE);
+  assert.doesNotMatch(JSON.stringify(out), /401|402|failed to fetch|gemini|puter|tavus/i);
 });
 
 test("random circuits stay inside the qubit grid", () => {

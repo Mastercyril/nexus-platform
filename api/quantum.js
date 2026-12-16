@@ -9,6 +9,7 @@
  *   status     – job status by id
  *   result     – job result by id
  *   usage      – instance usage (optional)
+ *   read       – explain an uploaded file; no IBM key, always a clean JSON body
  *
  * Auth (in order of preference):
  *   1. Body: { apiKey, crn }
@@ -17,6 +18,8 @@
  *
  * Never logs the raw API key. Bearer tokens are short-lived (~1h).
  */
+
+import { readQuantumFile } from "./_lib/quantum-read.mjs";
 
 const IAM_URL = "https://iam.cloud.ibm.com/identity/token";
 const Q_BASE = (process.env.IBM_QUANTUM_BASE || "https://quantum.cloud.ibm.com/api/v1").replace(/\/$/, "");
@@ -208,6 +211,10 @@ export default async function handler(req, res) {
   const op = (body.op || url.searchParams.get("op") || "backends").toLowerCase();
 
   try {
+    if (op === "read") {
+      return send(res, 200, await readQuantumFile(body));
+    }
+
     const { apiKey, crn } = pickCreds(req, body);
 
     if (op === "token" || op === "auth") {

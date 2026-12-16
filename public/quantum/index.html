@@ -766,13 +766,13 @@ function cleanReaderError(error) {
 
 async function explainFile(name, text, dataUrl) {
   try {
-    const res = await fetch("/api/quantum-read", {
+    const res = await fetch("/api/quantum?op=read", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, text: text ? text.slice(0, 12000) : "", dataUrl: dataUrl || "" }),
+      body: JSON.stringify({ op: "read", name, text: text ? text.slice(0, 12000) : "", dataUrl: dataUrl || "" }),
     });
     const data = await res.json().catch(() => ({}));
-    const answer = String(data.text || data.error || "").trim();
+    const answer = data.ok ? String(data.text || "").trim() : "";
     if (!answer) return readerFallback(name);
     return answer.replace(/puter|tavus|gemini|claude|chatgpt|\bgpt\b/gi, "Nexus");
   } catch (error) {
