@@ -1,83 +1,130 @@
 /**
- * Deep Assist auto picker for the free browser lane.
- * Chooses a model by what the user asked, with no model call and no network.
- * Lightest model first so each visitor's free monthly allowance lasts.
- * Display names stay 13th Chamber. Model ids are internal.
+ * Deep Assist routes from the live chamber pages.
+ * Q Genesis Unified: https://13thchamberinc.puter.site (default)
+ * Optional extra: https://chamber.puter.site (404 as of 2026-12-16)
+ * Research desk: https://argon.puter.site
+ * Display names stay 13th Chamber. Model ids stay internal.
  */
 
-export type AssistKind = "chat" | "code" | "logic" | "research" | "vision";
+export type AssistKind = "chat" | "code" | "logic" | "research" | "vision" | "creative";
 
 export type AssistPick = {
   kind: AssistKind;
-  /** Shown to the user. */
   label: string;
-  /** Tried in order; stops at the first that answers. */
   models: string[];
+  tool?: string;
 };
+
+export const GENESIS_SOURCE = "https://13thchamberinc.puter.site";
+export const CHAMBER_SOURCE = "https://chamber.puter.site";
+export const ARGON_SOURCE = "https://argon.puter.site";
+
+/** Model menu from Q Genesis Unified on 2026-12-16. */
+export const GENESIS_MODELS = ["gpt-5-nano", "gpt-4o-mini", "claude-sonnet-4", "google/gemini-2.5-flash", "grok-beta"] as const;
+
+/** Tool names from the research desk on 2026-12-16. */
+export const ARGON_TOOLS = ["argon_delegate", "argon_compress", "argon_code", "argon_reason", "argon_research"] as const;
 
 const CODE = /\b(code|function|bug|debug|refactor|compile|script|regex|sql|typescript|python|javascript|c#|c\+\+|unity|unreal|api|stack ?trace|error:)\b|```/i;
-const LOGIC = /\b(math|solve|prove|equation|calculate|logic|probability|derive|step by step|why does|trade-?off)\b|[0-9]\s*[-+*/^=]\s*[0-9]/i;
-const RESEARCH = /\b(research|compare|analy[sz]e|summari[sz]e|report|strategy|plan|pros and cons|deep dive|literature)\b/i;
+const LOGIC = /\b(math|solve|prove|equation|calculate|logic|probability|derive|quantum|qubit|qasm|step by step|why does|trade-?off)\b|[0-9]\s*[-+*/^=]\s*[0-9]/i;
+const RESEARCH = /\b(research|compare|analy[sz]e|summari[sz]e|report|strategy|plan|pros and cons|deep dive|literature|web|cite|source)\b/i;
+const CREATIVE = /\b(story|poem|song|fiction|imagine|character|scene|storyboard|write a)\b/i;
 
-/**
- * Ids checked against the live catalog on 2026-12-09.
- * Short names are what the picker suggests; the qualified id is the live catalog entry
- * used when a short name is rejected.
- */
-const SAFE_MODEL = "google:google/gemini-3.5-flash-lite";
-const MODELS: Record<AssistKind, string[]> = {
-  chat: ["gemini-3.8-flash", "google:google/gemini-3.8-flash", SAFE_MODEL],
-  code: ["gpt-6.1-sol", "openai:openai/gpt-6.1-sol", "moonshotai:moonshotai/kimi-k2.7-code", SAFE_MODEL],
-  logic: ["claude-opus-5", "anthropic:anthropic/claude-opus-5", "anthropic:anthropic/claude-opus-5-5", SAFE_MODEL],
-  research: [SAFE_MODEL],
-  vision: ["google:google/gemini-3.8-flash", "infron:deepseek/deepseek-v4-flash-vision-exp", "openrouter:qwen/qwen3-vl-8b-instruct", SAFE_MODEL],
+const LABELS: Record<AssistKind, string> = {
+  chat: "Chamber Fast",
+  code: "Chamber Code",
+  logic: "Chamber Logic",
+  research: "Chamber Research",
+  vision: "Chamber Vision",
+  creative: "Chamber Creative",
 };
+
+const ORDER: Record<AssistKind, string[]> = {
+  chat: ["gpt-5-nano", "gpt-4o-mini", "grok-beta", "claude-sonnet-4"],
+  code: ["claude-sonnet-4", "gpt-5-nano", "gpt-4o-mini", "grok-beta"],
+  logic: ["claude-sonnet-4", "gpt-5-nano", "grok-beta", "gpt-4o-mini"],
+  research: ["gpt-5-nano", "claude-sonnet-4", "grok-beta", "gpt-4o-mini"],
+  vision: ["gpt-4o-mini", "gpt-5-nano", "claude-sonnet-4"],
+  creative: ["grok-beta", "gpt-5-nano", "claude-sonnet-4", "gpt-4o-mini"],
+};
+
+const TOOL: Partial<Record<AssistKind, string>> = {
+  code: "argon_code",
+  logic: "argon_reason",
+  research: "argon_research",
+  creative: "argon_delegate",
+  chat: "argon_delegate",
+};
+
+export type DeepStep = { via: "argon" } | { via: "puter"; model: string } | { via: "qai2" } | { via: "gemini" };
+
+export function catalogSources(extra = ""): string[] {
+  const sources = [GENESIS_SOURCE];
+  const optional = (extra || CHAMBER_SOURCE).trim();
+  if (optional && optional !== GENESIS_SOURCE) sources.push(optional);
+  sources.push(ARGON_SOURCE);
+  return sources;
+}
+
+/** Pull model ids and tool names out of a chamber page or its script. */
+export function modelsFromSource(source: string): { models: string[]; tools: string[] } {
+  const models: string[] = [];
+  const tools: string[] = [];
+  const option = /<option[^>]*value=["']([^"']+)["']/gi;
+  let match: RegExpExecArray | null;
+  while ((match = option.exec(source))) {
+    const id = match[1].trim();
+    if (id && !id.startsWith("http") && !models.includes(id)) models.push(id);
+  }
+  for (const id of GENESIS_MODELS) {
+    if (source.includes(id) && !models.includes(id)) models.push(id);
+  }
+  for (const tool of ARGON_TOOLS) {
+    if (source.includes(tool) && !tools.includes(tool)) tools.push(tool);
+  }
+  return { models, tools };
+}
 
 function modelList(kind: AssistKind) {
   const out: string[] = [];
-  for (const model of MODELS[kind]) {
-    if (model && !out.includes(model)) out.push(model);
+  for (const model of ORDER[kind]) {
+    if (!out.includes(model)) out.push(model);
   }
-  if (!out.includes(SAFE_MODEL)) out.push(SAFE_MODEL);
   return out;
 }
 
 export function pickAssist(prompt: string, opts: { hasImage?: boolean } = {}): AssistPick {
   const q = prompt || "";
-  if (opts.hasImage) return { kind: "vision", label: "Chamber Vision", models: modelList("vision") };
-  if (CODE.test(q)) return { kind: "code", label: "Chamber Code", models: modelList("code") };
-  if (LOGIC.test(q)) return { kind: "logic", label: "Chamber Logic", models: modelList("logic") };
-  if (RESEARCH.test(q) || q.length > 600) return { kind: "research", label: "Deep Research", models: modelList("research") };
-  return { kind: "chat", label: "Chamber Fast", models: modelList("chat") };
+  const kind: AssistKind = opts.hasImage
+    ? "vision"
+    : CODE.test(q)
+      ? "code"
+      : RESEARCH.test(q) || q.length > 600
+        ? "research"
+        : LOGIC.test(q)
+          ? "logic"
+          : CREATIVE.test(q)
+            ? "creative"
+            : "chat";
+  return { kind, label: LABELS[kind], models: modelList(kind), tool: TOOL[kind] };
 }
 
-export type DeepStep =
-  | { via: "argon" }
-  | { via: "puter"; model: string }
-  | { via: "qai2" }
-  | { via: "gemini" };
-
-/** Server deep mode: Argon MCP, then QAI2, then Gemini. */
-export function serverDeepOrder(): Array<"argon" | "qai2" | "gemini"> {
-  return ["argon", "qai2", "gemini"];
+/** Server order after the visitor lane: owner token models, research tool, QAI2, backup. */
+export function serverDeepOrder(): Array<"puter" | "argon" | "qai2" | "gemini"> {
+  return ["puter", "argon", "qai2", "gemini"];
 }
 
-/**
- * Research starts at Argon. Other Deep Assist tasks try the browser models first,
- * then the same QAI2 → Gemini backup.
- */
 export function assistSteps(prompt: string, opts: { hasImage?: boolean } = {}): { pick: AssistPick; steps: DeepStep[] } {
   const pick = pickAssist(prompt, opts);
-  if (pick.kind === "research") {
-    return { pick, steps: [{ via: "argon" }, { via: "qai2" }, { via: "gemini" }] };
-  }
-  return {
-    pick,
-    steps: [...pick.models.map((model) => ({ via: "puter" as const, model })), { via: "qai2" }, { via: "gemini" }],
-  };
+  const steps: DeepStep[] = [
+    ...pick.models.map((model) => ({ via: "puter" as const, model })),
+    ...(pick.tool ? [{ via: "argon" as const }] : []),
+    { via: "qai2" },
+    { via: "gemini" },
+  ];
+  return { pick, steps };
 }
 
-/** True when the host rejected the model id and another id should be tried. */
 export function isRejectedModel(message: string) {
   return /not found|unknown model|invalid model|no such model|does not exist|unsupported model|model.{0,40}rejected|rejected.{0,40}model|is not available/i.test(message || "");
 }

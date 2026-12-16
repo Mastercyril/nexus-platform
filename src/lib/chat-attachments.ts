@@ -4,7 +4,7 @@ export const MAX_ATTACHMENTS = 6;
 export const MAX_ATTACHMENT_PAYLOAD = 3_000_000;
 export const MAX_TEXT_LENGTH = 60_000;
 export const ATTACHMENT_ACCEPT =
-  '.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.py,.html,.css,.xml,.yaml,.yml,.qasm,.log,.pdf,.zip,image/jpeg,image/png,image/webp,application/zip';
+  '.txt,.md,.json,.csv,.js,.ts,.tsx,.jsx,.py,.html,.css,.xml,.yaml,.yml,.qasm,.log,.pdf,.zip,image/jpeg,image/png,image/webp,application/zip,audio/mpeg,audio/wav,audio/webm,video/mp4,video/webm';
 const TEXT_EXTENSION = /\.(txt|md|json|csv|js|ts|tsx|jsx|py|html|css|xml|yaml|yml|qasm|log)$/i;
 const BINARY_TYPES = [
   'image/jpeg',
@@ -13,6 +13,11 @@ const BINARY_TYPES = [
   'application/pdf',
   'application/zip',
   'application/x-zip-compressed',
+  'audio/mpeg',
+  'audio/wav',
+  'audio/webm',
+  'video/mp4',
+  'video/webm',
 ];
 
 export function validateAttachments(value: unknown): ChatAttachment[] {
@@ -115,7 +120,16 @@ export async function prepareAttachment(file: File): Promise<ChatAttachment> {
       text: `ZIP archive ${file.name} (extracted text members):\n\n${texts.join('\n\n')}`.slice(0, MAX_TEXT_LENGTH),
     };
   } else {
-    throw new Error(`${file.name}: use a text/code file, PDF, JPEG, PNG, WebP, or ZIP of text/code.`);
+    if (['audio/mpeg', 'audio/wav', 'audio/webm', 'video/mp4', 'video/webm'].includes(file.type) || /\.(mp3|wav|webm|mp4)$/i.test(file.name)) {
+      if (file.size > 1_500_000) throw new Error(`${file.name}: keep audio and video under 1.5 MB.`);
+      const mime = file.type || (/\.mp4$/i.test(file.name) ? 'video/mp4' : /\.mp3$/i.test(file.name) ? 'audio/mpeg' : 'application/octet-stream');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      out = { name: file.name, mimeType: mime.startsWith('audio/') || mime.startsWith('video/') ? mime : 'video/webm', dataUrl: `data:${mime};base64,${btoa(binary)}` };
+      return validateAttachments([out])[0];
+    }
+    throw new Error(`${file.name}: use a text/code file, PDF, photo, short audio, short video, or ZIP of text/code.`);
   }
   return validateAttachments([out])[0];
 }

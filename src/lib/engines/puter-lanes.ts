@@ -181,6 +181,13 @@ export async function runFableLane(prompt: string, signal?: AbortSignal) {
   return nexusxoChat(FABLE_MODELS, prompt, "puter-fable", signal);
 }
 
+/** Owner-token lane. Model ids stay internal. */
+export async function runWorkerModels(prompt: string, models: string[], signal?: AbortSignal) {
+  const list = models.map((model) => model.trim()).filter(Boolean).slice(0, 6);
+  if (!list.length) throw new Error("Deep Assist worker is not configured");
+  return nexusxoChat(list, prompt, "puter-fable", signal);
+}
+
 export async function runCarbonLane(prompt: string, signal?: AbortSignal) {
   return nexusxoChat(CARBON_MODELS, prompt, "chamber-carbon", signal);
 }

@@ -11,7 +11,7 @@ export function publicHealth(env: Record<string, string | undefined> = {}) {
   return {
     ok: true as const,
     name: "Nexus",
-    version: "21.2.1",
+    version: "21.3.0",
     primary: "QAI2",
     qai2_configured: Boolean(env.QAI2_API_URL || env.QAI2_BASE || env.OLLAMA_HOST),
     backup_configured: gemini,

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-type Kind = "once" | "hourly" | "daily" | "weekly" | "cron";
+type Kind = "once" | "interval" | "hourly" | "daily" | "weekly" | "monthly" | "cron";
 type CatalogItem = {
   id: string;
   name: string;
@@ -24,6 +24,10 @@ type Schedule = {
   weekday: number;
   cron: string;
   onceAt: string | null;
+  every?: number;
+  unit?: string;
+  monthDay?: number;
+  weekdays?: number[];
 };
 type Task = {
   id: string;
@@ -74,6 +78,8 @@ function pad(value: number): string {
 
 function describe(task: Task): string {
   const schedule = task.schedule;
+  if (schedule.kind === "interval") return `Every ${schedule.every || 1} ${schedule.unit || "hours"}`;
+  if (schedule.kind === "monthly") return `Monthly day ${schedule.monthDay || 1}`;
   if (schedule.kind === "hourly") return "Hourly";
   if (schedule.kind === "daily") return `Daily ${pad(schedule.hour)}:${pad(schedule.minute)} UTC`;
   if (schedule.kind === "weekly") return `${DAYS[schedule.weekday]} ${pad(schedule.hour)}:${pad(schedule.minute)} UTC`;
@@ -178,6 +184,10 @@ export function App() {
   const [weekday, setWeekday] = useState(1);
   const [cron, setCron] = useState("0 14 * * 1");
   const [onceAt, setOnceAt] = useState("");
+  const [everyN, setEveryN] = useState(2);
+  const [everyUnit, setEveryUnit] = useState<"hours" | "minutes">("hours");
+  const [monthDay, setMonthDay] = useState(1);
+  const [weekdays, setWeekdays] = useState<number[]>([1]);
   const [taskConnectors, setTaskConnectors] = useState<string[]>([]);
   const [taskExtras, setTaskExtras] = useState<Record<string, string>>({});
   const [taskSecrets, setTaskSecrets] = useState<Record<string, string>>({});
@@ -256,6 +266,10 @@ export function App() {
     setWeekday(task?.schedule.weekday ?? 1);
     setCron(task?.schedule.cron || "0 14 * * 1");
     setOnceAt(task?.schedule.onceAt ? task.schedule.onceAt.slice(0, 16) : "");
+    setEveryN(task?.schedule.every || 2);
+    setEveryUnit(task?.schedule.unit === "minutes" ? "minutes" : "hours");
+    setMonthDay(task?.schedule.monthDay || 1);
+    setWeekdays(task?.schedule.weekdays?.length ? task.schedule.weekdays : [task?.schedule.weekday ?? 1]);
     setTaskConnectors(task?.connectorIds || []);
     setTaskExtras(Object.fromEntries((task?.connectors || []).map((item) => [item.id, item.extra])));
     setTaskSecrets({});
@@ -274,6 +288,10 @@ export function App() {
         weekday,
         cron,
         onceAt: kind === "once" && onceAt ? `${onceAt}:00.000Z` : null,
+        every: everyN,
+        unit: everyUnit,
+        monthDay,
+        weekdays: kind === "weekly" ? weekdays : [],
       },
     };
   }
@@ -459,24 +477,54 @@ export function App() {
               <label>
                 Schedule
                 <select value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
-                  <option value="once">Once</option>
+                  <option value="once">Once at a time</option>
+                  <option value="interval">Every N minutes or hours</option>
                   <option value="hourly">Hourly</option>
-                  <option value="daily">Daily</option>
+                  <option value="daily">Daily at a time</option>
                   <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
                   <option value="cron">Custom cron</option>
                 </select>
               </label>
-              {kind === "weekly" ? (
+              {kind === "interval" ? (
+                <>
+                  <label>
+                    Every
+                    <input type="number" min={1} max={1440} value={everyN} onChange={(event) => setEveryN(Number(event.target.value) || 1)} />
+                  </label>
+                  <label>
+                    Unit
+                    <select value={everyUnit} onChange={(event) => setEveryUnit(event.target.value === "minutes" ? "minutes" : "hours")}>
+                      <option value="minutes">minutes</option>
+                      <option value="hours">hours</option>
+                    </select>
+                  </label>
+                </>
+              ) : null}
+              {kind === "monthly" ? (
                 <label>
-                  Weekday
-                  <select value={weekday} onChange={(event) => setWeekday(Number(event.target.value))}>
-                    {DAYS.map((day, index) => (
-                      <option key={day} value={index}>
-                        {day}
-                      </option>
-                    ))}
-                  </select>
+                  Day of month
+                  <input type="number" min={1} max={28} value={monthDay} onChange={(event) => setMonthDay(Number(event.target.value) || 1)} />
                 </label>
+              ) : null}
+              {kind === "weekly" ? (
+                <fieldset className="stack">
+                  <legend>Days</legend>
+                  {DAYS.map((day, index) => (
+                    <label key={day}>
+                      <input
+                        type="checkbox"
+                        checked={weekdays.includes(index)}
+                        onChange={() =>
+                          setWeekdays((current) =>
+                            current.includes(index) ? current.filter((n) => n !== index) : [...current, index].sort(),
+                          )
+                        }
+                      />
+                      {day}
+                    </label>
+                  ))}
+                </fieldset>
               ) : null}
               {kind === "daily" || kind === "weekly" ? (
                 <>

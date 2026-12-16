@@ -1,9 +1,11 @@
 import { ATTACHMENT_ACCEPT, prepareAttachment, validateAttachments, type ChatAttachment } from "@/lib/chat-attachments";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ImagePlus, Mic, Settings, Square, Video, X } from "lucide-react";
-import { askChamber, probeKey, readSite, workSite } from "@/lib/chamber.functions";
+import { askChamber, planClip, probeKey, readSite, workSite } from "@/lib/chamber.functions";
 import { freeClip, freeImage } from "@/lib/local-studio";
+import { cloudClip, cloudPicture, cloudRead } from "@/lib/studio-cloud";
 import { askBackup } from "@/lib/astra-bridge";
+import { visitorChat, visitorSignedIn } from "@/lib/visitor-lane";
 import { pickAssist } from "@/lib/deep-assist-pick";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
@@ -44,6 +46,7 @@ const FACTS = "facts";
 const HISTORY = "history";
 const SESSIONS = "sessions";
 const KEYS = "keys";
+const CONNECTORS_APP = String(import.meta.env.VITE_CONNECTORS_URL || "https://nexus-connectors.vercel.app").replace(/\/$/, "");
 
 type SchedTask = {
   id: string;
@@ -51,6 +54,9 @@ type SchedTask = {
   schedule: string;
   enabled?: boolean;
   deleted?: boolean;
+  every?: number;
+  unit?: string;
+  nextRunAt?: string | null;
   lastRunAt?: string | null;
   lastStatus?: string | null;
   lastPreview?: string | null;
@@ -58,13 +64,10 @@ type SchedTask = {
 
 function taskDue(task: SchedTask, now = Date.now()) {
   if (!task || task.enabled === false || task.deleted) return false;
+  if (task.nextRunAt) return new Date(task.nextRunAt).getTime() <= now;
   if (task.schedule === "once") return !task.lastRunAt;
   if (!task.lastRunAt) return true;
-  const ms = now - new Date(task.lastRunAt).getTime();
-  if (task.schedule === "hourly") return ms >= 55 * 60 * 1000;
-  if (task.schedule === "weekly") return ms >= 6.5 * 24 * 60 * 60 * 1000;
-  if (task.schedule === "monthly") return ms >= 28 * 24 * 60 * 60 * 1000;
-  return ms >= 23 * 60 * 60 * 1000;
+  return now - new Date(task.lastRunAt).getTime() >= 23 * 60 * 60 * 1000;
 }
 const MODE_HINT: Record<RouteMode, string> = {
   fast: "",
@@ -114,8 +117,6 @@ export function NexusApp() {
   const [mode, setMode] = useState<RouteMode>("fast");
   const [route, setRoute] = useState<SRoute>(() => sroute("QAI2 v21 Nexus"));
   const [menu, setMenu] = useState(false);
-  const [studioAsk, setStudioAsk] = useState<null | "image" | "video">(null);
-  const [studioDraft, setStudioDraft] = useState("");
   const [studioBusy, setStudioBusy] = useState(false);
   const studioRunning = useRef(false);
   const [plan, setPlan] = useState<TaskStep[] | null>(null);
@@ -125,7 +126,6 @@ export function NexusApp() {
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const camVideoRef = useRef<HTMLVideoElement | null>(null);
-  const studioDialogRef = useRef<HTMLDialogElement | null>(null);
   const camStreamRef = useRef<MediaStream | null>(null);
   const [wakeLeft, setWakeLeft] = useState(0);
   const [faceStatus, setFaceStatus] = useState("Q-Link · hear, route, speak");
@@ -152,9 +152,17 @@ export function NexusApp() {
   const [connectNote, setConnectNote] = useState("");
   const [connectBusy, setConnectBusy] = useState(false);
   const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const [linkedAccounts, setLinkedAccounts] = useState<{ id: string; name: string; extra: string; hasKey: boolean }[]>([]);
   const [schedules, setSchedules] = useState<SchedTask[]>([]);
   const [schedTask, setSchedTask] = useState("");
-  const [schedEvery, setSchedEvery] = useState<"hourly" | "daily" | "weekly" | "monthly">("daily");
+  const [schedKind, setSchedKind] = useState<"once" | "interval" | "hourly" | "daily" | "weekly" | "monthly">("interval");
+  const [schedEveryN, setSchedEveryN] = useState(2);
+  const [schedUnit, setSchedUnit] = useState<"minutes" | "hours">("hours");
+  const [schedOnce, setSchedOnce] = useState("");
+  const [schedClock, setSchedClock] = useState("14:00");
+  const [schedDays, setSchedDays] = useState<number[]>([1]);
+  const [schedMonthDay, setSchedMonthDay] = useState(1);
+  const [schedEdit, setSchedEdit] = useState<string | null>(null);
   const [schedNote, setSchedNote] = useState("");
   const [schedBusy, setSchedBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -182,10 +190,6 @@ export function NexusApp() {
   }
 
   useEffect(() => {
-    if (studioAsk && !studioDialogRef.current?.open) studioDialogRef.current?.showModal();
-  }, [studioAsk]);
-
-  useEffect(() => {
     const p = load(scoped(PREFS), { speak: false, fallback: true, voice: "", lang: "en-US", assist: false, selfEvolve: true, mode: "fast" as RouteMode });
     setSelfEvolve(p.selfEvolve !== false);
     setSpeakOn(!!p.speak);
@@ -207,7 +211,6 @@ export function NexusApp() {
     const prompt = (q.get("prompt") || "").trim();
     const lane = q.get("lane");
     if (prompt && (studio === "image" || studio === "video")) {
-      setStudioDraft(prompt);
       if (studio === "video") void clip(prompt);
       else void draw(prompt);
     } else if (lane === "hydrogen" || lane === "carbon" || lane === "neon" || lane === "argon") {
@@ -411,7 +414,7 @@ export function NexusApp() {
 
   function savedConnectors() {
     const bag = load(scoped(KEYS), {} as Record<string, { key?: string; extra?: string }>);
-    return Object.entries(bag).flatMap(([id, value]) => {
+    const local = Object.entries(bag).flatMap(([id, value]) => {
       const item = connectorById(id);
       if (!item) return [];
       const extra = String(value?.extra || "").trim();
@@ -419,7 +422,28 @@ export function NexusApp() {
       if (!extra && !hasKey) return [];
       return [{ id, name: item.name, extra, hasKey }];
     });
+    const seen = new Set(local.map((row) => row.id));
+    return [...local, ...linkedAccounts.filter((row) => !seen.has(row.id))];
   }
+
+  useEffect(() => {
+    const key = scoped("nexus.linked.v1");
+    setLinkedAccounts(load(key, [] as { id: string; name: string; extra: string; hasKey: boolean }[]));
+    function onMessage(event: MessageEvent) {
+      const data = event.data as { type?: string; connectors?: { id?: string; name?: string; extra?: string; connected?: boolean }[] };
+      if (!data || data.type !== "nexus-connectors" || !Array.isArray(data.connectors)) return;
+      const rows = data.connectors.flatMap((row) => {
+        const id = String(row?.id || "").trim();
+        const name = String(row?.name || id).trim();
+        if (!id || !name) return [];
+        return [{ id, name, extra: String(row.extra || "").slice(0, 240), hasKey: Boolean(row.connected) }];
+      });
+      setLinkedAccounts(rows);
+      localStorage.setItem(key, JSON.stringify(rows));
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
 
   async function loadSchedules() {
     const res = await fetch("/api/tasks?op=list");
@@ -638,7 +662,41 @@ export function NexusApp() {
       .slice(-10)
       .map((m) => ({ role: m.role, content: m.content }));
     if (attached.length) history[history.length - 1] = { role: "user", content: q || "Analyze the attached files and photos. Summarize their contents and key findings." };
+    const pick = pickAssist(q || attached.map((f) => f.name).join(" "), { hasImage: attached.some((f) => Boolean(f.dataUrl)) });
+    const deepLane = lane !== "house" && lane !== "astra";
     try {
+      if (attached.some((f) => f.dataUrl) && visitorSignedIn() && !studioIntent(q)) {
+        const first = attached.find((f) => f.dataUrl);
+        const read = first?.dataUrl ? await cloudRead(first.dataUrl, first.mimeType) : null;
+        if (read && read.length > 12) {
+          setFiles([]);
+          const gate = scoreText(q || first?.name || "", read);
+          const reply: Msg = { id: uid(), role: "assistant", content: read, meta: `QAI2 v21 · Chamber Vision · SCORE ${gate.gate}` };
+          setMessages((m) => [...m, reply]);
+          rememberTurn("assistant", read);
+          return;
+        }
+      }
+      if (deepLane && visitorSignedIn()) {
+        try {
+          const text = await visitorChat(
+            [{ role: "system", content: "You are NEXUS for 13th Chamber LLC. Be direct and complete." }, ...history],
+            pick.models,
+          );
+          const b = { text };
+          if (ac.signal.aborted) throw new DOMException("Stopped", "AbortError");
+          setFiles([]);
+          const gate = scoreText(q, b.text);
+          const reply: Msg = { id: uid(), role: "assistant", content: b.text, meta: `QAI2 v21 · ${pick.label} · SCORE ${gate.gate}` };
+          setMessages((m) => [...m, reply]);
+          rememberTurn("assistant", b.text);
+          if (face) speakAsQ(b.text);
+          else speak(b.text);
+          return;
+        } catch (cloudError) {
+          if (ac.signal.aborted || (cloudError instanceof DOMException && cloudError.name === "AbortError")) throw cloudError;
+        }
+      }
       const idNow = currentId();
       const out = await askChamber({
         data: {
@@ -676,9 +734,7 @@ export function NexusApp() {
           ? "Cyril-QAI"
           : lane === "astra"
             ? "NEXUS Supreme"
-            : lane === "fable" || lane === "argon" || lane === "carbon" || lane === "hydrogen" || lane === "neon"
-              ? "Deep Assist"
-              : out.lane;
+            : pick.label;
       const qlink = Boolean((out as { qlink?: boolean }).qlink);
       if (qlink) setBank((b) => addFact(b || loadBank(currentId().code), "Q-Link consulted."));
       const meta = qlink
@@ -725,7 +781,7 @@ export function NexusApp() {
       }
       const rawMsg = stopped ? "Stopped." : e instanceof Error ? e.message : "Chamber engine is busy";
       const msg = /failed to fetch|network|abort|\b40[123]\b/i.test(rawMsg)
-        ? "QAI is still here. That turn did not leave the app. Try again, or use Picture and Video — those stay on this device."
+        ? "QAI is still here. That turn did not leave the app. Try again."
         : rawMsg;
       setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, meta: "QAI2 v21" }]);
     } finally {
@@ -743,47 +799,30 @@ export function NexusApp() {
     void runTurn(text, files);
   }
 
-  function askStudio(kind: "image" | "video") {
-    const prompt = (studioDraft || text).trim();
-    setMenu(false);
-    if (prompt) {
-      if (kind === "video") void clip(prompt);
-      else void draw(prompt);
-      return;
-    }
-    setStudioDraft("");
-    setStudioAsk(kind);
-  }
-
-  /** Image-only lane — never calls video models. */
+  /** Image lane. Chat intent calls this. There is no create button. */
   async function draw(promptRaw: string) {
     const prompt = (promptRaw || text || "").trim();
-    if (!prompt) {
-      setMenu(false);
-      setStudioDraft("");
-      setStudioAsk("image");
-      return;
-    }
+    if (!prompt) return;
     if (studioRunning.current) return;
     studioRunning.current = true;
     setMenu(false);
     setStudioBusy(true);
     setMessages((m) => [
       ...m,
-      { id: uid(), role: "user", lane: "studio", content: `Create image: ${prompt}` },
+      { id: uid(), role: "user", lane: "studio", content: `Picture: ${prompt}` },
     ]);
     try {
-      const url = await freeImage(prompt);
+      const cloud = await cloudPicture(prompt);
+      const url = cloud || (await freeImage(prompt));
       const reply: Msg = {
         id: uid(),
         lane: "studio",
         role: "assistant",
         content: `Drawn from: ${prompt}`,
-        meta: "Studio · image · free, on this device",
+        meta: cloud ? "Studio · picture" : "Studio · picture · on this device",
         image: url,
       };
       setMessages((m) => [...m, reply]);
-      setStudioDraft("");
     } catch (e) {
       const msg = studioMessage(e);
       setMessages((m) => [...m, { id: uid(), role: "assistant", content: msg, lane: "studio", meta: "Studio · image" }]);
@@ -805,24 +844,28 @@ export function NexusApp() {
   /** Video-only lane; never invokes QAI or text fallback. */
   async function clip(promptRaw: string) {
     const prompt = (promptRaw || text || "").trim();
-    if (!prompt) {
-      setMenu(false);
-      setStudioDraft("");
-      setStudioAsk("video");
-      return;
-    }
+    if (!prompt) return;
     if (studioRunning.current) return;
     studioRunning.current = true;
     setMenu(false);
     setStudioBusy(true);
-    setMessages((m) => [...m, { id: uid(), role: "user", lane: "studio", content: `Create video: ${prompt}` }]);
+    setMessages((m) => [...m, { id: uid(), role: "user", lane: "studio", content: `Clip: ${prompt}` }]);
     try {
-      const url = await freeClip(prompt);
+      const cloud = await cloudClip(prompt);
+      let script = prompt;
+      if (!cloud) {
+        try {
+          const board = await planClip({ data: { prompt } });
+          if (board.ok && board.text) script = board.text;
+        } catch {
+          /* local renderer still runs */
+        }
+      }
+      const url = cloud || (await freeClip(script));
       setMessages((m) => [...m, {
         id: uid(), role: "assistant", lane: "studio", content: `Clip from: ${prompt}`,
-        meta: `Studio · video · Ken Burns · ${url.startsWith("data:video/mp4") ? "mp4" : "webm"} · on this device`, video: url,
+        meta: `Studio · clip · ${url.startsWith("data:video/mp4") ? "mp4" : "webm"}`, video: url,
       }]);
-      setStudioDraft("");
     } catch (e) {
       const msg = studioMessage(e);
       setMessages((m) => [...m, { id: uid(), role: "assistant", lane: "studio", content: msg, meta: "Studio · video" }]);
@@ -958,13 +1001,6 @@ export function NexusApp() {
 
       <div className="relative z-40 px-3 pt-2">
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            value={studioDraft}
-            onChange={(e) => setStudioDraft(e.target.value)}
-            aria-label="Studio prompt"
-            placeholder="What should the picture or clip show?"
-            className="h-9 min-w-[160px] flex-1 rounded-lg border border-line bg-bg px-3 text-[13px] outline-none"
-          />
           <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => void runTurn(text || "What's up.", [], { lane: "house", label: "Q", mode: "fast" })}>
             Q
           </button>
@@ -979,14 +1015,12 @@ export function NexusApp() {
           </button>
         </div>
         <div className="text-xs text-muted" role="status">
-          {studioBusy ? "Studio is working separately. QAI chat is available." : "Images and video use Studio, not QAI chat."}
+          {studioBusy ? "A picture or clip is rendering. Chat stays available." : "Ask in the chat for a picture or a clip."}
         </div>
         {menu && (
           <div className="absolute left-3 top-full z-50 max-h-[70vh] w-[min(340px,calc(100vw-24px))] overflow-auto rounded-xl border border-line bg-[#0f0f18] p-3 shadow-2xl">
             <Group title="STUDIO">
-              <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">Pictures and clips. This lane never calls QAI.</p>
-              <MenuBtn onClick={() => askStudio("image")}>Create image</MenuBtn>
-              <MenuBtn onClick={() => askStudio("video")}>Create video</MenuBtn>
+              <p className="px-1 text-[11px] leading-snug text-[#8d8da6]">Ask in the chat for a picture or a clip, or attach a file.</p>
               <MenuBtn onClick={() => { setPlan(splitJob(text || "Plan the next job")); setMenu(false); }}>Plan job · Deep Research takes the heavy steps</MenuBtn>
             </Group>
             <Group title="AI">
@@ -1049,6 +1083,7 @@ export function NexusApp() {
             </Group>
             <Group title="CONNECTORS">
               <MenuBtn onClick={() => { setConnectOpen(true); setMenu(false); }}>Connect a service{savedIds.length ? ` · ${savedIds.length}` : ""}</MenuBtn>
+              <a className="rounded-lg border border-[#2e2e46] bg-white/5 px-2.5 py-2 text-left text-xs font-semibold text-[#cfcfe0]" href={CONNECTORS_APP} target="_blank" rel="noopener noreferrer">Connectors</a>
             </Group>
             <Group title="SITE">
               <MenuBtn onClick={() => { setSiteOpen(true); setMenu(false); }}>Open a page</MenuBtn>
@@ -1172,12 +1207,6 @@ export function NexusApp() {
           <IconBtn label={listening ? "Listening" : "Voice input"} onClick={() => listen("composer")}>
             <Mic className={`size-[18px] ${listening ? "text-accent" : ""}`} />
           </IconBtn>
-          <button type="button" className="mb-0.5 h-9 shrink-0 rounded-full px-2.5 text-[12px] font-semibold text-accent" onClick={() => askStudio("image")}>
-            Picture
-          </button>
-          <button type="button" className="mb-0.5 h-9 shrink-0 rounded-full px-2.5 text-[12px] font-semibold text-accent" onClick={() => askStudio("video")}>
-            Video
-          </button>
           <IconBtn label="Face to face with Q" onClick={() => setFace(true)}>
             <Video className="size-[18px]" />
           </IconBtn>
@@ -1192,45 +1221,6 @@ export function NexusApp() {
           </button>
         </div>
       </div>
-
-      {studioAsk && (
-        <dialog
-          ref={studioDialogRef}
-          aria-labelledby="studio-title"
-          className="fixed inset-0 m-auto z-[90] w-full max-w-md rounded-2xl border border-line bg-surface p-4 text-fg backdrop:bg-black/50"
-          onClose={() => setStudioAsk(null)}
-          onClick={(e) => { if (e.target === e.currentTarget) setStudioAsk(null); }}
-        >
-          <form
-            className="w-full max-w-md rounded-2xl border border-line bg-surface p-4"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const prompt = studioDraft.trim();
-              if (!prompt) return;
-              const kind = studioAsk;
-              setStudioAsk(null);
-              setStudioDraft("");
-              if (kind === "video") void clip(prompt);
-              else void draw(prompt);
-            }}
-          >
-            <h2 id="studio-title" className="mb-2 font-display text-lg font-bold">{studioAsk === "video" ? "Create video" : "Create image"}</h2>
-            <p className="mb-2 text-xs text-muted">Studio lane. This does not call QAI. /pic and "draw a picture" land here too.</p>
-            <input
-              autoFocus
-              value={studioDraft}
-              onChange={(e) => setStudioDraft(e.target.value)}
-              placeholder={studioAsk === "video" ? "What should the clip show?" : "What should the picture show?"}
-              className="mb-3 w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none"
-            />
-            <div className="flex justify-end gap-2">
-              <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => setStudioAsk(null)}>Cancel</button>
-              <button type="submit" className="rounded-lg bg-fg px-3 py-2 text-xs font-semibold text-bg">Create</button>
-            </div>
-          </form>
-        </dialog>
-      )}
 
       {plan && (
         <div className="fixed inset-x-3 bottom-3 z-50 max-h-[70vh] overflow-auto rounded-2xl border border-line bg-[#0f0f18] p-3 shadow-2xl sm:inset-x-auto sm:right-4 sm:w-[380px]">
@@ -1254,11 +1244,7 @@ export function NexusApp() {
                     Run on QAI
                   </button>
                 )}
-                {step.lane === "studio" && (
-                  <button type="button" className="mt-1 rounded-lg border border-accent px-2 py-1 text-[11px] text-accent" onClick={() => askStudio("image")}>
-                    Open studio
-                  </button>
-                )}
+                {step.lane === "studio" && <div className="text-[11px] text-muted">Ask for this picture or clip in the chat.</div>}
               </li>
             ))}
           </ol>
@@ -1295,7 +1281,7 @@ export function NexusApp() {
             </a>
             <label className="mb-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} />
-              If QAI2 is busy, fall back to Gemini
+              If QAI2 is busy, use the backup lane
             </label>
             <p className="mb-3 text-xs text-muted">Photos and PDFs use a configured vision provider, separately from text fallback. Attach up to 6 files: text/code (60,000 characters each), PDF (1.5 MB each), or JPEG/PNG/WebP photos (resized before analysis). Files are included for the current request only.</p>
             <label className="mb-2 flex items-center gap-2 text-sm">
@@ -1328,7 +1314,7 @@ export function NexusApp() {
               </select>
             </label>
             <p className="mb-3 text-xs leading-relaxed text-muted">
-              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. Gemini text answers only if QAI2 does not. Create image and Create video are a separate studio and do not use QAI. Say "remember that …" to save a fact.
+              Everyday chat is Cyril-QAI, QAI2, with S-Route and a Q-Token. Q-Link is the male humanoid. A backup lane answers only if QAI2 does not. Ask in the chat for a picture or a clip. Say "remember that …" to save a fact.
               {facts.length ? ` ${facts.length} facts saved.` : ""}
             </p>
             <button
@@ -1747,25 +1733,57 @@ export function NexusApp() {
       {schedulesOpen && (
         <Panel title="Schedules" onClose={() => setSchedulesOpen(false)}>
           <p className="mb-2 text-xs leading-relaxed text-muted">
-            The hosted cron runs once a day. Hobby plans reject an hourly cron, so that daily run stays in place. While Nexus is open, this browser also runs due hourly, daily, weekly, and monthly tasks.
+            Write the task in plain language. The hosted cron runs once a day. While Nexus is open, this browser also catches up on missed runs.
           </p>
           <textarea
             value={schedTask}
             onChange={(e) => setSchedTask(e.target.value)}
-            placeholder="What should the agent do on this schedule?"
+            placeholder="What should QAI2 do?"
             className="mb-2 min-h-16 w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm"
           />
           <div className="mb-2 flex flex-wrap gap-2">
-            <select
-              value={schedEvery}
-              onChange={(e) => setSchedEvery(e.target.value as "hourly" | "daily" | "weekly" | "monthly")}
-              className="rounded-lg border border-line bg-bg px-2 py-2 text-xs"
-            >
+            <select value={schedKind} onChange={(e) => setSchedKind(e.target.value as typeof schedKind)} className="rounded-lg border border-line bg-bg px-2 py-2 text-xs">
+              <option value="once">Once at a time</option>
+              <option value="interval">Every N minutes or hours</option>
               <option value="hourly">Hourly</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
+              <option value="daily">Daily at a time</option>
+              <option value="weekly">Weekly on chosen days</option>
               <option value="monthly">Monthly</option>
             </select>
+            {schedKind === "interval" && (
+              <>
+                <input type="number" min={1} max={1440} value={schedEveryN} onChange={(e) => setSchedEveryN(Number(e.target.value) || 1)} className="w-16 rounded-lg border border-line bg-bg px-2 py-2 text-xs" aria-label="Every" />
+                <select value={schedUnit} onChange={(e) => setSchedUnit(e.target.value as "minutes" | "hours")} className="rounded-lg border border-line bg-bg px-2 py-2 text-xs">
+                  <option value="minutes">minutes</option>
+                  <option value="hours">hours</option>
+                </select>
+              </>
+            )}
+            {schedKind === "once" && (
+              <input type="datetime-local" value={schedOnce} onChange={(e) => setSchedOnce(e.target.value)} className="rounded-lg border border-line bg-bg px-2 py-2 text-xs" aria-label="Run at" />
+            )}
+            {(schedKind === "daily" || schedKind === "weekly" || schedKind === "monthly") && (
+              <input type="time" value={schedClock} onChange={(e) => setSchedClock(e.target.value)} className="rounded-lg border border-line bg-bg px-2 py-2 text-xs" aria-label="Time UTC" />
+            )}
+            {schedKind === "monthly" && (
+              <input type="number" min={1} max={28} value={schedMonthDay} onChange={(e) => setSchedMonthDay(Number(e.target.value) || 1)} className="w-16 rounded-lg border border-line bg-bg px-2 py-2 text-xs" aria-label="Day of month" />
+            )}
+          </div>
+          {schedKind === "weekly" && (
+            <div className="mb-2 flex flex-wrap gap-1">
+              {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((label, index) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`rounded-full border px-2 py-1 text-[11px] ${schedDays.includes(index) ? "border-accent text-accent" : "border-line text-muted"}`}
+                  onClick={() => setSchedDays((days) => (days.includes(index) ? days.filter((d) => d !== index) : [...days, index]))}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="mb-2 flex flex-wrap gap-2">
             <button
               type="button"
               disabled={schedBusy}
@@ -1773,28 +1791,45 @@ export function NexusApp() {
               onClick={() => {
                 const task = schedTask.trim();
                 if (!task) {
-                  setSchedNote("Write what the agent should do.");
+                  setSchedNote("Write what QAI2 should do.");
                   return;
                 }
+                const [hour, minute] = schedClock.split(":").map((n) => Number(n) || 0);
+                const payload = {
+                  op: schedEdit ? "update" : "create",
+                  id: schedEdit || undefined,
+                  task,
+                  schedule: schedKind,
+                  every: schedEveryN,
+                  unit: schedUnit,
+                  hour,
+                  minute,
+                  weekdays: schedDays,
+                  monthDay: schedMonthDay,
+                  onceAt: schedOnce ? new Date(schedOnce).toISOString() : null,
+                  connectors: savedConnectors().map((row) => row.id),
+                  runNow: false,
+                };
                 setSchedBusy(true);
                 setSchedNote("Saving…");
-                void fetch("/api/tasks?op=create", {
+                void fetch(`/api/tasks?op=${payload.op}`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ op: "create", task, schedule: schedEvery, runNow: false }),
+                  body: JSON.stringify(payload),
                 })
                   .then(async (res) => {
-                    const data = (await res.json()) as { ok?: boolean; error?: string };
+                    const data = (await res.json()) as { ok?: boolean; error?: string; task?: SchedTask };
                     if (!res.ok || data.ok === false) throw new Error(data.error || "Could not save that schedule");
                     setSchedTask("");
-                    setSchedNote("Saved.");
+                    setSchedEdit(null);
+                    setSchedNote(data.task?.nextRunAt ? `Saved. Next run ${data.task.nextRunAt.slice(0, 16).replace("T", " ")} UTC.` : "Saved.");
                     await loadSchedules();
                   })
                   .catch((e) => setSchedNote(e instanceof Error ? e.message : "Could not save that schedule"))
                   .finally(() => setSchedBusy(false));
               }}
             >
-              Create
+              {schedEdit ? "Update" : "Create"}
             </button>
             <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => void loadSchedules().then(() => setSchedNote("Refreshed.")).catch((e) => setSchedNote(e instanceof Error ? e.message : "Schedules did not load"))}>
               Refresh
@@ -1807,22 +1842,17 @@ export function NexusApp() {
               <div key={task.id} className="rounded-lg border border-line px-2 py-2">
                 <div className="text-sm">{task.task}</div>
                 <div className="mt-1 text-[11px] text-muted">
-                  {task.schedule} · {task.lastStatus || "not run yet"}
+                  {task.schedule}{task.schedule === "interval" ? ` · every ${task.every || ""} ${task.unit || ""}` : ""} · {task.enabled === false ? "paused" : "on"}
+                  {task.nextRunAt ? ` · next ${task.nextRunAt.slice(0, 16).replace("T", " ")} UTC` : ""}
+                  {task.lastStatus ? ` · last ${task.lastStatus}` : ""}
                   {task.lastPreview ? ` · ${task.lastPreview.slice(0, 80)}` : ""}
                 </div>
-                <button
-                  type="button"
-                  className="mt-1 rounded-lg border border-line px-2 py-1 text-[11px]"
-                  onClick={() => {
-                    void fetch("/api/tasks?op=delete", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ op: "delete", id: task.id }),
-                    }).then(() => loadSchedules().catch(() => {}));
-                  }}
-                >
-                  Delete
-                </button>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  <button type="button" className="rounded-lg border border-line px-2 py-1 text-[11px]" onClick={() => { setSchedEdit(task.id); setSchedTask(task.task); setSchedKind((task.schedule as typeof schedKind) || "daily"); }}>Edit</button>
+                  <button type="button" className="rounded-lg border border-line px-2 py-1 text-[11px]" onClick={() => void fetch("/api/tasks?op=update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "update", id: task.id, enabled: task.enabled === false }) }).then(() => loadSchedules())}>{task.enabled === false ? "Enable" : "Disable"}</button>
+                  <button type="button" className="rounded-lg border border-line px-2 py-1 text-[11px]" onClick={() => void fetch("/api/tasks?op=run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "run", id: task.id }) }).then(() => loadSchedules())}>Run now</button>
+                  <button type="button" className="rounded-lg border border-line px-2 py-1 text-[11px]" onClick={() => void fetch("/api/tasks?op=delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "delete", id: task.id }) }).then(() => loadSchedules())}>Delete</button>
+                </div>
               </div>
             ))}
           </div>

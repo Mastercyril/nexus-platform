@@ -25,8 +25,6 @@
 <body>
 <header>
   <strong>NEXUS</strong>
-  <button class="primary" type="button" onclick="openStudio('image')">Create image</button>
-  <button class="primary" type="button" onclick="openStudio('video')">Create video</button>
   <button class="ghost" type="button" onclick="openMenu()">Options</button>
   <button class="ghost" type="button" onclick="openConnect()">Connectors</button>
   <a class="btn ghost" href="https://13thchamberllc.com/">13th Chamber</a>
@@ -45,25 +43,13 @@
   <div class="row"><button class="primary" type="button" onclick="closeAll()">Close</button></div>
 </dialog>
 
-<dialog id="studio">
-  <h2 id="studioTitle">Create image</h2>
-  <p class="note">Studio lane. This does not call QAI.</p>
-  <label for="prompt">Prompt</label>
-  <input id="prompt" placeholder="What should it show?" />
-  <div class="row">
-    <button class="ghost" type="button" onclick="closeAll()">Cancel</button>
-    <button class="primary" type="button" onclick="sendStudio()">Create</button>
-  </div>
-</dialog>
-
 <dialog id="connect">
   <h2>Connectors</h2>
   <p class="note">Keys stay in this browser. Nexus does not ship them.</p>
   <label for="svc">Service</label>
   <select id="svc">
     <option>Nexus MCP</option>
-    <option>AI Gateway</option>
-    <option>Gemini</option>
+    <option>GitHub</option>
     <option>WordPress</option>
   </select>
   <label for="key">Key or URL</label>
@@ -76,28 +62,13 @@
 </dialog>
 <script>
 const APP = "https://nexus-platform-nexus-1b3b.vercel.app/";
-let kind = "image";
-function closeAll(){ for (const id of ["menu","studio","connect"]) document.getElementById(id).close(); }
+function closeAll(){ for (const id of ["menu","connect"]) document.getElementById(id).close(); }
 function openMenu(){ closeAll(); document.getElementById("menu").showModal(); }
 function openConnect(){
   closeAll();
   const saved = JSON.parse(localStorage.getItem("nexus-connectors") || "{}");
   document.getElementById("saved").textContent = Object.keys(saved).length ? "Saved: " + Object.keys(saved).join(", ") : "None saved yet.";
   document.getElementById("connect").showModal();
-}
-function openStudio(next){
-  kind = next;
-  document.getElementById("studioTitle").textContent = next === "video" ? "Create video" : "Create image";
-  closeAll();
-  document.getElementById("studio").showModal();
-  document.getElementById("prompt").focus();
-}
-function sendStudio(){
-  const prompt = document.getElementById("prompt").value.trim();
-  if (!prompt) return;
-  const frame = document.getElementById("app");
-  frame.src = APP + "?studio=" + encodeURIComponent(kind) + "&prompt=" + encodeURIComponent(prompt);
-  closeAll();
 }
 function lane(name){
   document.getElementById("app").src = APP + "?lane=" + encodeURIComponent(name);

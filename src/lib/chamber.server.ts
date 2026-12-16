@@ -6,6 +6,7 @@ import {
   textGenerationConfig,
   userEndedContents,
 } from "../../lib/gemini-models.js";
+import { assistSteps } from "./deep-assist-pick.ts";
 import { attachmentText, validateAttachments, type ChatAttachment } from "./chat-attachments.ts";
 // Server-only chamber engine. Credentials never leave this module.
 if (typeof window !== "undefined") {
@@ -57,6 +58,12 @@ function publicError(e: unknown) {
   const cleaned = raw
     .replace(/puter/gi, "chamber")
     .replace(/tavus/gi, "")
+    .replace(/gemini/gi, "backup")
+    .replace(/claude/gi, "chamber")
+    .replace(/\bgpt\b/gi, "chamber")
+    .replace(/argon/gi, "research")
+    .replace(/fable/gi, "assist")
+    .replace(/carbon/gi, "logic")
     .replace(/https?:\/\/\S+/gi, "")
     .replace(/failed to fetch/gi, "")
     .replace(/\b(401|402|403|429)\b/g, "")
@@ -514,24 +521,55 @@ export async function chamberChat(input: {
       }
     }
 
-    // Deep mode: Argon MCP, then QAI2 (QAI2_DEEP_MODEL or qai2), then Gemini.
-    // Browser Deep Assist uses puter.ai.chat and does not call the Chamber sites.
+    // Deep Assist: visitor lane first (browser), then the owner's token, then QAI2, then the backup model.
     if (lane !== "house") {
       const userText = history.filter((m) => m.role === "user").map((m) => m.content).slice(-3).join("\n\n");
       const prompt = [input.extra, input.routeHint, userText].filter(Boolean).join("\n\n") || "Continue.";
+      const routed = assistSteps(userText);
       const assistMode = (["fast", "deep", "math", "research", "task", "code", "game"].includes(String(input.mode))
         ? input.mode
-        : "deep") as "fast" | "deep" | "math" | "research" | "task" | "code" | "game";
+        : routed.pick.kind === "code"
+          ? "code"
+          : routed.pick.kind === "logic"
+            ? "math"
+            : routed.pick.kind === "research"
+              ? "research"
+              : "deep") as "fast" | "deep" | "math" | "research" | "task" | "code" | "game";
       const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
       const deepModel = qaiDeepModel();
       try {
-        const { runArgonLane } = await import("./engines/puter-lanes.ts");
-        const argonCtl = linkSignals([budget.signal, AbortSignal.timeout(12000)]);
-        const hit = await runArgonLane(prompt, assistMode, argonCtl.signal);
+        const { runWorkerModels } = await import("./engines/puter-lanes.ts");
+        const workerCtl = linkSignals([budget.signal, AbortSignal.timeout(10000)]);
+        const hit = await runWorkerModels(prompt, routed.pick.models, workerCtl.signal);
         budget.abort();
-        return seal({ ok: true as const, text: hit.text, lane: laneName, engine: hit.engine as Engine, model: hit.model });
+        return seal({
+          ok: true as const,
+          text: hit.text,
+          lane: routed.pick.label,
+          engine: hit.engine as Engine,
+          model: hit.model,
+          note: routed.pick.label,
+        });
       } catch {
-        /* QAI2 deep model, then Gemini */
+        /* research tool, then QAI2 */
+      }
+      if (routed.steps.some((step) => step.via === "argon")) {
+        try {
+          const { runArgonLane } = await import("./engines/puter-lanes.ts");
+          const argonCtl = linkSignals([budget.signal, AbortSignal.timeout(10000)]);
+          const hit = await runArgonLane(prompt, assistMode, argonCtl.signal);
+          budget.abort();
+          return seal({
+            ok: true as const,
+            text: hit.text,
+            lane: routed.pick.label,
+            engine: hit.engine as Engine,
+            model: hit.model,
+            note: routed.pick.label,
+          });
+        } catch {
+          /* QAI2, then backup */
+        }
       }
       try {
         const out = await callModel(messages, 1200, input.fallback, budget.signal, deepModel);
@@ -539,10 +577,10 @@ export async function chamberChat(input: {
         return seal({
           ok: true as const,
           text: out.text,
-          lane: laneName,
+          lane: routed.pick.label,
           engine: out.engine,
           model: out.model,
-          note: out.engine === "qai2-v21" ? "Deep fell back to QAI2." : "Deep fell back to Gemini after QAI2.",
+          note: out.engine === "qai2-v21" ? `${routed.pick.label} · QAI2` : `${routed.pick.label} · backup`,
         });
       } catch (e) {
         budget.abort();
@@ -638,17 +676,37 @@ export function pullHtml(text: string) {
   return "";
 }
 
+export async function chamberStoryboard(prompt: string) {
+  const text = prompt.trim().slice(0, 800);
+  if (!text) return { ok: false as const, error: "Say what the clip should show." };
+  try {
+    const seen = await callGemini(
+      [
+        {
+          role: "system",
+          content: "Write a four-beat visual storyboard for a short silent clip. One sentence per beat. No brand names.",
+        },
+        { role: "user", content: text },
+      ],
+      280,
+    );
+    return { ok: true as const, text: seen.text };
+  } catch (e) {
+    return { ok: false as const, error: publicError(e) };
+  }
+}
+
 export async function chamberImage() {
   return {
     ok: false as const,
-    error: "Image generation moved to the studio lane so it cannot use the QAI Gemini key.",
+    error: "Pictures are made from the chat request.",
   };
 }
 
 export async function chamberVideo() {
   return {
     ok: false as const,
-    error: "Video generation moved to the studio lane so it cannot use the QAI Gemini key.",
+    error: "Clips are made from the chat request.",
   };
 }
 

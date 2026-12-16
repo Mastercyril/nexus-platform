@@ -14,7 +14,7 @@ import {
 test("fallback order starts with the working flash-lite id", () => {
   assert.deepEqual(orderedGeminiModels(undefined), GEMINI_MODEL_FALLBACK);
   assert.equal(GEMINI_MODEL_FALLBACK[0], "gemini-3.5-flash-lite");
-  assert.equal(GEMINI_MODEL_FALLBACK.at(-1), "gemini-2.5-flash-lite");
+  assert.equal(GEMINI_MODEL_FALLBACK.at(-1), "gemini-3.5-flash");
 });
 
 test("a newer model id is tried first, and the retired flash id is not", () => {

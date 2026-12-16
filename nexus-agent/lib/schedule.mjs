@@ -9,7 +9,7 @@ import { httpError } from "./errors.mjs";
  * When both day-of-month and weekday are restricted, either field can match.
  */
 
-const KINDS = new Set(["once", "hourly", "daily", "weekly", "cron"]);
+const KINDS = new Set(["once", "interval", "hourly", "daily", "weekly", "monthly", "cron"]);
 
 /** @param {unknown} value @param {number} min @param {number} max @param {number} fallback @param {string} label */
 function readInt(value, min, max, fallback, label) {
@@ -116,6 +116,12 @@ export function parseSchedule(input, extras = {}) {
   const weekday = readInt(source.weekday ?? extras.weekday, 0, 6, 1, "weekday");
   const cron = String(source.cron ?? extras.cron ?? "").trim();
   const onceRaw = source.onceAt ?? extras.onceAt ?? null;
+  const every = readInt(source.every ?? extras.every, 1, 24 * 60, 2, "every");
+  const unit = String(source.unit ?? extras.unit ?? "hours") === "minutes" ? "minutes" : "hours";
+  const monthDay = readInt(source.monthDay ?? extras.monthDay, 1, 28, 1, "month day");
+  const weekdays = Array.isArray(source.weekdays)
+    ? source.weekdays.map((n) => readInt(n, 0, 6, 1, "weekday"))
+    : [];
   if (kind === "cron") parseCron(cron);
   let onceAt = null;
   if (onceRaw) {
@@ -130,6 +136,10 @@ export function parseSchedule(input, extras = {}) {
     weekday,
     cron: kind === "cron" ? cron : "",
     onceAt: kind === "once" ? onceAt : null,
+    every,
+    unit,
+    monthDay,
+    weekdays,
   };
 }
 
@@ -151,11 +161,12 @@ function nextDaily(after, hour, minute) {
 }
 
 /** @param {Date} after @param {number} weekday @param {number} hour @param {number} minute */
-function nextWeekly(after, weekday, hour, minute) {
+function nextWeekly(after, weekday, hour, minute, weekdays) {
+  const days = Array.isArray(weekdays) && weekdays.length ? weekdays : [weekday];
   const cursor = new Date(after.getTime());
   for (let offset = 0; offset < 8; offset += 1) {
     const day = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate() + offset, hour, minute, 0, 0));
-    if (day.getUTCDay() === weekday && day.getTime() > after.getTime()) return day;
+    if (days.includes(day.getUTCDay()) && day.getTime() > after.getTime()) return day;
   }
   throw httpError(400, "weekly schedule has no next run");
 }
@@ -169,9 +180,19 @@ function nextWeekly(after, weekday, hour, minute) {
 export function nextRunAfter(spec, after) {
   const from = after instanceof Date ? after : new Date(after);
   if (Number.isNaN(from.getTime())) throw httpError(400, "invalid time");
+  if (spec.kind === "interval") {
+    const step = spec.unit === "minutes" ? (spec.every || 1) * 60_000 : (spec.every || 1) * 3_600_000;
+    return new Date(from.getTime() + step);
+  }
+  if (spec.kind === "monthly") {
+    const day = spec.monthDay || 1;
+    let cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), day, spec.hour ?? 14, spec.minute ?? 0, 0, 0));
+    if (cursor.getTime() <= from.getTime()) cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, day, spec.hour ?? 14, spec.minute ?? 0, 0, 0));
+    return cursor;
+  }
   if (spec.kind === "hourly") return nextHourly(from);
   if (spec.kind === "daily") return nextDaily(from, spec.hour ?? 14, spec.minute ?? 0);
-  if (spec.kind === "weekly") return nextWeekly(from, spec.weekday ?? 1, spec.hour ?? 14, spec.minute ?? 0);
+  if (spec.kind === "weekly") return nextWeekly(from, spec.weekday ?? 1, spec.hour ?? 14, spec.minute ?? 0, spec.weekdays);
   if (spec.kind === "cron") return nextCron(spec.cron || "", from);
   if (spec.kind === "once") {
     if (!spec.onceAt) return null;

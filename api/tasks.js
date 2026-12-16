@@ -106,26 +106,24 @@ function emptyRegistry() {
   return { version: 1, tasks: [], updatedAt: Date.now() };
 }
 
-function normalizeSchedule(s) {
-  const v = String(s || "daily").toLowerCase();
-  if (["once", "hourly", "daily", "weekly", "monthly", "yearly"].includes(v)) return v;
-  return "daily";
+import { nextRun, readSchedule, taskIsDue } from "../lib/task-schedule.js";
+
+function applySchedule(task, body) {
+  const spec = readSchedule({ ...task, ...body, schedule: body.schedule || task.schedule });
+  task.schedule = spec.schedule;
+  task.every = spec.every;
+  task.unit = spec.unit;
+  task.hour = spec.hour;
+  task.minute = spec.minute;
+  task.weekdays = spec.weekdays;
+  task.monthDay = spec.monthDay;
+  task.onceAt = spec.onceAt;
+  task.nextRunAt = nextRun(spec, new Date());
+  return task;
 }
 
 function isDue(task, now = new Date()) {
-  if (!task || task.enabled === false) return false;
-  if (task.schedule === "once") {
-    return !task.lastRunAt; // run once if never run
-  }
-  const last = task.lastRunAt ? new Date(task.lastRunAt) : null;
-  if (!last) return true;
-  const ms = now.getTime() - last.getTime();
-  if (task.schedule === "hourly") return ms >= 55 * 60 * 1000; // ~55 min grace
-  if (task.schedule === "daily") return ms >= 23 * 60 * 60 * 1000;
-  if (task.schedule === "weekly") return ms >= 6.5 * 24 * 60 * 60 * 1000;
-  if (task.schedule === "monthly") return ms >= 28 * 24 * 60 * 60 * 1000;
-  if (task.schedule === "yearly") return ms >= 360 * 24 * 60 * 60 * 1000;
-  return false;
+  return taskIsDue(task, now);
 }
 
 function newId() {
@@ -221,6 +219,7 @@ export default async function handler(req, res) {
           task.lastRunAt = now.toISOString();
           task.lastStatus = out.ok ? "ok" : "error";
           task.lastPreview = String(out.text || "").slice(0, 240);
+          task.nextRunAt = nextRun(readSchedule(task), now);
           if (task.schedule === "once") task.enabled = false;
           await appendHistory(task.id, {
             at: task.lastRunAt,
@@ -234,6 +233,7 @@ export default async function handler(req, res) {
           task.lastRunAt = now.toISOString();
           task.lastStatus = "error";
           task.lastPreview = e instanceof Error ? e.message : String(e);
+          task.nextRunAt = nextRun(readSchedule(task), now);
           results.push({ id: task.id, ok: false, error: task.lastPreview });
         }
       }
@@ -269,10 +269,10 @@ export default async function handler(req, res) {
       if (active.length >= MAX_TASKS) {
         return send(res, 400, { ok: false, error: `max ${MAX_TASKS} tasks` });
       }
-      const task = {
+      const task = applySchedule({
         id: newId(),
         task: taskText.slice(0, 4000),
-        schedule: normalizeSchedule(body.schedule),
+        schedule: "daily",
         connectors: Array.isArray(body.connectors)
           ? body.connectors.map(String).slice(0, 12)
           : String(body.connectors || "")
@@ -290,7 +290,7 @@ export default async function handler(req, res) {
         lastStatus: null,
         lastPreview: null,
         deleted: false,
-      };
+      }, body);
       reg.tasks.unshift(task);
       reg.updatedAt = Date.now();
       await blobPut(pathTasks(), JSON.stringify(reg));
@@ -330,7 +330,7 @@ export default async function handler(req, res) {
       const task = reg.tasks.find((t) => t.id === id && !t.deleted);
       if (!task) return send(res, 404, { ok: false, error: "task not found" });
       if (body.task != null) task.task = String(body.task).slice(0, 4000);
-      if (body.schedule != null) task.schedule = normalizeSchedule(body.schedule);
+      if (body.schedule != null || body.every != null || body.onceAt != null || body.weekdays != null) applySchedule(task, body);
       if (body.enabled != null) task.enabled = Boolean(body.enabled);
       if (body.connectors != null) {
         task.connectors = Array.isArray(body.connectors)

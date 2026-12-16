@@ -178,6 +178,13 @@ export const probeKey = createServerFn({ method: "POST" })
     return probeConnector(data.id, data.key, data.extra);
   });
 
+export const planClip = createServerFn({ method: "POST" })
+  .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
+  .handler(async ({ data }) => {
+    const { chamberStoryboard } = await import("./chamber.server");
+    return chamberStoryboard(data.prompt);
+  });
+
 export const makeImage = createServerFn({ method: "POST" })
   .validator((input: { prompt?: string }) => ({ prompt: String(input?.prompt || "").slice(0, 800) }))
   .handler(async ({ data }) => {
