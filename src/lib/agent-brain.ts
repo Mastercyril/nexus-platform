@@ -1,6 +1,6 @@
 /** Nexus Agent desk. Talks to the existing chat route. No new server function. */
 
-import "./qai2-v18-sroute.js";
+import { QAI2V18 as bundledRoute } from "./qai2-v18-sroute.js";
 
 export type SRoute = {
   winner: string;
@@ -22,7 +22,7 @@ type SRouteApi = {
 };
 
 function srouteApi() {
-  return (globalThis as unknown as { QAI2V18?: SRouteApi }).QAI2V18;
+  return bundledRoute || (globalThis as unknown as { QAI2V18?: SRouteApi }).QAI2V18;
 }
 
 export function routePrompt(prompt: string) {

@@ -382,3 +382,4 @@
   g.QAI2V18 = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));
+export const QAI2V18 = globalThis.QAI2V18;
