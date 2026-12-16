@@ -80,9 +80,25 @@ export async function visitorChat(messages: { role: string; content: string }[],
   throw new Error(last);
 }
 
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 export async function visitorAi(): Promise<Ai | null> {
   try {
-    const sdk = await loadVisitorSdk();
+    const sdk = await within(loadVisitorSdk(), 4000);
     if (!sdk.auth.isSignedIn()) return null;
     return sdk.ai;
   } catch {
