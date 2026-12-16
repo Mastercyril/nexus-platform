@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { setQSpeaking, stopListening } from "@/lib/qlink/mic";
+import { josephLine, setSpokenVoice, spokenVoice } from "@/lib/joseph-voice";
 import {
   bandsFromBytes,
   isNeuralVoice,
@@ -34,6 +35,10 @@ let mouthTarget: { shape: MouthShape; weight: number } = { shape: "closed", weig
 
 export function setQVoicePreference(name: string) {
   preferredVoiceName = name || "";
+}
+
+export function setQSpokenVoice(next: "joseph" | "fast") {
+  setSpokenVoice(next);
 }
 
 export function setQLang(lang: string) {
@@ -166,8 +171,17 @@ export function speakAsQ(text: string): Promise<void> {
   setQSpeaking(true);
   return (async () => {
     let ttsOk = true;
+    let josephOk = spokenVoice() === "joseph";
     try {
       for (const chunk of chunks) {
+        if (josephOk) {
+          try {
+            await playBuffer(await josephLine(chunk));
+            continue;
+          } catch {
+            josephOk = false;
+          }
+        }
         if (ttsOk) {
           const audio = await fetchTts(chunk);
           if (audio) {

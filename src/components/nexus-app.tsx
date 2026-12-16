@@ -10,7 +10,7 @@ import { pickAssist } from "@/lib/deep-assist-pick";
 import { connectorById, connectorFromPhrase, CONNECTORS } from "@/lib/connectors";
 import { renderMarkdown } from "@/lib/markdown";
 import { scoreText, tryAnalog } from "@/lib/analog";
-import { QFace, resumeQAudio, setQIdentity, setQLang, setQVoicePreference, speakAsQ, stopQ } from "@/components/q-face";
+import { QFace, resumeQAudio, setQIdentity, setQLang, setQSpokenVoice, setQVoicePreference, speakAsQ, stopQ } from "@/components/q-face";
 import { ENTITIES, sroute, type SRoute } from "@/lib/sroute";
 import { splitJob, studioIntent, type TaskStep } from "@/lib/task-split";
 import { ensureIdentity, formatNexusNumber, nexusHeaders, userScopeKey, type NexusIdentity } from "@/lib/nexus-identity";
@@ -115,6 +115,7 @@ export function NexusApp() {
   const [speakOn, setSpeakOn] = useState(false);
   const [fallback, setFallback] = useState(true);
   const [voice, setVoice] = useState("");
+  const [spoken, setSpoken] = useState<"joseph" | "fast">("joseph");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [facts, setFacts] = useState<string[]>([]);
   const [mode, setMode] = useState<RouteMode>("fast");
@@ -194,11 +195,12 @@ export function NexusApp() {
   }
 
   useEffect(() => {
-    const p = load(scoped(PREFS), { speak: false, fallback: true, voice: "", lang: "en-US", assist: false, selfEvolve: true, mode: "fast" as RouteMode });
+    const p = load(scoped(PREFS), { speak: false, fallback: true, voice: "", spoken: "joseph" as "joseph" | "fast", lang: "en-US", assist: false, selfEvolve: true, mode: "fast" as RouteMode });
     setSelfEvolve(p.selfEvolve !== false);
     setSpeakOn(!!p.speak);
     setFallback(p.fallback !== false);
     setVoice(p.voice || "");
+    setSpoken(p.spoken === "fast" ? "fast" : "joseph");
     setLang(p.lang || "en-US");
     setAssist(!!p.assist);
     setMode(p.mode || "fast");
@@ -226,14 +228,15 @@ export function NexusApp() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(scoped(PREFS), JSON.stringify({ speak: speakOn, fallback, voice, assist, mode, selfEvolve, lang }));
-  }, [speakOn, fallback, voice, assist, mode, selfEvolve, lang]);
+    localStorage.setItem(scoped(PREFS), JSON.stringify({ speak: speakOn, fallback, voice, spoken, assist, mode, selfEvolve, lang }));
+  }, [speakOn, fallback, voice, spoken, assist, mode, selfEvolve, lang]);
 
   useEffect(() => {
     setQVoicePreference(voice);
+    setQSpokenVoice(spoken);
     const match = voices.find((item) => item.name === voice);
     if (match?.lang) setLang(match.lang);
-  }, [voice, voices]);
+  }, [voice, spoken, voices]);
 
   useEffect(() => {
     setQLang(lang);
@@ -1095,7 +1098,8 @@ export function NexusApp() {
               </MenuBtn>
             </Group>
             <Group title="VOICE">
-              <MenuBtn on={speakOn} onClick={() => { setSpeakOn((v) => !v); if (speakOn) window.speechSynthesis?.cancel(); }}>Read aloud: {speakOn ? "on" : "off"}</MenuBtn>
+              <MenuBtn on={speakOn} onClick={() => { setSpeakOn((v) => !v); if (speakOn) { window.speechSynthesis?.cancel(); stopQ(); } }}>Read aloud: {speakOn ? "on" : "off"}</MenuBtn>
+              <MenuBtn on={spoken === "joseph"} onClick={() => { setSpoken((v) => (v === "joseph" ? "fast" : "joseph")); stopQ(); window.speechSynthesis?.cancel(); }}>{spoken === "fast" ? "Fast voice" : "Joseph voice"}</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); listen("composer"); }}>Talk</MenuBtn>
             </Group>
             <Group title="INSTALL">
@@ -1335,6 +1339,14 @@ export function NexusApp() {
               <input type="checkbox" checked={speakOn} onChange={(e) => setSpeakOn(e.target.checked)} />
               Read replies aloud
             </label>
+            <label className="mb-3 block text-sm">
+              Spoken voice
+              <select className="mt-1 w-full rounded-lg border border-line bg-bg px-2 py-2" value={spoken} onChange={(e) => setSpoken(e.target.value === "fast" ? "fast" : "joseph")}>
+                <option value="joseph">Joseph voice</option>
+                <option value="fast">Fast voice</option>
+              </select>
+            </label>
+            <p className="mb-3 text-xs text-muted">Joseph voice is the default. Fast voice answers sooner.</p>
             <label className="mb-3 block text-sm">
               Voice
               <select className="mt-1 w-full rounded-lg border border-line bg-bg px-2 py-2" value={voice} onChange={(e) => setVoice(e.target.value)}>
