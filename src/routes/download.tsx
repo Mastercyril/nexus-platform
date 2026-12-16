@@ -17,6 +17,18 @@ function DownloadPage() {
       <div className="mx-auto max-w-xl">
         <p className="text-xs tracking-[0.18em] text-[#7ee0c6]">13TH CHAMBER</p>
         <h1 className="mt-2 font-display text-4xl font-extrabold">Install Nexus</h1>
+        <div className="mt-6 rounded-2xl border border-[#7ee0c6] bg-[#10141a] p-4">
+          <h2 className="text-lg">Nexus Agent browser extension</h2>
+          <p className="mt-1 text-sm text-[#8b97ab]">Chat, draw, build a site, and schedule tasks in Chrome, Edge, Brave, and Android browsers that load extensions.</p>
+          <a className="mt-3 inline-block rounded-lg bg-[#7ee0c6] px-4 py-2 text-sm font-semibold text-[#07080c]" href="/downloads/nexus-agent-extension.zip" download>
+            Download Nexus Agent Browser Extension (.zip)
+          </a>
+          <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-[#c5ceda]">
+            <li>Unzip the download. The folder must contain manifest.json.</li>
+            <li>Desktop: open chrome://extensions, edge://extensions, or brave://extensions, turn on Developer mode, then Load unpacked and choose that folder.</li>
+            <li>Android: in Kiwi or Mises, open Extensions and tap + from .zip. iPhone uses the app button below, then Share and Add to Home Screen.</li>
+          </ol>
+        </div>
         <p className="mt-3 text-sm leading-relaxed text-[#8b97ab]">
           The web app installs on this phone, tablet, or computer. Windows and Android packages are listed on the download desk when a build is published.
         </p>

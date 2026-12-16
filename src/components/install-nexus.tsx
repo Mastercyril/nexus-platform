@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { holdInstallPrompt, iosInstallHint, registerNexusWorker, takeInstallPrompt } from "@/lib/pwa";
 
-export function InstallNexusButton({ className = "" }: { className?: string }) {
+export function InstallNexusButton({ className = "", label = "Install Nexus" }: { className?: string; label?: string }) {
   const [help, setHelp] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -32,7 +32,7 @@ export function InstallNexusButton({ className = "" }: { className?: string }) {
   return (
     <>
       <button type="button" className={className} onClick={() => void install()}>
-        {ready ? "Install Nexus" : "Install Nexus"}
+        {label}
       </button>
       {help && (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-label="Install Nexus">

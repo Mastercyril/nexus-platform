@@ -1,0 +1,65 @@
+{
+  "manifest_version": 3,
+  "name": "Nexus Agent",
+  "short_name": "Nexus Agent",
+  "version": "2.0.0",
+  "description": "Nexus Agent by 13th Chamber LLC: QAI2 V18 chat with Joseph voice, write and draw on any webpage, build websites, and run hourly/daily tasks.",
+  "homepage_url": "https://nexus-platform-nexus-1b3b.vercel.app/download",
+  "minimum_chrome_version": "116",
+  "action": {
+    "default_title": "Open Nexus Agent (Alt+N)",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "tabs",
+    "storage",
+    "alarms",
+    "notifications",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+N"
+      },
+      "description": "Open Nexus Agent"
+    },
+    "toggle-draw": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Draw & write on this page"
+    }
+  },
+  "sandbox": {
+    "pages": [
+      "preview.html"
+    ]
+  },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; child-src 'self' https: data: blob:;"
+  }
+}

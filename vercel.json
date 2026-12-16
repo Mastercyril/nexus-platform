@@ -63,16 +63,6 @@
       "permanent": false
     },
     {
-      "source": "/agent",
-      "destination": "/?mode=grok",
-      "permanent": false
-    },
-    {
-      "source": "/agent/",
-      "destination": "/?mode=grok",
-      "permanent": false
-    },
-    {
       "source": "/mcp",
       "destination": "/api/mcp",
       "permanent": false

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nexus Agent</title>
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+<header>
+  <div class="brand">NEXUS <b>AGENT</b><span class="ver">QAI2 V18</span></div>
+  <div class="hdr-r"><span id="status" class="status"></span></div>
+</header>
+<nav id="tabs">
+  <button data-tab="chat" class="on">Chat</button>
+  <button data-tab="page">Write &amp; Draw</button>
+  <button data-tab="build">Build</button>
+  <button data-tab="tasks">Tasks <span id="taskBadge" class="badge" hidden></span></button>
+  <button data-tab="settings" aria-label="Settings">&#9881;</button>
+</nav>
+
+<main>
+<!-- CHAT -->
+<section id="tab-chat" class="tab on">
+  <div id="log" class="log">
+    <div class="msg ai intro">What's up. I'm <b>Nexus Agent</b> (QAI2 V18). Ask me anything, or use <b>Write &amp; Draw</b> to work on the page you have open, <b>Build</b> to make a website, and <b>Tasks</b> to run things hourly or daily.</div>
+  </div>
+  <div class="composer">
+    <label class="chk"><input type="checkbox" id="usePage"> Use this page</label>
+    <label class="chk"><input type="checkbox" id="autoSpeak"> Speak replies</label>
+    <div class="row">
+      <textarea id="input" rows="2" placeholder="Message Nexus Agent..."></textarea>
+      <button id="send" class="primary">Send</button>
+    </div>
+  </div>
+</section>
+
+<!-- WRITE & DRAW -->
+<section id="tab-page" class="tab">
+  <div class="card">
+    <h3>Draw &amp; annotate this page</h3>
+    <p class="hint">Opens the Nexus toolbar on the page: pen, highlighter, shapes, arrows, text, sticky notes, undo, clear, AI Draw and Save PNG. Shortcut: Alt+Shift+D.</p>
+    <div class="btns"><button id="pgToolbar" class="primary">Open draw &amp; write tools</button><button id="pgClear">Clear drawing</button><button id="pgPng">Save PNG</button></div>
+  </div>
+  <div class="card">
+    <h3>AI Draw</h3>
+    <textarea id="drawPrompt" rows="2" placeholder="e.g. circle the price and add an arrow to the Buy button with a note 'check this'"></textarea>
+    <div class="btns"><button id="pgDraw" class="primary">Draw it on the page</button></div>
+  </div>
+  <div class="card">
+    <h3>Write on the website</h3>
+    <p class="hint">Click any text box on the page first (comment box, form field, email body, doc), then tell Nexus what to write.</p>
+    <textarea id="writePrompt" rows="3" placeholder="e.g. write a friendly reply thanking them and asking for a call next week"></textarea>
+    <div class="btns"><button id="pgWrite" class="primary">Write into the page</button><button id="pgNote">Add as sticky note</button></div>
+  </div>
+  <div class="card">
+    <h3>Read the page</h3>
+    <div class="btns"><button id="pgSum">Summarize page</button><button id="pgSel">Explain my selection</button></div>
+    <div id="pgOut" class="out" hidden></div>
+  </div>
+</section>
+
+<!-- BUILD -->
+<section id="tab-build" class="tab">
+  <div class="card">
+    <h3>Build a website</h3>
+    <textarea id="siteSpec" rows="3" placeholder="Describe the website: e.g. a dark landing page for my quantum app with hero, features, pricing and a contact form"></textarea>
+    <div class="btns"><button id="buildGo" class="primary">Generate site</button><button id="buildRefine">Apply change</button><button id="buildNew">New</button></div>
+    <p class="hint">"Apply change" edits the current site using what you typed above.</p>
+  </div>
+  <div class="previewWrap"><iframe id="preview" src="preview.html" title="Website preview"></iframe></div>
+  <div class="btns"><button id="buildDl" class="primary">Download .html</button><button id="buildCopy">Copy code</button><button id="buildApply">Update preview from code</button><button id="buildFull">Full screen</button></div>
+  <textarea id="code" class="code" rows="14" spellcheck="false" placeholder="Generated HTML appears here. Edit it, then Update preview."></textarea>
+</section>
+
+<!-- TASKS -->
+<section id="tab-tasks" class="tab">
+  <div class="card">
+    <h3>New scheduled task</h3>
+    <input id="tName" placeholder="Name, e.g. Morning crypto brief">
+    <textarea id="tPrompt" rows="3" placeholder="What should Nexus Agent do each time? e.g. Summarize the top quantum computing news and give me 3 ideas to post."></textarea>
+    <input id="tUrl" placeholder="Optional: web page to read each run (https://...)">
+    <div class="grid2">
+      <label>Repeat
+        <select id="tEvery">
+          <option value="15">Every 15 minutes</option>
+          <option value="60" selected>Hourly</option>
+          <option value="360">Every 6 hours</option>
+          <option value="1440">Daily</option>
+          <option value="10080">Weekly</option>
+          <option value="custom">Custom...</option>
+        </select>
+      </label>
+      <label id="tCustomWrap" hidden>Every (minutes)<input id="tCustom" type="number" min="1" value="30"></label>
+      <label>Brain<select id="tMode"><option value="fast">Fast</option><option value="deep">Deep</option></select></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="tNotify" checked> Notify me when it runs</label>
+    <label class="chk"><input type="checkbox" id="tCompare"> Compare with the last result</label>
+    <div class="btns"><button id="tAdd" class="primary">Save task</button></div>
+  </div>
+  <div id="taskList"></div>
+  <p class="hint">Tasks run in your browser while it is open, using the free QAI2 V18 lane. Nothing is paid.</p>
+</section>
+
+<!-- SETTINGS -->
+<section id="tab-settings" class="tab">
+  <div class="card">
+    <h3>Brain</h3>
+    <label>Nexus endpoint<input id="sBase" placeholder="https://nexus-platform-nexus-1b3b.vercel.app"></label>
+    <label>Mode<select id="sMode"><option value="fast">Fast (QAI2 V18 + free cloud backup)</option><option value="deep">Deep (bigger QAI2 lane, slower)</option></select></label>
+    <div class="btns"><button id="sTest">Test connection</button><button id="sReset">Reset to default</button></div>
+    <div id="sOut" class="out" hidden></div>
+  </div>
+  <div class="card">
+    <h3>Voice</h3>
+    <label>Voice<select id="sVoice"><option value="joseph">Joseph voice</option><option value="fast">Fast voice</option></select></label>
+    <div class="btns"><button id="sHear">Hear it</button><button id="sStop">Stop</button></div>
+    <p class="hint">Joseph voice takes a few seconds per sentence and falls back to Fast voice automatically.</p>
+  </div>
+  <div class="card">
+    <h3>About</h3>
+    <p class="hint">Nexus Agent v2.0.0 by 13th Chamber LLC. Works in Chrome, Edge and Brave on desktop, and in extension-capable Android browsers. No keys are stored in the extension; your tasks and settings stay in this browser.</p>
+    <div class="btns"><a class="btn" href="https://nexus-platform-nexus-1b3b.vercel.app/" target="_blank" rel="noreferrer">Open Nexus</a><a class="btn" href="https://nexus-platform-nexus-1b3b.vercel.app/download" target="_blank" rel="noreferrer">Downloads</a></div>
+  </div>
+</section>
+</main>
+<script src="lib/brain.js"></script>
+<script src="lib/voice.js"></script>
+<script src="sidepanel.js"></script>
+</body>
+</html>
