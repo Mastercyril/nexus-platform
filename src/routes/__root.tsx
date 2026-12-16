@@ -21,15 +21,14 @@ export const Route = createRootRoute({
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Syne:wght@700;800&display=swap",
       },
-      { rel: "manifest", href: "/__grok/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/icon-192.png" },
     ],
   }),
   component: () => (
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <script src="https://js.puter.com/v2/"></script>
       </head>
       <body>
         <PreviewHostBridge />

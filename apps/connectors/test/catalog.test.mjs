@@ -4,7 +4,7 @@ import { CONNECTORS } from "../catalog.mjs";
 
 test("catalog lists the accounts Nexus can use and no secrets", () => {
   const ids = CONNECTORS.map((item) => item.id);
-  for (const id of ["github", "gdrive", "gmail", "notion", "vercel", "wordpress", "slack", "x", "mcp"]) {
+  for (const id of ["google-workspace", "github", "gdrive", "gmail", "notion", "vercel", "wordpress", "slack", "x", "mcp"]) {
     assert.ok(ids.includes(id), id);
   }
   assert.equal(JSON.stringify(CONNECTORS).includes("sk-"), false);

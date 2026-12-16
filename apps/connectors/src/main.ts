@@ -4,7 +4,9 @@ type ConnectorDef = { id: string; name: string; keyLabel: string; hint: string; 
 import { CONNECTORS as catalogRows } from "../catalog.mjs";
 const CONNECTORS = catalogRows as ConnectorDef[];
 
+const NEXUS_ORIGIN = "https://nexus-platform-nexus-1b3b.vercel.app";
 const STORE = "nexus.connectors.v1";
+const GOOGLE_SESSION = "nexus.google.session";
 type Saved = Record<string, { key?: string; extra?: string }>;
 
 const app = document.querySelector("#app");
@@ -56,19 +58,41 @@ function announce() {
     connected: Boolean(saved[item.id]?.key),
   }));
   if (window.opener) {
-    window.opener.postMessage({ type: "nexus-connectors", connectors: summary }, "*");
+    window.opener.postMessage({ type: "nexus-connectors", connectors: summary }, NEXUS_ORIGIN);
+  }
+}
+
+function googleClientId() {
+  return String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+}
+
+function googleToken() {
+  try {
+    return sessionStorage.getItem(GOOGLE_SESSION) || "";
+  } catch {
+    return "";
   }
 }
 
 function render() {
   const item = CONNECTORS.find((row) => row.id === focus) || CONNECTORS[0];
   const bag = saved[item.id] || {};
+  const workspace = item.id === "google-workspace";
+  const clientId = googleClientId();
+  const signedIn = Boolean(googleToken());
+  const workspaceBody = !clientId
+    ? `<p>Google Workspace is ready for a Google OAuth Client ID. Drive, Gmail, Calendar, Docs, and Sheets stay off until that ID is set. Nothing here is an error.</p>`
+    : `<p>${signedIn ? "Signed in for this browser session. The token is not saved on a server." : "Connect Drive, Gmail, Calendar, Docs, and Sheets. Read-only. The token stays in this browser."}</p>
+        <div class="row">
+          ${signedIn ? `<button type="button" id="g-disconnect">Disconnect</button>` : `<button type="button" id="g-connect">Connect</button>`}
+          <a href="${NEXUS_ORIGIN}">Nexus</a>
+        </div>`;
   app!.innerHTML = `
     <main>
       <h1>Nexus Connectors</h1>
       <p>Each account is yours. Tokens stay in this browser and are not written to the server log.</p>
       <div class="grid" id="chips"></div>
-      <form id="form">
+      ${workspace ? `<section><h2>${item.name}</h2>${workspaceBody}<p id="note"></p></section>` : `<form id="form">
         <h2>${item.name}</h2>
         <p>${item.hint}</p>
         ${item.extraLabel ? `<label>${item.extraLabel}</label><input name="extra" value="${escapeAttr(bag.extra || "")}" />` : ""}
@@ -78,17 +102,17 @@ function render() {
           <button type="submit">Save on this device</button>
           <button type="button" id="check">Check</button>
           <button type="button" id="forget">Forget</button>
-          <a href="/">Nexus</a>
+          <a href="${NEXUS_ORIGIN}">Nexus</a>
         </div>
       </form>
-      <p id="note">${bag.key ? "A token is saved on this device." : "Nothing saved for this account yet."}</p>
+      <p id="note">${bag.key ? "A token is saved on this device." : "Nothing saved for this account yet."}</p>`}
     </main>`;
   const chips = document.querySelector("#chips");
   for (const row of CONNECTORS) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `chip${row.id === focus ? " on" : ""}`;
-    button.textContent = `${row.name}${saved[row.id]?.key ? " · on" : ""}`;
+    button.textContent = `${row.name}${row.id === "google-workspace" ? (googleToken() ? " · on" : "") : saved[row.id]?.key ? " · on" : ""}`;
     button.onclick = () => {
       focus = row.id;
       render();
@@ -114,6 +138,81 @@ function render() {
     const note = document.querySelector("#note");
     if (note) note.textContent = saved[item.id]?.key ? `${item.name} is saved on this device.` : "Save a token first.";
   });
+  document.querySelector("#g-connect")?.addEventListener("click", () => {
+    void connectWorkspace();
+  });
+  document.querySelector("#g-disconnect")?.addEventListener("click", () => {
+    disconnectWorkspace();
+  });
+}
+
+const WORKSPACE_SCOPES = [
+  "https://www.googleapis.com/auth/drive.readonly",
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/calendar.readonly",
+  "https://www.googleapis.com/auth/documents.readonly",
+  "https://www.googleapis.com/auth/spreadsheets.readonly",
+].join(" ");
+
+function loadGis() {
+  const google = (window as unknown as { google?: { accounts?: { oauth2?: unknown } } }).google;
+  if (google?.accounts?.oauth2) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Google sign-in did not load."));
+    document.head.appendChild(script);
+  });
+}
+
+async function connectWorkspace() {
+  const clientId = googleClientId();
+  const note = document.querySelector("#note");
+  if (!clientId) {
+    if (note) note.textContent = "Google Workspace is ready for a Google OAuth Client ID.";
+    return;
+  }
+  try {
+    await loadGis();
+    const google = (window as unknown as { google: { accounts: { oauth2: { initTokenClient: (config: unknown) => { requestAccessToken: () => void } } } } }).google;
+    const token = await new Promise<string>((resolve, reject) => {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: WORKSPACE_SCOPES,
+        callback: (response: { access_token?: string; error?: string }) => {
+          if (response.access_token) resolve(response.access_token);
+          else reject(new Error("Google did not grant access."));
+        },
+      });
+      client.requestAccessToken();
+    });
+    sessionStorage.setItem(GOOGLE_SESSION, token);
+    if (window.opener) window.opener.postMessage({ type: "nexus-google", token }, NEXUS_ORIGIN);
+    render();
+  } catch {
+    if (note) note.textContent = "Google sign-in did not finish. The account stays disconnected.";
+  }
+}
+
+function disconnectWorkspace() {
+  const token = googleToken();
+  try {
+    sessionStorage.removeItem(GOOGLE_SESSION);
+  } catch {
+    /* already clear */
+  }
+  const google = (window as unknown as { google?: { accounts?: { oauth2?: { revoke?: (token: string) => void } } } }).google;
+  if (token && google?.accounts?.oauth2?.revoke) {
+    try {
+      google.accounts.oauth2.revoke(token);
+    } catch {
+      /* local copy is already gone */
+    }
+  }
+  if (window.opener) window.opener.postMessage({ type: "nexus-google", disconnected: true }, NEXUS_ORIGIN);
+  render();
 }
 
 function escapeAttr(value: string) {

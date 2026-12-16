@@ -158,6 +158,29 @@ export function renderInstallPageHtml(template, { host, url } = {}) {
 }
 
 export function renderWebManifest(hostHeader) {
+  const host = String(hostHeader || "").toLowerCase();
+  if (host.includes("nexus-platform") || host.includes("nexus-1b3b")) {
+    return JSON.stringify(
+      {
+        name: "Nexus",
+        short_name: "Nexus",
+        id: "/",
+        start_url: "/",
+        scope: "/",
+        display: "standalone",
+        background_color: "#07080c",
+        theme_color: "#07080c",
+        icons: [
+          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icons/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+          { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      },
+      null,
+      2,
+    );
+  }
   const name = appNameFromHost(hostHeader);
   return JSON.stringify(
     {

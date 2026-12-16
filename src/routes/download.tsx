@@ -1,0 +1,54 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { InstallNexusButton } from "@/components/install-nexus";
+import { registerNexusWorker } from "@/lib/pwa";
+import { useEffect } from "react";
+
+const DOWNLOADS = "https://13thchamber-downloads-mocha.vercel.app/";
+const RELEASES = "https://github.com/Mastercyril/nexus-platform/releases";
+
+export const Route = createFileRoute("/download")({ component: DownloadPage });
+
+function DownloadPage() {
+  useEffect(() => {
+    registerNexusWorker();
+  }, []);
+  return (
+    <main className="min-h-dvh bg-[#07080c] px-4 py-8 text-[#e8eef8]">
+      <div className="mx-auto max-w-xl">
+        <p className="text-xs tracking-[0.18em] text-[#7ee0c6]">13TH CHAMBER</p>
+        <h1 className="mt-2 font-display text-4xl font-extrabold">Install Nexus</h1>
+        <p className="mt-3 text-sm leading-relaxed text-[#8b97ab]">
+          The web app installs on this phone, tablet, or computer. Windows and Android packages are listed on the download desk when a build is published.
+        </p>
+        <div className="mt-6 rounded-2xl border border-[#243040] bg-[#10141a] p-4">
+          <h2 className="text-lg">Web, desktop, and mobile</h2>
+          <p className="mt-1 text-sm text-[#8b97ab]">One step. No store account.</p>
+          <InstallNexusButton className="mt-3 rounded-lg bg-[#7ee0c6] px-4 py-2 text-sm font-semibold text-[#07080c]" />
+        </div>
+        <div className="mt-4 rounded-2xl border border-[#243040] bg-[#10141a] p-4 text-sm">
+          <h2 className="text-lg">Windows and Android</h2>
+          <p className="mt-1 text-[#8b97ab]">
+            NexusAI.exe, Qttps.exe, and the Android build are published on the 13th Chamber download desk and on GitHub releases. These links open those pages.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a className="rounded-lg border border-[#243040] px-3 py-2" href={DOWNLOADS}>
+              Windows · NexusAI.exe
+            </a>
+            <a className="rounded-lg border border-[#243040] px-3 py-2" href={DOWNLOADS}>
+              Windows · Qttps.exe
+            </a>
+            <a className="rounded-lg border border-[#243040] px-3 py-2" href={DOWNLOADS}>
+              Android
+            </a>
+            <a className="rounded-lg border border-[#243040] px-3 py-2" href={RELEASES}>
+              GitHub releases
+            </a>
+          </div>
+        </div>
+        <Link to="/" className="mt-6 inline-block text-sm text-[#7ee0c6]">
+          Back to Nexus
+        </Link>
+      </div>
+    </main>
+  );
+}

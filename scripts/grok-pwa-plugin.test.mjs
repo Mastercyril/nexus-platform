@@ -508,6 +508,16 @@ test("escapes host-derived values in the install page", () => {
   assert.equal(html.includes("<script>alert(1)</script>"), false);
 });
 
+test("the Nexus host manifest is named Nexus with maskable icons", () => {
+  const manifest = JSON.parse(renderWebManifest("nexus-platform-nexus-1b3b.vercel.app"));
+  assert.equal(manifest.name, "Nexus");
+  assert.equal(manifest.short_name, "Nexus");
+  assert.equal(manifest.theme_color, "#07080c");
+  assert.equal(manifest.background_color, "#07080c");
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "192x192" && icon.purpose === "any"));
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "512x512" && icon.purpose === "maskable"));
+});
+
 test("renders the manifest with the per-app name", () => {
   const manifest = JSON.parse(renderWebManifest("wild-race.grok.me"));
   assert.equal(manifest.name, "Wild Race");

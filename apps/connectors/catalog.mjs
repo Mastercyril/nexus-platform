@@ -1,4 +1,5 @@
 export const CONNECTORS = [
+  { id: "google-workspace", name: "Google Workspace", keyLabel: "Browser sign-in", hint: "Drive, Gmail, Calendar, Docs, and Sheets. The sign-in stays in this browser and is not saved on a server." },
   { id: "github", name: "GitHub", keyLabel: "Personal access token", hint: "Stays in this browser." },
   { id: "gdrive", name: "Google Drive", keyLabel: "Access token", hint: "Stays in this browser." },
   { id: "gmail", name: "Gmail", keyLabel: "Access token", hint: "Stays in this browser." },

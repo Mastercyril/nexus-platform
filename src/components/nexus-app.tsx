@@ -14,7 +14,10 @@ import { QFace, resumeQAudio, setQIdentity, setQLang, setQVoicePreference, speak
 import { ENTITIES, sroute, type SRoute } from "@/lib/sroute";
 import { splitJob, studioIntent, type TaskStep } from "@/lib/task-split";
 import { ensureIdentity, formatNexusNumber, nexusHeaders, userScopeKey, type NexusIdentity } from "@/lib/nexus-identity";
+import { captureFrame, sightAsked } from "@/lib/qlink/eyes";
 import { listenFor as listenMic, stopListening } from "@/lib/qlink/mic";
+import { connectGoogle, disconnectGoogle, forgetGoogleToken, googleClientId, googleConnected, googleSetupMessage, rememberGoogleToken, workspaceContext } from "@/lib/google-workspace";
+import { InstallNexusButton } from "@/components/install-nexus";
 import { answerWake, isEvolveDue, LISTEN_MS, nextEvolveAt, planWake, readEvolveCache, summaryFromPageText, wikiSummaryUrl } from "@/lib/qlink/wake";
 import { SUBJECTS } from "@/lib/wakeup";
 import {
@@ -46,7 +49,7 @@ const FACTS = "facts";
 const HISTORY = "history";
 const SESSIONS = "sessions";
 const KEYS = "keys";
-const CONNECTORS_APP = String(import.meta.env.VITE_CONNECTORS_URL || "https://nexus-connectors.vercel.app").replace(/\/$/, "");
+const CONNECTORS_APP = String(import.meta.env.VITE_CONNECTORS_URL || "https://nexus-connectors-nexus-1b3b.vercel.app").replace(/\/$/, "");
 
 type SchedTask = {
   id: string;
@@ -153,6 +156,7 @@ export function NexusApp() {
   const [connectBusy, setConnectBusy] = useState(false);
   const [schedulesOpen, setSchedulesOpen] = useState(false);
   const [linkedAccounts, setLinkedAccounts] = useState<{ id: string; name: string; extra: string; hasKey: boolean }[]>([]);
+  const [googleOn, setGoogleOn] = useState(false);
   const [schedules, setSchedules] = useState<SchedTask[]>([]);
   const [schedTask, setSchedTask] = useState("");
   const [schedKind, setSchedKind] = useState<"once" | "interval" | "hourly" | "daily" | "weekly" | "monthly">("interval");
@@ -429,9 +433,17 @@ export function NexusApp() {
   useEffect(() => {
     const key = scoped("nexus.linked.v1");
     setLinkedAccounts(load(key, [] as { id: string; name: string; extra: string; hasKey: boolean }[]));
+    setGoogleOn(googleConnected());
     function onMessage(event: MessageEvent) {
-      const data = event.data as { type?: string; connectors?: { id?: string; name?: string; extra?: string; connected?: boolean }[] };
+      const data = event.data as { type?: string; token?: string; disconnected?: boolean; connectors?: { id?: string; name?: string; extra?: string; connected?: boolean }[] };
+      if (data?.type === "nexus-google" && event.origin === new URL(CONNECTORS_APP).origin) {
+        if (typeof data.token === "string") rememberGoogleToken(data.token);
+        if (data.disconnected) forgetGoogleToken();
+        setGoogleOn(googleConnected());
+        return;
+      }
       if (!data || data.type !== "nexus-connectors" || !Array.isArray(data.connectors)) return;
+      if (event.origin !== new URL(CONNECTORS_APP).origin) return;
       const rows = data.connectors.flatMap((row) => {
         const id = String(row?.id || "").trim();
         const name = String(row?.name || id).trim();
@@ -651,12 +663,25 @@ export function NexusApp() {
       return;
     }
 
+    if (sightAsked(q) && !cameraOn && !attached.length) {
+      const reply: Msg = { id: uid(), role: "assistant", content: "Turn the camera on so Q can look. Frames are never stored.", meta: "QAI2 v21 · camera" };
+      setMessages((m) => [...m, reply]);
+      return;
+    }
+    const frames: FileChip[] = [];
+    if (cameraOn && sightAsked(q) && camVideoRef.current) {
+      const shot = captureFrame(camVideoRef.current);
+      if (shot) frames.push({ name: "frame.jpg", mimeType: "image/jpeg", dataUrl: shot });
+    }
+    const packet = [...frames, ...attached];
+
     setBusy(true);
     const ac = new AbortController();
     abortRef.current = ac;
     const bNow = bank || loadBank();
     const memCtx = memoryContextForPrompt(bNow, q);
-    const hint = [MODE_HINT[mode], opts?.extra || "", memCtx].filter(Boolean).join("\n");
+    const seen = frames.length ? "" : await workspaceContext(q).catch(() => "");
+    const hint = [MODE_HINT[mode], opts?.extra || "", memCtx, seen, frames.length ? "One camera frame is attached for this turn only. It is not stored. Describe only what is visible." : ""].filter(Boolean).join("\n");
     const history = [...messages, userMsg]
       .filter((m) => m.lane !== "studio" && !m.meta?.startsWith("Studio ·") && (m.role === "user" || m.role === "assistant"))
       .slice(-10)
@@ -665,7 +690,7 @@ export function NexusApp() {
     const pick = pickAssist(q || attached.map((f) => f.name).join(" "), { hasImage: attached.some((f) => Boolean(f.dataUrl)) });
     const deepLane = lane !== "house" && lane !== "astra";
     try {
-      if (attached.some((f) => f.dataUrl) && visitorSignedIn() && !studioIntent(q)) {
+      if (!frames.length && attached.some((f) => f.dataUrl) && visitorSignedIn() && !studioIntent(q)) {
         const first = attached.find((f) => f.dataUrl);
         const read = first?.dataUrl ? await cloudRead(first.dataUrl, first.mimeType) : null;
         if (read && read.length > 12) {
@@ -677,7 +702,7 @@ export function NexusApp() {
           return;
         }
       }
-      if (deepLane && visitorSignedIn()) {
+      if (!frames.length && deepLane && visitorSignedIn()) {
         try {
           const text = await visitorChat(
             [{ role: "system", content: "You are NEXUS for 13th Chamber LLC. Be direct and complete." }, ...history],
@@ -706,7 +731,7 @@ export function NexusApp() {
           mode: (opts?.mode || mode) === "grok" ? "grok" : lane === "house" ? "fast" : (opts?.mode || mode) === "math" ? "math" : (opts?.mode || mode) === "research" ? "research" : lane === "fable" ? "task" : "deep",
           routeHint: `${sr.qlink} ${sr.winner} p=${sr.pWin.toFixed(3)} QAS=${sr.qas.toFixed(3)} R18=${sr.r18.toFixed(3)} Q-Token ${sr.tokens}`,
           extra: hint,
-          attachments: attached,
+          attachments: packet,
           connectors: savedConnectors(),
           nexusCode: idNow.code,
           nexusSecret: idNow.secret,
@@ -908,6 +933,43 @@ export function NexusApp() {
     setCameraOn(false);
   }
 
+  async function faceAsk(heard: string) {
+    const frames: FileChip[] = [];
+    if (cameraOn && camVideoRef.current) {
+      const shot = captureFrame(camVideoRef.current);
+      if (shot) frames.push({ name: "frame.jpg", mimeType: "image/jpeg", dataUrl: shot });
+    }
+    const sr = sroute(heard);
+    setRoute(sr);
+    const idNow = currentId();
+    const notes = frames.length ? "" : await workspaceContext(heard).catch(() => "");
+    const out = await askChamber({
+      data: {
+        messages: [{ role: "user", content: heard }],
+        lane: "house",
+        mode: "fast",
+        fallback,
+        routeHint: sr.winner,
+        extra: [
+          "You are speaking face to face as Q. Keep the spoken answer under 90 words unless asked for detail.",
+          frames.length ? "One camera frame is attached for this turn only. It is not stored. Describe only what is visible." : "",
+          notes,
+        ].filter(Boolean).join("\n"),
+        attachments: frames,
+        connectors: savedConnectors(),
+        nexusCode: idNow.code,
+        nexusSecret: idNow.secret,
+      },
+    });
+    const said = out.ok ? out.text : "I am here. Ask again in a moment.";
+    const meta = out.ok && out.qlink ? "QAI2 v21 · Q-Link consulted" : `QAI2 v21 · Q-Link · S-Route ${sr.winner}`;
+    if (out.ok && out.qlink) setBank((b) => addFact(b || loadBank(idNow.code), "Q-Link consulted."));
+    setFaceLog(`${sr.winner}\n${said}`);
+    setFaceStatus("Speaking");
+    await speakAsQ(said);
+    setMessages((m) => [...m, { id: uid(), role: "user", content: heard }, { id: uid(), role: "assistant", content: said, meta }]);
+  }
+
   function listen(into: "composer" | "face") {
     resumeQAudio();
     setListening(true);
@@ -927,35 +989,7 @@ export function NexusApp() {
           return;
         }
         setFaceStatus("Heard: " + heard);
-        void (async () => {
-          const sr = sroute(heard);
-          setRoute(sr);
-          const idNow = currentId();
-          const out = await askChamber({
-            data: {
-              messages: [{ role: "user", content: heard }],
-              lane: "house",
-              mode: "fast",
-              fallback,
-              routeHint: sr.winner,
-              extra: "You are speaking face to face as Q. Keep the spoken answer under 90 words unless asked for detail.",
-              connectors: savedConnectors(),
-              nexusCode: idNow.code,
-              nexusSecret: idNow.secret,
-            },
-          });
-          const said = out.ok ? out.text : "I am here. Ask again in a moment.";
-          const meta = out.ok && out.qlink ? "QAI2 v21 · Q-Link consulted" : `QAI2 v21 · Q-Link · S-Route ${sr.winner}`;
-          if (out.ok && out.qlink) setBank((b) => addFact(b || loadBank(idNow.code), "Q-Link consulted."));
-          setFaceLog(`${sr.winner}\n${said}`);
-          setFaceStatus("Speaking");
-          await speakAsQ(said);
-          setMessages((m) => [
-            ...m,
-            { id: uid(), role: "user", content: heard },
-            { id: uid(), role: "assistant", content: said, meta },
-          ]);
-        })();
+        void faceAsk(heard);
       },
       onDone: () => setListening(false),
     });
@@ -990,6 +1024,10 @@ export function NexusApp() {
           <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href={QUANTUM} target="_blank" rel="noreferrer">
             Quantum
           </a>
+          <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href="/download">
+            Download
+          </a>
+          <InstallNexusButton className="rounded-full px-2.5 py-2 text-[13px] font-semibold text-accent hover:bg-white/5" />
           <span className="hidden rounded-full border border-line px-2.5 py-1 font-mono text-[10px] tracking-wide text-muted sm:inline">
             v21 · {route.winner} · QT {route.tokens}
           </span>
@@ -1059,6 +1097,10 @@ export function NexusApp() {
             <Group title="VOICE">
               <MenuBtn on={speakOn} onClick={() => { setSpeakOn((v) => !v); if (speakOn) window.speechSynthesis?.cancel(); }}>Read aloud: {speakOn ? "on" : "off"}</MenuBtn>
               <MenuBtn onClick={() => { setMenu(false); listen("composer"); }}>Talk</MenuBtn>
+            </Group>
+            <Group title="INSTALL">
+              <InstallNexusButton className="w-full rounded-lg border border-line px-2.5 py-2 text-left text-xs font-semibold" />
+              <a className="rounded-lg border border-[#2e2e46] bg-white/5 px-2.5 py-2 text-left text-xs font-semibold text-[#cfcfe0]" href="/download">Download</a>
             </Group>
             <Group title="SESSION">
               <MenuBtn onClick={() => { setArchive(true); setMenu(false); }}>Archive</MenuBtn>
@@ -1370,7 +1412,10 @@ export function NexusApp() {
             {/* Local camera so you appear on-screen while talking to Q */}
             <div className="absolute bottom-3 right-3 overflow-hidden rounded-xl border border-white/20 bg-black/80 shadow-lg">
               {cameraOn ? (
-                <video ref={camVideoRef} className="h-28 w-40 scale-x-[-1] object-cover" muted playsInline autoPlay />
+                <div>
+                  <video ref={camVideoRef} className="h-28 w-40 scale-x-[-1] object-cover" muted playsInline autoPlay />
+                  <p className="px-1 py-0.5 text-center text-[10px] text-[#848d9f]">Frames are never stored.</p>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -1379,6 +1424,7 @@ export function NexusApp() {
                 >
                   <span>Turn on camera</span>
                   <span className="text-[#848d9f]">{cameraError || "so Q can see you"}</span>
+                  <span className="text-[#848d9f]">Frames are never stored.</span>
                 </button>
               )}
             </div>
@@ -1395,27 +1441,7 @@ export function NexusApp() {
               }
               setText("");
               setFaceStatus("Speaking · Q-Link");
-              void (async () => {
-                const idNow = currentId();
-                const out = await askChamber({
-                  data: {
-                    messages: [{ role: "user", content: heard }],
-                    lane: "house",
-                    mode: "fast",
-                    fallback,
-                    extra: "You are speaking face to face as Q. Keep the spoken answer under 90 words unless asked for detail.",
-                    connectors: savedConnectors(),
-                    nexusCode: idNow.code,
-                    nexusSecret: idNow.secret,
-                  },
-                });
-                const said = out.ok ? out.text : "I am here.";
-                const meta = out.ok && out.qlink ? "QAI2 v21 · Q-Link consulted" : "QAI2 v21 · Q-Link";
-                if (out.ok && out.qlink) setBank((b) => addFact(b || loadBank(idNow.code), "Q-Link consulted."));
-                setFaceLog(said);
-                await speakAsQ(said);
-                setMessages((m) => [...m, { id: uid(), role: "user", content: heard }, { id: uid(), role: "assistant", content: said, meta }]);
-              })();
+              void faceAsk(heard);
             }}
           >
             <button
@@ -1632,6 +1658,19 @@ export function NexusApp() {
 
       {connectOpen && (
         <Panel title="Connectors" onClose={() => setConnectOpen(false)}>
+          <div className="mb-3 rounded-lg border border-line p-2">
+            <div className="text-sm font-semibold">Google Workspace</div>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              {googleClientId() ? "Drive, Gmail, Calendar, Docs, and Sheets. The sign-in stays in this browser and is not saved on a server." : googleSetupMessage()}
+            </p>
+            <div className="mt-2 flex gap-2">
+              {googleOn ? (
+                <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => { disconnectGoogle(); setGoogleOn(false); }}>Disconnect</button>
+              ) : (
+                <button type="button" className="rounded-lg border border-accent px-3 py-2 text-xs text-accent disabled:opacity-50" disabled={!googleClientId()} onClick={() => void connectGoogle().then((ok) => setGoogleOn(ok || googleConnected())).catch(() => setGoogleOn(false))}>Connect</button>
+              )}
+            </div>
+          </div>
           <p className="mb-2 text-xs leading-relaxed text-muted">
             Say “connect to my Google Drive”. Each key is yours. It is checked once, then kept only in this browser.
           </p>

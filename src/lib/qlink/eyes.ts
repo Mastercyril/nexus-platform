@@ -1,39 +1,28 @@
-/** Free Puter vision for Q to see and analyze the user. Perception only; does not change QAI LLM. */
+/** One camera frame for the current turn. The JPEG is not written to storage. */
 
-declare const puter: {
-  ai?: {
-    chat?: (prompt: string, opts?: { images?: string[] }) => Promise<string | { message?: string }>;
-  };
-};
+const SIGHT =
+  /\b(what do you see|what can you see|look at me|can you see me|do you see me|describe me|who do you see|what am i wearing)\b/i;
 
-export async function describeUserWithPuter(): Promise<string | null> {
-  if (typeof puter === "undefined" || !puter.ai?.chat) return null;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-    const video = document.createElement("video");
-    video.srcObject = stream;
-    video.muted = true;
-    video.playsInline = true;
-    await video.play();
-    await new Promise((r) => setTimeout(r, 400));
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 240;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      stream.getTracks().forEach((t) => t.stop());
-      return null;
-    }
-    ctx.drawImage(video, 0, 0, 320, 240);
-    stream.getTracks().forEach((t) => t.stop());
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
-    const result = await puter.ai.chat(
-      "Describe the person in this photo briefly and factually: apparent age range, gender presentation, facial expression, clothing, background or setting. One or two sentences. No speculation.",
-      { images: [dataUrl] },
-    );
-    const text = typeof result === "string" ? result : result?.message || "";
-    return text.trim() || null;
-  } catch {
-    return null;
-  }
+export function sightAsked(text: string) {
+  return SIGHT.test(String(text || ""));
+}
+
+/** Mirrored JPEG, about 512 px wide, quality 0.7. Returns null if the camera has no frame yet. */
+export function captureFrame(video: HTMLVideoElement): string | null {
+  const width = video.videoWidth;
+  const height = video.videoHeight;
+  if (!width || !height) return null;
+  const target = 512;
+  const scale = Math.min(1, target / width);
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.translate(w, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, w, h);
+  return canvas.toDataURL("image/jpeg", 0.7);
 }
