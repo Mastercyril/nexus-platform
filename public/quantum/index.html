@@ -34,6 +34,9 @@
   .hist .rowline{display:grid;grid-template-columns:72px 1fr 52px;gap:6px;align-items:center;font-size:11px;color:var(--muted)}
   .hist .bar{height:8px;background:#123028;border-radius:99px;overflow:hidden}
   .hist .bar span{display:block;height:100%;background:var(--accent)}
+  .drop{border:1px dashed var(--line);border-radius:12px;padding:12px;margin:8px 0;background:#0b0f14}
+  .drop.over{border-color:var(--accent)}
+  .drop input{margin-top:8px}
 </style>
 </head>
 <body>
@@ -76,6 +79,12 @@
   <section class="card" style="grid-column:1/-1" id="composer">
     <h2>Gate composer · local statevector</h2>
     <p class="muted">H, X, Y, Z, S, T, CNOT, CZ, RX, RY, RZ, and measure. Up to 10 qubits. Runs in this browser. IBM Quantum stays on its own button below and uses your key only when you press it.</p>
+    <div id="drop" class="drop">
+      <strong>Upload a circuit or notes</strong>
+      <p class="muted">Drop OpenQASM, circuit JSON, Python, text, CSV, a PDF, or an image. A circuit file loads into this composer. Notes and pictures are read on this device, with the Nexus backup reader when it is available.</p>
+      <input id="q-file" type="file" accept=".qasm,.json,.py,.txt,.csv,.md,.pdf,.png,.jpg,.jpeg,.webp,image/*,application/pdf" aria-label="Upload a quantum file" />
+    </div>
+    <pre id="upload-out" class="muted">No file yet.</pre>
     <div class="row">
       <label style="flex:1">Qubits
         <select id="q-count">
@@ -104,6 +113,33 @@
     <div id="q-status" class="muted"></div>
     <div id="histogram" class="hist"></div>
     <pre id="q-out">Add gates, then Run local.</pre>
+  </section>
+  <section class="card" style="grid-column:1/-1" id="supremacy">
+    <h2>Quantum Supremacy · local benchmark</h2>
+    <p class="muted">Random circuit sampling on a 2D grid, Linear XEB against a noisy copy and the uniform distribution, and Porter-Thomas speckle. Dense and sparse amplitude counts are for this browser's statevector. This is a local classical simulation, not an IBM Quantum hardware job.</p>
+    <div class="row">
+      <label style="flex:1">Qubits
+        <select id="sup-n">
+          <option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option>
+        </select>
+      </label>
+      <label style="flex:1">Depth
+        <input id="sup-depth" type="number" min="1" max="12" value="4"/>
+      </label>
+      <label style="flex:1">Noise
+        <input id="sup-noise" type="number" min="0" max="1" step="0.01" value="0.05"/>
+      </label>
+      <label style="flex:1">Seed
+        <input id="sup-seed" type="number" value="13"/>
+      </label>
+    </div>
+    <div class="row">
+      <button type="button" id="sup-run">Run supremacy</button>
+      <span class="pill ok">Local classical simulation · not an IBM Quantum hardware job</span>
+    </div>
+    <div id="sup-status" class="muted"></div>
+    <div id="sup-hist" class="hist"></div>
+    <pre id="sup-out">Choose qubits and depth, then run. The circuit also loads into the composer.</pre>
   </section>
   <section class="card" style="grid-column:1/-1">
     <h2>Optional · IBM Quantum Runtime</h2>
@@ -554,6 +590,7 @@ runLocal();
 </script>
 <script type="module">
 import { histogram, scorePath, simulate, toOpenQASM, toQiskit } from "./composer.js";
+import { parseCircuitFile, readerFallback, runSupremacy } from "./supremacy.js";
 
 const gates = ["h","x","y","z","s","t","cnot","cz","rx","ry","rz","measure"];
 const buttons = document.getElementById("gate-buttons");
@@ -686,6 +723,180 @@ document.getElementById("q-copy-qasm").onclick = async () => {
 document.getElementById("q-copy-qiskit").onclick = async () => {
   await navigator.clipboard.writeText(toQiskit(nQ(), ops));
   qStatus.textContent = "Qiskit copied.";
+};
+
+function loadOps(n, next) {
+  countEl.value = String(Math.max(1, Math.min(10, n)));
+  fillQubits();
+  ops = next.slice(0, 400);
+  drawCircuit();
+}
+
+function showBars(root, rows) {
+  root.innerHTML = "";
+  const top = rows.slice(0, 8);
+  const max = Math.max(1, ...top.map((row) => row.count || row.value || 0));
+  for (const row of top) {
+    const line = document.createElement("div");
+    line.className = "rowline";
+    const name = document.createElement("span");
+    name.textContent = row.bit || row.label;
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const span = document.createElement("span");
+    const value = row.count || row.value || 0;
+    span.style.width = Math.round((value / max) * 100) + "%";
+    bar.appendChild(span);
+    const count = document.createElement("span");
+    count.textContent = String(value);
+    line.append(name, bar, count);
+    root.appendChild(line);
+  }
+}
+
+const uploadOut = document.getElementById("upload-out");
+const drop = document.getElementById("drop");
+const fileInput = document.getElementById("q-file");
+
+function cleanReaderError(error) {
+  const text = String(error && error.message || error || "");
+  if (/401|402|403|failed to fetch|network|abort/i.test(text) || !text) return readerFallback("That file");
+  return readerFallback("That file");
+}
+
+async function explainFile(name, text, dataUrl) {
+  try {
+    const res = await fetch("/api/quantum-read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, text: text ? text.slice(0, 12000) : "", dataUrl: dataUrl || "" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    const answer = String(data.text || data.error || "").trim();
+    if (!answer) return readerFallback(name);
+    return answer.replace(/puter|tavus|gemini|claude|chatgpt|\bgpt\b/gi, "Nexus");
+  } catch (error) {
+    return cleanReaderError(error);
+  }
+}
+
+function circuitFromAnswer(answer) {
+  const match = String(answer || "").match(/\{[\s\S]*"ops"\s*:\s*\[[\s\S]*\][\s\S]*\}/);
+  if (!match) return null;
+  try { return parseCircuitFile("notes.json", match[0]); }
+  catch { return null; }
+}
+
+async function takeFile(file) {
+  if (!file) return;
+  const name = file.name || "upload";
+  uploadOut.textContent = "Reading " + name + " on this device…";
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  const textLike = ["qasm", "json", "py", "txt", "csv", "md"].includes(ext) || (file.type || "").startsWith("text/");
+  try {
+    if (textLike) {
+      const text = await file.text();
+      let circuit = null;
+      try { circuit = parseCircuitFile(name, text); }
+      catch (error) {
+        uploadOut.textContent = error.message || "That circuit is too wide for the local engine.";
+        return;
+      }
+      if (circuit) {
+        loadOps(circuit.n, circuit.ops);
+        qStatus.textContent = "Loaded " + circuit.ops.length + " gates from " + name + ". Local simulation, not an IBM job.";
+        uploadOut.textContent = qStatus.textContent + "\n\n" + await explainFile(name, text, "");
+        return;
+      }
+      const note = text.trim().slice(0, 1500) || "The file was empty.";
+      uploadOut.textContent = "No circuit gates were found in " + name + ". Asking the backup reader…\n\n" + note;
+      const answer = await explainFile(name, text, "");
+      const found = circuitFromAnswer(answer);
+      if (found) {
+        loadOps(found.n, found.ops);
+        qStatus.textContent = "Loaded a circuit from the notes in " + name + ". Local simulation, not an IBM job.";
+      }
+      uploadOut.textContent = answer;
+      return;
+    }
+    if (file.size > 1_400_000) {
+      uploadOut.textContent = readerFallback(name) + " It is larger than the reader accepts.";
+      return;
+    }
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("read"));
+      reader.readAsDataURL(file);
+    });
+    uploadOut.textContent = await explainFile(name, "", dataUrl);
+    const found = circuitFromAnswer(uploadOut.textContent);
+    if (found) {
+      loadOps(found.n, found.ops);
+      qStatus.textContent = "Loaded a circuit from " + name + ". Local simulation, not an IBM job.";
+    }
+  } catch {
+    uploadOut.textContent = readerFallback(name);
+  }
+}
+
+fileInput.addEventListener("change", () => { void takeFile(fileInput.files && fileInput.files[0]); });
+["dragenter", "dragover"].forEach((name) => drop.addEventListener(name, (event) => {
+  event.preventDefault();
+  drop.classList.add("over");
+}));
+["dragleave", "drop"].forEach((name) => drop.addEventListener(name, (event) => {
+  event.preventDefault();
+  drop.classList.remove("over");
+}));
+drop.addEventListener("drop", (event) => {
+  const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+  void takeFile(file);
+});
+
+const supOut = document.getElementById("sup-out");
+const supStatus = document.getElementById("sup-status");
+const supHist = document.getElementById("sup-hist");
+document.getElementById("sup-run").onclick = () => {
+  try {
+    const run = runSupremacy({
+      n: Number(document.getElementById("sup-n").value),
+      depth: Number(document.getElementById("sup-depth").value),
+      noise: Number(document.getElementById("sup-noise").value),
+      seed: Number(document.getElementById("sup-seed").value),
+    });
+    loadOps(run.n, run.ops);
+    drawHist(histogram(run.probabilities, 1024));
+    showBars(supHist, run.porter.labels.map((label, index) => ({ label, value: run.porter.bins[index] })));
+    const m = run.metrics;
+    supOut.textContent = [
+      run.note,
+      "Random circuit sampling · " + run.n + " qubits · depth " + run.depth + " · seed " + run.seed,
+      "gates " + run.ops.length + " · elapsed " + m.elapsedMs + " ms",
+      "",
+      "LINEAR XEB",
+      "ideal vs itself " + run.xebIdeal.toFixed(4),
+      "ideal vs noise " + run.noise + " " + run.xebNoisy.toFixed(4),
+      "ideal vs uniform " + run.xebUniform.toFixed(4),
+      "",
+      "PORTER-THOMAS",
+      "mean N·p " + run.porter.mean + " · purity " + run.porter.purity,
+      "bins " + run.porter.labels.map((label, index) => label + ":" + run.porter.bins[index]).join("  "),
+      "",
+      "DENSE VS SPARSE",
+      "dense amplitudes " + m.denseAmplitudes + " · " + m.denseBytes + " bytes",
+      "sparse amplitudes " + m.sparseAmplitudes + " · " + m.sparseBytes + " bytes",
+      "",
+      "SCORE / QSAM / ESCORT",
+      run.score.formula,
+      "SCORE " + run.score.score + "  ESCORT " + run.score.escort + "  QSAM " + run.score.qsam + "  top |" + run.score.top + "⟩",
+      run.score.note,
+    ].join("\n");
+    supStatus.textContent = "Local supremacy run complete. ESCORT " + run.score.escort + ". Not an IBM Quantum hardware job.";
+    qStatus.textContent = "Supremacy circuit loaded. Still a local simulation.";
+  } catch (error) {
+    supStatus.textContent = error.message || "The local benchmark did not finish.";
+  }
 };
 </script>
 </body>
