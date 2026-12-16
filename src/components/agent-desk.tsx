@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { InstallNexusButton } from "@/components/install-nexus";
 import { setQIdentity, setQSpokenVoice, speakAsQ, stopQ } from "@/components/q-face";
-import { DRAW_RULES, askAgent, continueSite, extractArray, extractHtml, fallbackShapes, taskIsDue, type AgentMode, type Turn } from "@/lib/agent-brain";
+import { DRAW_RULES, SROUTE_STREAMS, askAgent, continueSite, extractArray, extractHtml, fallbackShapes, routeBadge, taskIsDue, type AgentMode, type SRoute, type Turn } from "@/lib/agent-brain";
 import { ensureIdentity } from "@/lib/nexus-identity";
 
 type Tab = "chat" | "build" | "canvas" | "tasks";
+type ChatRow = Turn & { sroute?: SRoute | null };
 type Shape = Record<string, unknown> & { t: string };
-type Run = { at: number; text: string; engine: string };
+type Run = { at: number; text: string; engine: string; sroute?: SRoute | null };
 type Task = {
   id: string;
   name: string;
@@ -21,6 +22,33 @@ type Task = {
 const TASKS_KEY = "nexus.agent.tasks.v1";
 const SITE_KEY = "nexus.agent.site.v1";
 const ZIP = "/downloads/nexus-agent-extension.zip";
+
+function SRoutePill({ route }: { route: SRoute }) {
+  return (
+    <details className="mt-2 text-[11px]">
+      <summary className="inline-block cursor-pointer list-none rounded-full border border-[#818cf8]/45 bg-gradient-to-r from-[#6366f1]/20 to-[#22d3ee]/15 px-2 py-0.5 tracking-wide text-[#c9d4ff]">
+        {routeBadge(route)}
+      </summary>
+      <div className="mt-2 flex min-w-[220px] flex-col gap-1">
+        {SROUTE_STREAMS.map((name) => {
+          const p = Number(route.probs[name] || 0);
+          return (
+            <div key={name} className={`grid grid-cols-[72px_1fr_44px] items-center gap-1.5 ${name === route.winner ? "font-bold text-white" : "text-[#8b97ab]"}`}>
+              <span>{name}</span>
+              <span className="h-1.5 overflow-hidden rounded-full border border-[#243040] bg-[#0b0d13]">
+                <i className="block h-full bg-gradient-to-r from-[#818cf8] to-[#22d3ee]" style={{ width: `${Math.max(1, Math.round(p * 100))}%` }} />
+              </span>
+              <span className="text-right tabular-nums">{(p * 100).toFixed(1)}%</span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-1 text-[10px] text-[#8b97ab]">
+        R {route.R.toFixed(3)} · R17 {route.R17.toFixed(3)} · R18 {route.R18.toFixed(3)} · H(p) {route.entropy.toFixed(3)} · job {route.job} · {route.q_tokens} Q-Tokens
+      </p>
+    </details>
+  );
+}
 
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -144,7 +172,8 @@ export function AgentDesk() {
   const [mode, setMode] = useState<AgentMode>("fast");
   const [spoken, setSpoken] = useState<"joseph" | "fast">("joseph");
   const [autoSpeak, setAutoSpeak] = useState(false);
-  const [chat, setChat] = useState<Turn[]>([]);
+  const [chat, setChat] = useState<ChatRow[]>([]);
+  const [buildRoute, setBuildRoute] = useState<SRoute | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState("");
   const [spec, setSpec] = useState("");
@@ -228,7 +257,7 @@ export function AgentDesk() {
     setBusy("QAI2 V18 is answering");
     try {
       const out = await askAgent({ prompt, history, mode });
-      setChat((rows) => [...rows, { role: "assistant", content: out.text }]);
+      setChat((rows) => [...rows, { role: "assistant", content: out.text, sroute: out.sroute }]);
       if (autoSpeak || spoken === "joseph") {
         /* auto-speak only when the toggle is on */
       }
@@ -253,10 +282,11 @@ export function AgentDesk() {
           }).then((first) => {
             const html = extractHtml(first.text);
             if (!html) throw new Error("Nexus Agent did not return a website. Try describing it again.");
-            return { code: html, engine: first.engine };
+            return { code: html, engine: first.engine, sroute: first.sroute };
           })
         : await continueSite(request, mode, setBusy);
       setCode(out.code);
+      setBuildRoute(out.sroute || null);
       localStorage.setItem(SITE_KEY, JSON.stringify({ code: out.code, spec: request }));
       setBusy(`Site ready via ${out.engine}`);
     } catch (error) {
@@ -385,7 +415,7 @@ export function AgentDesk() {
     setBusy(`Running ${task.name}`);
     try {
       const out = await askAgent({ prompt: task.prompt, mode: task.mode });
-      const run = { at: Date.now(), text: out.text.slice(0, 2000), engine: out.engine };
+      const run = { at: Date.now(), text: out.text.slice(0, 2000), engine: out.engine, sroute: out.sroute };
       setTasks((rows) => rows.map((row) => (row.id === task.id ? { ...row, runs: [run, ...row.runs].slice(0, 20) } : row)));
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         new Notification("Nexus Agent", { body: `${task.name} finished.` });
@@ -465,10 +495,13 @@ export function AgentDesk() {
                 <div key={i} className={`rounded-xl px-3 py-2 text-sm ${row.role === "user" ? "bg-[#151b22]" : "border border-[#243040]"}`}>
                   <p className="whitespace-pre-wrap">{row.content}</p>
                   {row.role === "assistant" && (
-                    <div className="mt-2 flex gap-2">
-                      <button type="button" className="rounded border border-[#243040] px-2 py-1 text-[11px]" onClick={() => void say(row.content)}>Speak</button>
-                      <button type="button" className="rounded border border-[#243040] px-2 py-1 text-[11px]" onClick={() => void navigator.clipboard.writeText(row.content)}>Copy</button>
-                    </div>
+                    <>
+                      {row.sroute && <SRoutePill route={row.sroute} />}
+                      <div className="mt-2 flex gap-2">
+                        <button type="button" className="rounded border border-[#243040] px-2 py-1 text-[11px]" onClick={() => void say(row.content)}>Speak</button>
+                        <button type="button" className="rounded border border-[#243040] px-2 py-1 text-[11px]" onClick={() => void navigator.clipboard.writeText(row.content)}>Copy</button>
+                      </div>
+                    </>
                   )}
                 </div>
               ))}
@@ -491,7 +524,8 @@ export function AgentDesk() {
                 <button type="button" className="rounded-lg border border-[#243040] px-3 py-2" onClick={() => void navigator.clipboard.writeText(code)}>Copy</button>
                 <button type="button" className="rounded-lg border border-[#243040] px-3 py-2" onClick={() => setFull(true)}>Full screen</button>
               </div>
-              <textarea value={code} onChange={(e) => setCode(e.target.value)} placeholder="HTML appears here" className="h-64 w-full rounded-lg border border-[#243040] bg-[#0b0f14] p-2 font-mono text-xs" />
+              {buildRoute && <SRoutePill route={buildRoute} />}
+              <textarea value={code} onChange={(e) => setCode(e.target.value)} placeholder="HTML appears here" className="mt-2 h-64 w-full rounded-lg border border-[#243040] bg-[#0b0f14] p-2 font-mono text-xs" />
             </div>
             <div className={full ? "fixed inset-0 z-40 bg-[#07080c] p-3" : "min-h-64"}>
               {full && <button type="button" className="mb-2 rounded-lg border border-[#243040] px-3 py-2 text-xs" onClick={() => setFull(false)}>Exit full screen</button>}
@@ -555,7 +589,12 @@ export function AgentDesk() {
                     <button type="button" className="rounded border border-[#243040] px-2 py-1" onClick={() => setTasks((rows) => rows.map((row) => row.id === task.id ? { ...row, paused: !row.paused } : row))}>{task.paused ? "Resume" : "Pause"}</button>
                     <button type="button" className="rounded border border-[#243040] px-2 py-1" onClick={() => setTasks((rows) => rows.filter((row) => row.id !== task.id))}>Delete</button>
                   </div>
-                  {task.runs[0] && <p className="mt-2 whitespace-pre-wrap text-xs text-[#8b97ab]">{task.runs[0].engine}: {task.runs[0].text.slice(0, 400)}</p>}
+                  {task.runs[0] && (
+                    <div className="mt-2 text-xs text-[#8b97ab]">
+                      {task.runs[0].sroute && <SRoutePill route={task.runs[0].sroute} />}
+                      <p className="mt-1 whitespace-pre-wrap">{task.runs[0].engine}: {task.runs[0].text.slice(0, 400)}</p>
+                    </div>
+                  )}
                 </article>
               ))}
             </div>

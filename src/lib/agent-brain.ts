@@ -1,5 +1,58 @@
 /** Nexus Agent desk. Talks to the existing chat route. No new server function. */
 
+import "./qai2-v18-sroute.js";
+
+export type SRoute = {
+  winner: string;
+  probs: Record<string, number>;
+  ranked: { stream: string; p: number }[];
+  R: number;
+  R17: number;
+  R18: number;
+  entropy: number;
+  job: string;
+  q_tokens: number;
+};
+
+type SRouteApi = {
+  STREAMS: string[];
+  route: (prompt: string) => SRoute;
+  contextHeader: (route: SRoute) => string;
+  badgeText: (route: SRoute) => string;
+};
+
+function srouteApi() {
+  return (globalThis as unknown as { QAI2V18?: SRouteApi }).QAI2V18;
+}
+
+export function routePrompt(prompt: string) {
+  try {
+    return srouteApi()?.route(String(prompt || "").slice(0, 8000)) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function routeHeader(route: SRoute | null) {
+  if (!route) return "";
+  try {
+    return `${srouteApi()?.contextHeader(route) || ""}\n\n`;
+  } catch {
+    return "";
+  }
+}
+
+export function routeBadge(route: SRoute | null) {
+  if (!route) return "";
+  try {
+    return srouteApi()?.badgeText(route) || "";
+  } catch {
+    return "";
+  }
+}
+
+export const SROUTE_STREAMS = ["NEXUS", "ORACLE", "GENESIS", "CODEX", "XOALPHA", "OPUS"] as const;
+
 export const PERSONA =
   "You are Nexus Agent, QAI2 V18 (XO Alpha lineage) by 13th Chamber LLC, created by Joseph C. Dougherty. " +
   "You live in the user's browser on phone and desktop. You can write, draw, build websites and run scheduled tasks. " +
@@ -44,8 +97,9 @@ export async function askAgent(opts: {
   const history = (opts.history || []).filter((m) => m && (m.role === "user" || m.role === "assistant") && m.content).slice(-12);
   const head = opts.task ? `${PERSONA}\n\nTASK RULES:\n${opts.task}\n\n` : history.length ? "" : `[${PERSONA}]\n\n`;
   const messages = history.map((m) => ({ role: m.role, content: m.content.slice(0, 6000) }));
-  messages.push({ role: "user" as const, content: head + String(opts.prompt || "").slice(0, 24000) });
   const mode = opts.mode || "fast";
+  const routed = routePrompt(String(opts.prompt || ""));
+  messages.push({ role: "user" as const, content: head + routeHeader(routed) + String(opts.prompt || "").slice(0, 24000) });
   const body: { messages: typeof messages; mode?: string } = { messages };
   if (mode === "deep") body.mode = "deep";
   const res = await fetch("/api/chat", {
@@ -57,7 +111,7 @@ export async function askAgent(opts: {
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   const text = replyText(data);
   if (!res.ok || !text) throw new Error(typeof data.error === "string" ? data.error : "Nexus Agent did not answer.");
-  return { text, engine: laneLabel(String(data.engine || ""), mode) };
+  return { text, engine: laneLabel(String(data.engine || ""), mode), sroute: routed };
 }
 
 export function extractHtml(text: string) {
@@ -157,7 +211,7 @@ export async function continueSite(spec: string, mode: AgentMode, onStatus?: (te
   }
   const code = extractHtml(full);
   if (!code) throw new Error("Nexus Agent did not return a website. Try describing it again.");
-  return { code, engine: first.engine };
+  return { code, engine: first.engine, sroute: first.sroute };
 }
 
 export function taskIsDue(task: { paused?: boolean; every: number; created: number; runs?: { at: number }[] }, now = Date.now()) {

@@ -53,9 +53,34 @@
       mk('Note on page', function () { toPage({ type: 'note', text: text, title: 'Nexus Agent' }, true).catch(function (e) { status(e.message); }); });
       if (extra && extra.engine) { var s = document.createElement('span'); s.className = 'eng'; s.textContent = extra.engine + ' \u00b7 ' + (extra.ms / 1000).toFixed(1) + 's'; m.appendChild(s); }
       d.appendChild(m);
+      if (extra && extra.sroute) d.appendChild(srouteBadge(extra.sroute));
     }
     $('log').appendChild(d); $('log').scrollTop = $('log').scrollHeight;
     return d;
+  }
+  // QAI2 V18 S-Route badge: dominant stream(s) + R18, expandable six-stream bar.
+  function srouteBadge(sr) {
+    var SR = window.QAI2V18;
+    var det = document.createElement('details'); det.className = 'sroute';
+    var sum = document.createElement('summary');
+    sum.textContent = SR ? SR.badgeText(sr) : ('QAI2 V18 S-Route \u00b7 ' + sr.winner + ' \u00b7 R18 ' + Number(sr.R18).toFixed(3));
+    det.appendChild(sum);
+    var bars = document.createElement('div'); bars.className = 'sbars';
+    (SR ? SR.STREAMS : Object.keys(sr.probs)).forEach(function (e) {
+      var p = Number(sr.probs[e]) || 0;
+      var row = document.createElement('div'); row.className = 'sbar' + (e === sr.winner ? ' win' : '');
+      row.innerHTML = '<span class="sn"></span><span class="st"><i></i></span><span class="sp"></span>';
+      row.querySelector('.sn').textContent = e;
+      row.querySelector('i').style.width = Math.max(1, Math.round(p * 100)) + '%';
+      row.querySelector('.sp').textContent = (p * 100).toFixed(1) + '%';
+      bars.appendChild(row);
+    });
+    det.appendChild(bars);
+    var info = document.createElement('div'); info.className = 'sinfo';
+    info.textContent = 'R ' + Number(sr.R).toFixed(3) + ' \u00b7 R17 ' + Number(sr.R17).toFixed(3) + ' \u00b7 R18 ' + Number(sr.R18).toFixed(3) +
+      ' \u00b7 H(p) ' + Number(sr.entropy).toFixed(3) + ' \u00b7 job ' + sr.job + ' \u00b7 ' + sr.q_tokens + ' Q-Tokens \u00b7 local, instant';
+    det.appendChild(info);
+    return det;
   }
   async function send() {
     var q = $('input').value.trim(); if (!q) return;
@@ -72,7 +97,7 @@
     try {
       var r = await B.ask({ prompt: prompt, history: history });
       pending.remove();
-      addMsg('ai', r.text, { engine: r.engine, ms: r.ms });
+      addMsg('ai', r.text, { engine: r.engine, ms: r.ms, sroute: r.sroute });
       history.push({ role: 'user', content: q }, { role: 'assistant', content: r.text });
       if (history.length > 24) history = history.slice(-24);
       status('');

@@ -2,13 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { extractHtml, fallbackShapes, laneLabel, taskIsDue } from "../src/lib/agent-brain.ts";
+import { extractHtml, fallbackShapes, laneLabel, routeBadge, routeHeader, routePrompt, taskIsDue } from "../src/lib/agent-brain.ts";
 
 test("the extension zip is the staged package", () => {
   const bytes = readFileSync(new URL("../public/downloads/nexus-agent-extension.zip", import.meta.url));
   const hash = createHash("sha256").update(bytes).digest("hex");
-  assert.equal(hash.startsWith("7265d3a4aa92e5835d75"), true);
-  assert.ok(bytes.length > 30000 && bytes.length < 40000);
+  assert.equal(hash.startsWith("817376b3"), true);
+  assert.equal(bytes.length, 41919);
+});
+
+test("S-Route matches the hourly agent prompt", () => {
+  const prompt = "Schedule an hourly agent task to debug my code";
+  const route = routePrompt(prompt);
+  assert.ok(route);
+  assert.equal(routeBadge(route), "QAI2 V18 S-Route · CODEX 57.8% + XOALPHA 40.3% · R18 0.594");
+  const header = routeHeader(route);
+  assert.match(header, /^\[QAI2 V18 S-Route\]/);
+  assert.equal(/answer in the style of/i.test(header), false);
+  assert.equal(route.q_tokens > 0, true);
 });
 
 test("website replies become one complete document", () => {

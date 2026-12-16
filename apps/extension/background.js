@@ -1,5 +1,5 @@
 // Nexus Agent service worker: side panel / app tab, page tools injection, context menus, scheduled tasks.
-importScripts('lib/brain.js');
+importScripts('lib/qai2-v18-sroute.js', 'lib/brain.js');
 var B = self.NexusBrain;
 var HAS_PANEL = !!(chrome.sidePanel && chrome.sidePanel.setPanelBehavior);
 
@@ -58,7 +58,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || !msg.type) return;
   if (msg.type === 'ask') {
     B.ask({ prompt: msg.prompt, history: msg.history, task: msg.task, mode: msg.mode })
-      .then(function (r) { sendResponse({ ok: true, text: r.text, engine: r.engine, ms: r.ms }); })
+      .then(function (r) { sendResponse({ ok: true, text: r.text, engine: r.engine, ms: r.ms, sroute: r.sroute || null }); })
       .catch(function (e) { sendResponse({ ok: false, error: String((e && e.message) || e) }); });
     return true;
   }

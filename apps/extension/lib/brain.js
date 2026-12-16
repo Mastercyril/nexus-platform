@@ -44,7 +44,16 @@
     else if (!history.length) head = '[' + PERSONA + ']\n\n';
     var msgs = history.filter(function (m) { return m && (m.role === 'user' || m.role === 'assistant') && m.content; })
       .map(function (m) { return { role: m.role, content: String(m.content).slice(0, 6000) }; });
-    msgs.push({ role: 'user', content: head + String(opts.prompt || '').slice(0, 24000) });
+    // QAI2 V18 S-Route: local six-stream superposition routing (no network, $0) runs before every request.
+    var route = null, routeHeader = '';
+    try {
+      var SR = g.QAI2V18;
+      if (SR && opts.sroute !== false) {
+        route = SR.route(String(opts.routeText || opts.prompt || '').slice(0, 8000));
+        routeHeader = SR.contextHeader(route) + '\n\n';
+      }
+    } catch (e) { route = null; routeHeader = ''; }
+    msgs.push({ role: 'user', content: head + routeHeader + String(opts.prompt || '').slice(0, 24000) });
     var mode = opts.mode || st.mode;
     var body = { messages: msgs, stream: false, client: 'nexus-agent-extension' };
     if (mode === 'deep') body.mode = 'deep';
@@ -64,7 +73,7 @@
       var raw_engine = String((j && j.engine) || 'qai2');
       // Users only ever see Nexus names for the lanes.
       var label = /gemini|fallback|cloud/i.test(raw_engine) ? 'QAI2 V18 cloud' : (/deep/i.test(raw_engine) || mode === 'deep' ? 'QAI2 V18 deep' : 'QAI2 V18');
-      return { text: text, engine: label, rawEngine: raw_engine, fallback: !!(j && j.fallback_used), ms: Date.now() - t0 };
+      return { text: text, engine: label, rawEngine: raw_engine, fallback: !!(j && j.fallback_used), ms: Date.now() - t0, sroute: route };
     } catch (e) {
       if (e && e.name === 'AbortError') throw new Error('Nexus took too long to answer. Try again.');
       throw e;
