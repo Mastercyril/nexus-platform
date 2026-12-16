@@ -1667,7 +1667,7 @@ export function NexusApp() {
               {googleOn ? (
                 <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs" onClick={() => { disconnectGoogle(); setGoogleOn(false); }}>Disconnect</button>
               ) : (
-                <button type="button" className="rounded-lg border border-accent px-3 py-2 text-xs text-accent disabled:opacity-50" disabled={!googleClientId()} onClick={() => void connectGoogle().then((ok) => setGoogleOn(ok || googleConnected())).catch(() => setGoogleOn(false))}>Connect</button>
+                <button type="button" className="rounded-lg border border-accent px-3 py-2 text-xs text-accent disabled:opacity-50" disabled={!googleClientId()} onClick={() => void connectGoogle().then((ok) => setGoogleOn(ok || googleConnected())).catch(() => setGoogleOn(false))}>Connect Google Workspace</button>
               )}
             </div>
           </div>

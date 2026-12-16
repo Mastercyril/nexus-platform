@@ -32,9 +32,13 @@ type GoogleAccounts = {
 
 let memoryToken = "";
 
+/** Public browser client. A set VITE_GOOGLE_CLIENT_ID replaces it. */
+export const DEFAULT_GOOGLE_CLIENT_ID = "529808486254-hjm098rdl2f2ttsbrl8v8srclltbcntb.apps.googleusercontent.com";
+
 export function googleClientId() {
   const env = (import.meta as { env?: { VITE_GOOGLE_CLIENT_ID?: string } }).env;
-  return String(env?.VITE_GOOGLE_CLIENT_ID || "").trim();
+  const chosen = String(env?.VITE_GOOGLE_CLIENT_ID || "").trim();
+  return chosen || DEFAULT_GOOGLE_CLIENT_ID;
 }
 
 export function googleSetupMessage() {

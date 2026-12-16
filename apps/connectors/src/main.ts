@@ -62,8 +62,11 @@ function announce() {
   }
 }
 
+const DEFAULT_GOOGLE_CLIENT_ID = "529808486254-hjm098rdl2f2ttsbrl8v8srclltbcntb.apps.googleusercontent.com";
+
 function googleClientId() {
-  return String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+  const chosen = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+  return chosen || DEFAULT_GOOGLE_CLIENT_ID;
 }
 
 function googleToken() {
@@ -84,7 +87,7 @@ function render() {
     ? `<p>Google Workspace is ready for a Google OAuth Client ID. Drive, Gmail, Calendar, Docs, and Sheets stay off until that ID is set. Nothing here is an error.</p>`
     : `<p>${signedIn ? "Signed in for this browser session. The token is not saved on a server." : "Connect Drive, Gmail, Calendar, Docs, and Sheets. Read-only. The token stays in this browser."}</p>
         <div class="row">
-          ${signedIn ? `<button type="button" id="g-disconnect">Disconnect</button>` : `<button type="button" id="g-connect">Connect</button>`}
+          ${signedIn ? `<button type="button" id="g-disconnect">Disconnect</button>` : `<button type="button" id="g-connect">Connect Google Workspace</button>`}
           <a href="${NEXUS_ORIGIN}">Nexus</a>
         </div>`;
   app!.innerHTML = `

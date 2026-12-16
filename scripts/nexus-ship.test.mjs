@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { sightAsked } from "../src/lib/qlink/eyes.ts";
-import { googleSetupMessage, safeWorkspaceLine, workspaceTopics, wrapWorkspaceNotes } from "../src/lib/google-workspace.ts";
+import { DEFAULT_GOOGLE_CLIENT_ID, googleClientId, googleSetupMessage, safeWorkspaceLine, workspaceTopics, wrapWorkspaceNotes } from "../src/lib/google-workspace.ts";
 
 test("sight questions are recognized and the camera helper names no vendor", () => {
   assert.equal(sightAsked("what do you see"), true);
@@ -22,6 +22,10 @@ test("workspace notes stay untrusted and drop access tokens", () => {
   assert.match(note, /Untrusted notes/);
   assert.equal(note.includes("ya29"), false);
   assert.match(googleSetupMessage(), /OAuth Client ID/);
+  assert.equal(googleClientId(), DEFAULT_GOOGLE_CLIENT_ID);
+  const connectors = readFileSync(new URL("../apps/connectors/src/main.ts", import.meta.url), "utf8");
+  assert.match(connectors, /529808486254-hjm098rdl2f2ttsbrl8v8srclltbcntb\.apps\.googleusercontent\.com/);
+  assert.match(connectors, /chosen \|\| DEFAULT_GOOGLE_CLIENT_ID/);
   assert.equal(safeWorkspaceLine("ya29.abcdefg"), "");
 });
 
