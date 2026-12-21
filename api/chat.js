@@ -12,7 +12,8 @@ import {
   textGenerationConfig,
   userEndedContents,
 } from "../lib/gemini-models.js";
-import { recallFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
+import { recallGraphFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
+import { qgenesisRoute, qgenesisPreamble, auditReply } from "./_lib/qgenesis-skills.mjs";
 import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
 import { noteGap } from "./_lib/gaps.mjs";
 
@@ -296,6 +297,23 @@ async function handleJoseph(req, res) {
   }
 }
 
+async function handleQLinkMesh(req, res) {
+  if (req.method !== "POST") return res.status(405).json({ ok: false });
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  const prompt = String(body.prompt || body.message || "").trim();
+  if (!prompt) return res.status(400).json({ ok: false, error: "prompt required" });
+  try {
+    const { qlinkInterconnect } = await import("./_lib/qlink-mesh.mjs");
+    const out = await qlinkInterconnect(prompt, {
+      models: Array.isArray(body.models) ? body.models : undefined,
+      synthesize: body.synthesize !== false,
+    });
+    return res.status(out.ok ? 200 : 503).json(out);
+  } catch {
+    return res.status(503).json({ ok: false, error: "qlink mesh unavailable" });
+  }
+}
+
 export default async function handler(req, res) {
   cors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
@@ -303,6 +321,7 @@ export default async function handler(req, res) {
   if (op === "qlink") return handleQLink(req, res);
   if (op === "tts") return handleTts(req, res);
   if (op === "joseph") return handleJoseph(req, res);
+  if (op === "qlink-mesh") return handleQLinkMesh(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
@@ -337,8 +356,11 @@ export default async function handler(req, res) {
   } catch {
     knowledge = "";
   }
-  const visitor = hasIdentity ? memoryPreamble(await recallFor(nxCode, nxSecret)) : "";
-  const sysExtra = knowledge + visitor;
+  const route = qgenesisRoute(prompt);
+  const qgMeta = { entity: route.entity, job: route.job, skills: route.skills, phaseMean: route.phaseMean };
+  const graph = hasIdentity ? await recallGraphFor(nxCode, nxSecret, prompt) : { facts: [], linkedThreads: [] };
+  const visitor = hasIdentity ? memoryPreamble(graph.facts, graph.linkedThreads) : "";
+  const sysExtra = qgenesisPreamble(route) + knowledge + visitor;
   const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
   const errors = [];
   const primary = callPrimary(prompt, history, model, budget.signal, sysExtra).catch((err) => {
@@ -362,8 +384,9 @@ export default async function handler(req, res) {
   try {
     if (early.kind === "qai") {
       budget.abort();
-      if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, early.value);
-      return res.status(200).json({ ...early.value, errors, memory: hasIdentity });
+      const audit = auditReply(early.value.reply || early.value.text || "");
+      if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...early.value, qgenesis: qgMeta });
+      return res.status(200).json({ ...early.value, qgenesis: qgMeta, audit, errors, memory: hasIdentity });
     }
     const gem = callGeminiFallback(prompt, history, budget.signal, sysExtra).catch((err) => {
       errors.push(`gemini-fallback: ${err instanceof Error ? err.message : "request failed"}`);
@@ -372,13 +395,15 @@ export default async function handler(req, res) {
     if (primaryFailed) {
       const out = await gem;
       budget.abort();
-      if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, out);
-      return res.status(200).json({ ...out, errors, memory: hasIdentity });
+      const audit = auditReply(out.reply || out.text || "");
+      if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...out, qgenesis: qgMeta });
+      return res.status(200).json({ ...out, qgenesis: qgMeta, audit, errors, memory: hasIdentity });
     }
     const winner = await firstSuccess([primary, gem]);
     budget.abort();
-    if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, winner);
-    return res.status(200).json({ ...winner, errors, memory: hasIdentity });
+    const audit = auditReply(winner.reply || winner.text || "");
+    if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...winner, qgenesis: qgMeta });
+    return res.status(200).json({ ...winner, qgenesis: qgMeta, audit, errors, memory: hasIdentity });
   } catch {
     budget.abort();
     return res.status(503).json({

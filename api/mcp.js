@@ -3,6 +3,8 @@
  * Memory and evolve require the per-user secret. Public text is redacted.
  */
 import { redactPublic } from "./_lib/public-surface.mjs";
+import { QGENESIS_SKILLS, qgenesisRoute } from "./_lib/qgenesis-skills.mjs";
+import { qlinkInterconnect } from "./_lib/qlink-mesh.mjs";
 const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
 
@@ -28,6 +30,9 @@ const TOOLS = [
   { name: "rag_search", description: "Search NEXUS foundation RAG (QSAM, QLink, Q-Token, neural, quantum evidence).", inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } }, required: ["query"] } },
   { name: "rag_context", description: "Build prompt context from foundation RAG for QAI2.", inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } }, required: ["query"] } },
   { name: "list_models", description: "List Nexus models.", inputSchema: { type: "object", properties: {} } },
+  { name: "qgenesis_skills_list", description: "List Q-Genesis and Q modular skills available to QAI2.", inputSchema: { type: "object", properties: {} } },
+  { name: "qgenesis_route", description: "Route a prompt through Q-Genesis 6-entity S-Route, Q-Token phase packet, and active skills.", inputSchema: { type: "object", properties: { prompt: { type: "string" } }, required: ["prompt"] } },
+  { name: "qlink_interconnect", description: "Interconnect QAI2 and secondary models through QLink mesh and synthesize with anti-hallucination audit.", inputSchema: { type: "object", properties: { prompt: { type: "string" }, models: { type: "array", items: { type: "string" } } }, required: ["prompt"] } },
 ];
 
 async function qai2Chat(prompt, system) {
@@ -98,10 +103,23 @@ async function callTool(name, args, req) {
   const origin = `https://${host}`;
   if (name === "list_models") {
     return {
-      models: ["QAI2"],
+      models: ["QAI2", "qai2-qtransform"],
       primary: "QAI2",
+      qlink_mesh: true,
       backup_configured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
     };
+  }
+  if (name === "qgenesis_skills_list") {
+    return {
+      skills: QGENESIS_SKILLS.map((sk) => ({ id: sk.id, name: sk.name })),
+    };
+  }
+  if (name === "qgenesis_route") {
+    const r = qgenesisRoute(String(args.prompt || ""));
+    return { entity: r.entity, job: r.job, skills: r.skills, phaseMean: r.phaseMean };
+  }
+  if (name === "qlink_interconnect") {
+    return await qlinkInterconnect(String(args.prompt || ""), { models: Array.isArray(args.models) ? args.models : undefined });
   }
   if (name === "nexus_chat") {
     const text = await qai2Chat(args.prompt, args.system);

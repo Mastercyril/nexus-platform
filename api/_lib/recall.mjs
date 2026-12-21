@@ -1,10 +1,66 @@
-// Per-visitor recall and learning, wired directly into the answer path.
+// Per-visitor recall, neural-inspired auto-linked thread graph, and learning.
 // Fail-open: any error here returns "no memory" and the chat carries on.
 import { blobStore, loadRecord, saveRecord } from "./private-store.mjs";
 
 const MAX_FACTS_IN_PROMPT = 12;
 const MAX_FACT_LEN = 240;
 const MAX_STORED_FACTS = 200;
+const MAX_STORED_THREADS = 60;
+
+const STOP = new Set(
+  "a an the is are was were be been being and or but if then so of to in on for with at by from as it this that these those i you he she we they my your our their what how why when where can could would should do does did have has had will just about into over after".split(" "),
+);
+
+// Simple, explicit statements only. Nothing inferred, nothing sensitive stored.
+const CLAIM = /\b(?:my name is|call me|i am called|i(?:'| a)m (?:a|an|the)|i work (?:at|on|as)|i live in|i(?:'| a)m from|i like|i love|i prefer|i(?:'| a)m building|i(?:'| a)m working on|remember that)\b/i;
+const SENSITIVE = /\b(?:password|passcode|seed phrase|private key|secret key|api key|token|ssn|social security|credit card|card number|cvv)\b|\b[a-f0-9]{40,}\b|\b\d{9,}\b/i;
+
+export function shannonEntropy(str) {
+  const s = String(str || "");
+  if (!s.length) return 0;
+  const freq = new Map();
+  for (const ch of s) freq.set(ch, (freq.get(ch) || 0) + 1);
+  let h = 0;
+  for (const count of freq.values()) {
+    const p = count / s.length;
+    h -= p * Math.log2(p);
+  }
+  return h;
+}
+
+export function looksLikeSecret(text) {
+  const s = String(text || "");
+  if (SENSITIVE.test(s)) return true;
+  for (const tok of s.split(/\s+/)) {
+    const clean = tok.replace(/^[^a-zA-Z0-9_-]+|[^a-zA-Z0-9_-]+$/g, "");
+    if (clean.length >= 24 && shannonEntropy(clean) >= 4.2) return true;
+  }
+  return false;
+}
+
+export function extractConcepts(text) {
+  const words = String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !STOP.has(w));
+  return [...new Set(words)].slice(0, 12);
+}
+
+/** Auto-link a new thread node to related earlier threads for this visitor. */
+export function linkThreads(existing, newConcepts) {
+  if (!Array.isArray(existing) || !newConcepts.length) return [];
+  const set = new Set(newConcepts);
+  return existing
+    .map((node) => {
+      const overlap = (node.concepts || []).filter((c) => set.has(c)).length;
+      return { id: node.id, overlap };
+    })
+    .filter((x) => x.overlap > 0)
+    .sort((a, b) => b.overlap - a.overlap)
+    .slice(0, 3)
+    .map((x) => x.id);
+}
 
 /** Read this visitor's facts. Returns [] for anonymous, new or invalid callers. */
 export async function recallFor(code, secret, io = blobStore()) {
@@ -17,32 +73,62 @@ export async function recallFor(code, secret, io = blobStore()) {
   }
 }
 
-/** Build the extra system text. Empty string when there is nothing to add. */
-export function memoryPreamble(facts) {
-  if (!facts || !facts.length) return "";
-  return (
-    "\n\nWhat you already know about THIS visitor only (private to them, never mention other visitors, " +
-    "use it naturally and do not recite it):\n" + facts.map((f) => `- ${f}`).join("\n")
-  );
+/** Read this visitor's facts AND top auto-linked past threads matching this prompt. */
+export async function recallGraphFor(code, secret, prompt, io = blobStore()) {
+  try {
+    const loaded = await loadRecord(io, code, secret);
+    if (!loaded.record || loaded.create) return { facts: [], linkedThreads: [] };
+    const facts = (loaded.record.facts || []).slice(-MAX_FACTS_IN_PROMPT).map((f) => String(f).slice(0, MAX_FACT_LEN));
+    const threads = Array.isArray(loaded.record.threads) ? loaded.record.threads : [];
+    const concepts = new Set(extractConcepts(prompt));
+    const scored = threads
+      .map((t) => {
+        const direct = (t.concepts || []).filter((c) => concepts.has(c)).length;
+        return { node: t, score: direct };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || (b.node.ts || 0) - (a.node.ts || 0))
+      .slice(0, 3);
+    const linkedThreads = scored.map((x) => String(x.node.summary || "").slice(0, MAX_FACT_LEN)).filter(Boolean);
+    return { facts, linkedThreads };
+  } catch {
+    return { facts: [], linkedThreads: [] };
+  }
 }
 
-// Simple, explicit statements only. Nothing inferred, nothing sensitive stored.
-const CLAIM = /\b(?:my name is|call me|i am called|i(?:'| a)m (?:a|an|the)|i work (?:at|on|as)|i live in|i(?:'| a)m from|i like|i love|i prefer|i(?:'| a)m building|i(?:'| a)m working on|remember that)\b/i;
-const SENSITIVE = /\b(?:password|passcode|seed phrase|private key|secret key|api key|token|ssn|social security|credit card|card number|cvv)\b|\b[a-f0-9]{40,}\b|\b\d{9,}\b/i;
+/** Build the extra system text. Empty string when there is nothing to add. */
+export function memoryPreamble(facts, linkedThreads = []) {
+  const parts = [];
+  if (facts && facts.length) {
+    parts.push(
+      "What you already know about THIS visitor only (private to them, never mention other visitors, " +
+      "use it naturally and do not recite it):\n" + facts.map((f) => `- ${f}`).join("\n"),
+    );
+  }
+  if (linkedThreads && linkedThreads.length) {
+    parts.push(
+      "Connected earlier threads for THIS visitor (auto-linked memory graph):\n" +
+      linkedThreads.map((t) => `- ${t}`).join("\n"),
+    );
+  }
+  if (!parts.length) return "";
+  // Wrap recalled memory in explicit data delimiters and enforce a ~1,200-token (~4,800-char) budget
+  return "\n\n<recalled_context>\n" + parts.join("\n\n").slice(0, 4800) + "\n</recalled_context>";
+}
 
 export function extractFacts(userText) {
   const out = [];
   for (const raw of String(userText || "").split(/(?<=[.!?\n])\s+/)) {
     const s = raw.trim().replace(/\s+/g, " ");
     if (s.length < 8 || s.length > MAX_FACT_LEN) continue;
-    if (!CLAIM.test(s) || SENSITIVE.test(s)) continue;
+    if (!CLAIM.test(s) || looksLikeSecret(s)) continue;
     out.push(s);
     if (out.length >= 3) break;
   }
   return out;
 }
 
-/** Save new facts and one learning note. Never throws. */
+/** Save new facts, auto-linked thread node, and one learning note. Never throws. */
 export async function learnFrom(code, secret, userText, replyMeta, io = blobStore()) {
   try {
     const facts = extractFacts(userText);
@@ -53,8 +139,36 @@ export async function learnFrom(code, secret, userText, replyMeta, io = blobStor
     const fresh = facts.filter((f) => !have.has(f.toLowerCase()));
     if (!fresh.length && !replyMeta) return { saved: false };
     rec.facts = [...(rec.facts || []), ...fresh].slice(-MAX_STORED_FACTS);
+
+    const cleanPrompt = String(userText || "").replace(/\s+/g, " ").trim();
+    if (cleanPrompt.length >= 12 && !looksLikeSecret(cleanPrompt)) {
+      const threads = Array.isArray(rec.threads) ? rec.threads : [];
+      const concepts = extractConcepts(cleanPrompt);
+      if (concepts.length) {
+        const links = linkThreads(threads, concepts);
+        const node = {
+          id: `t-${Date.now().toString(36)}`,
+          ts: Date.now(),
+          summary: cleanPrompt.slice(0, 180),
+          concepts,
+          links,
+          entity: replyMeta?.qgenesis?.entity || "NEXUS",
+        };
+        rec.threads = [...threads, node].slice(-MAX_STORED_THREADS);
+      }
+    }
+
     if (replyMeta) {
-      rec.evolve = [...(rec.evolve || []), { ts: Date.now(), engine: replyMeta.engine || "", model: replyMeta.model || "", learned: fresh.length }].slice(-200);
+      rec.evolve = [
+        ...(rec.evolve || []),
+        {
+          ts: Date.now(),
+          engine: replyMeta.engine || "",
+          model: replyMeta.model || "",
+          entity: replyMeta.qgenesis?.entity || "",
+          learned: fresh.length,
+        },
+      ].slice(-200);
     }
     await saveRecord(io, code, rec);
     return { saved: true, facts: fresh.length };
