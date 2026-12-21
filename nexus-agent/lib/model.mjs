@@ -8,6 +8,18 @@ const DEFAULT_BASE = "https://mastercyril--qai-service-ollamamultiserver-serve.m
 const DEFAULT_MODEL = "josephdougherty483/qai2";
 export const GEMINI_BACKUP_MODEL = "gemini-3.5-flash-lite";
 
+// The Modal host can take over 90s to wake. These fit inside the 300s function limit
+// and leave room for the Gemini backup.
+export const QAI2_ATTEMPT_TIMEOUT_MS = 150000;
+export const QAI2_TOTAL_BUDGET_MS = 240000;
+const GEMINI_TIMEOUT_MS = 30000;
+
+/** @param {string | undefined} value @param {number} fallback */
+function positiveInt(value, fallback) {
+  const n = Number.parseInt(String(value || ""), 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
 const RETIRED_GEMINI = new Set([
   "gemini-2.5-flash",
   "gemini-2.0-flash",
@@ -102,7 +114,8 @@ export function extractText(data) {
 export async function complete(messages, deps = {}) {
   const env = deps.env || process.env;
   const fetchImpl = deps.fetch || fetch;
-  const timeoutMs = deps.timeoutMs || 20000;
+  const timeoutMs = deps.timeoutMs || positiveInt(env.QAI2_TIMEOUT_MS, QAI2_ATTEMPT_TIMEOUT_MS);
+  const deadline = Date.now() + (deps.budgetMs || positiveInt(env.QAI2_BUDGET_MS, QAI2_TOTAL_BUDGET_MS));
   const model = qai2Model(env);
   const headers = { "Content-Type": "application/json" };
   if (env.NEXUS_API_KEY) headers.Authorization = `Bearer ${env.NEXUS_API_KEY}`;
@@ -110,12 +123,14 @@ export async function complete(messages, deps = {}) {
   let qaiError = "QAI2 did not answer";
   for (const base of qai2Bases(env)) {
     for (const attempt of qai2Attempts(base, model, messages)) {
+      const remaining = deadline - Date.now();
+      if (remaining < 1000) break;
       try {
         const res = await fetchImpl(attempt.url, {
           method: "POST",
           headers,
           body: JSON.stringify(attempt.body),
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(Math.min(timeoutMs, remaining)),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -147,7 +162,7 @@ export async function complete(messages, deps = {}) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(geminiRequestBody(messages)),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(deps.timeoutMs || GEMINI_TIMEOUT_MS),
       },
     );
   } catch {
