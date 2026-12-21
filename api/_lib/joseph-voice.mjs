@@ -1,11 +1,23 @@
 /**
- * Joseph voice, server side. Uses the project's HF_TOKEN so every visitor
- * draws on the owner's Hugging Face quota instead of their own anonymous one
- * (anonymous calls are refused after the first line). Returns WAV bytes.
+ * Joseph voice, server side. Uses the project's HF_TOKEN and automatically
+ * fails over from Chatterbox to Chatterbox-Turbo if the first space is busy.
+ * Returns WAV bytes.
  */
-const SPACE = "https://resembleai-chatterbox.hf.space";
+const LANES = [
+  {
+    base: "https://resembleai-chatterbox.hf.space",
+    endpoint: "generate_tts_audio",
+    body: (line, file) => [line, file, 0.5, 0.8, 13, 0.5, false],
+  },
+  {
+    base: "https://resembleai-chatterbox-turbo-demo.hf.space",
+    endpoint: "generate",
+    body: (line, file) => [line, file, 0.8, 13, 0.0, 0.95, 1000, 1.2, true],
+  },
+];
+
 let refBytes = null;
-let uploaded = "";
+const uploaded = new Map();
 
 function auth() {
   const t = process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN || "";
@@ -20,15 +32,16 @@ async function reference(origin, signal) {
   return refBytes;
 }
 
-async function upload(origin, signal) {
-  if (uploaded) return uploaded;
+async function upload(lane, origin, signal) {
+  const hit = uploaded.get(lane.base);
+  if (hit) return hit;
   const body = new FormData();
   body.append("files", new Blob([await reference(origin, signal)], { type: "audio/wav" }), "q-ref.wav");
-  const res = await fetch(`${SPACE}/gradio_api/upload`, { method: "POST", headers: auth(), body, signal });
+  const res = await fetch(`${lane.base}/gradio_api/upload`, { method: "POST", headers: auth(), body, signal });
   const data = await res.json().catch(() => null);
   const path = Array.isArray(data) ? data[0] : "";
   if (!res.ok || !path) throw new Error("voice upload");
-  uploaded = path;
+  uploaded.set(lane.base, path);
   return path;
 }
 
@@ -45,19 +58,18 @@ function completeUrl(sse) {
   throw new Error("voice");
 }
 
-async function once(line, origin, signal) {
-  const path = await upload(origin, signal);
-  const start = await fetch(`${SPACE}/gradio_api/call/generate_tts_audio`, {
+async function once(lane, line, origin, signal) {
+  const path = await upload(lane, origin, signal);
+  const file = { path, orig_name: "q-ref.wav", mime_type: "audio/wav", meta: { _type: "gradio.FileData" } };
+  const start = await fetch(`${lane.base}/gradio_api/call/${lane.endpoint}`, {
     method: "POST",
     headers: { ...auth(), "Content-Type": "application/json" },
-    body: JSON.stringify({
-      data: [line, { path, orig_name: "q-ref.wav", mime_type: "audio/wav", meta: { _type: "gradio.FileData" } }, 0.5, 0.8, 13, 0.5, false],
-    }),
+    body: JSON.stringify({ data: lane.body(line, file) }),
     signal,
   });
   const started = await start.json().catch(() => ({}));
   if (!start.ok || !started.event_id) throw new Error("voice start");
-  const stream = await fetch(`${SPACE}/gradio_api/call/generate_tts_audio/${started.event_id}`, { headers: auth(), signal });
+  const stream = await fetch(`${lane.base}/gradio_api/call/${lane.endpoint}/${started.event_id}`, { headers: auth(), signal });
   const url = completeUrl(await stream.text());
   const audio = await fetch(url, { headers: auth(), signal });
   if (!audio.ok) throw new Error("voice fetch");
@@ -70,10 +82,14 @@ export async function josephVoice(text, origin, timeoutMs = 40000) {
   const line = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300);
   if (!line) throw new Error("empty");
   const signal = AbortSignal.timeout(timeoutMs);
-  try {
-    return await once(line, origin, signal);
-  } catch {
-    uploaded = ""; // stale upload path or a busy GPU: one fresh try
-    return await once(line, origin, signal);
+  let lastErr = new Error("voice busy");
+  for (const lane of LANES) {
+    try {
+      return await once(lane, line, origin, signal);
+    } catch (err) {
+      uploaded.delete(lane.base);
+      lastErr = err;
+    }
   }
+  throw lastErr;
 }
