@@ -105,13 +105,34 @@ async function generate(line: string, path: string, signal: AbortSignal) {
   return bytes;
 }
 
+/** Server lane: the site's own key, so visitors never hit the anonymous quota. */
+async function serverLine(line: string, signal: AbortSignal) {
+  const res = await fetch("/api/chat?op=joseph", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: line }),
+    signal,
+  });
+  if (!res.ok || !(res.headers.get("content-type") || "").includes("audio")) throw new Error("voice");
+  const bytes = await res.arrayBuffer();
+  if (bytes.byteLength < 44) throw new Error("voice");
+  return bytes;
+}
+
 /** One spoken line. Throws on timeout, quota, or an empty result. */
-export async function josephLine(text: string, timeoutMs = 20000): Promise<ArrayBuffer> {
+export async function josephLine(text: string, timeoutMs = 45000): Promise<ArrayBuffer> {
   const line = speakableLine(text);
   if (!line) throw new Error("voice");
   const cached = cachedJosephLine(line);
   if (cached) return cached;
   const signal = AbortSignal.timeout(timeoutMs);
+  try {
+    const audio = await serverLine(line, signal);
+    remember(line, audio);
+    return audio.slice(0);
+  } catch {
+    /* fall through to the direct lane */
+  }
   try {
     const clip = await referenceClip(signal);
     const path = await uploadReference(clip, signal);

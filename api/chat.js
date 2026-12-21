@@ -281,12 +281,28 @@ async function handleTts(req, res) {
   }
 }
 
+async function handleJoseph(req, res) {
+  if (req.method !== "POST") return res.status(405).json({ ok: false });
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "www.13thquantumchamber.com");
+  try {
+    const { josephVoice } = await import("./_lib/joseph-voice.mjs");
+    const wav = await josephVoice(String(body.text || ""), `https://${host}`);
+    res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).send(wav);
+  } catch {
+    return res.status(503).json({ ok: false, skipped: true });
+  }
+}
+
 export default async function handler(req, res) {
   cors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
   const op = requestOp(req);
   if (op === "qlink") return handleQLink(req, res);
   if (op === "tts") return handleTts(req, res);
+  if (op === "joseph") return handleJoseph(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};

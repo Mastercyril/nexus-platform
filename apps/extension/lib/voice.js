@@ -36,6 +36,13 @@
   }
   async function josephClip(text, base, signal) {
     if (cache.has(text)) return cache.get(text);
+    try {
+      var sv = await fetch(String(base).replace(/\/+$/, '') + '/api/chat?op=joseph', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text }), signal: signal });
+      if (sv.ok && (sv.headers.get('content-type') || '').indexOf('audio') >= 0) {
+        var sb = await sv.blob();
+        if (sb.size >= 44) { cache.set(text, sb); return sb; }
+      }
+    } catch (e) { if (signal && signal.aborted) throw e; }
     var path = await upload(await ref(base, signal), signal);
     var file = { path: path, orig_name: 'q-ref.wav', mime_type: 'audio/wav', meta: { _type: 'gradio.FileData' } };
     var r = await fetch(CLONE + '/gradio_api/call/generate_tts_audio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: [text, file, 0.5, 0.8, 13, 0.5, false] }), signal: signal });

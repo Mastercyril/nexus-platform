@@ -7,8 +7,8 @@ import { extractHtml, fallbackShapes, laneLabel, routeBadge, routeHeader, routeP
 test("the extension zip is the staged package", () => {
   const bytes = readFileSync(new URL("../public/downloads/nexus-agent-extension.zip", import.meta.url));
   const hash = createHash("sha256").update(bytes).digest("hex");
-  assert.equal(hash.startsWith("817376b3"), true);
-  assert.equal(bytes.length, 41919);
+  assert.equal(hash.startsWith("9b2c4720"), true);
+  assert.equal(bytes.length, 42243);
 });
 
 test("S-Route matches the hourly agent prompt", () => {

@@ -171,15 +171,18 @@ export function speakAsQ(text: string): Promise<void> {
   setQSpeaking(true);
   return (async () => {
     let ttsOk = true;
-    let josephOk = spokenVoice() === "joseph";
+    const wantJoseph = spokenVoice() === "joseph";
+    let josephMisses = 0;
     try {
       for (const chunk of chunks) {
-        if (josephOk) {
+        // Stay in Joseph's voice. One slow line does not switch the whole reply.
+        if (wantJoseph && josephMisses < 2) {
           try {
             await playBuffer(await josephLine(chunk));
+            josephMisses = 0;
             continue;
           } catch {
-            josephOk = false;
+            josephMisses += 1;
           }
         }
         if (ttsOk) {
