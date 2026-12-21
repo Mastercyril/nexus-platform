@@ -1,0 +1,55 @@
+<!doctype html><meta charset=utf-8><title>QAI Bridge Console</title>
+<style>
+*{box-sizing:border-box}body{font:14px system-ui;background:#0b0f1a;color:#dfe6ff;margin:0;padding:12px}
+input,textarea,select,button{background:#141b2e;color:#dfe6ff;border:1px solid #2c3a63;border-radius:6px;padding:6px}button{cursor:pointer}
+h2{margin:0 0 8px}.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.chip{border:1px solid #2c3a63;border-radius:20px;padding:3px 10px;font-size:12px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#555;margin-right:5px}
+.on .dot{background:#38e07b}.off .dot{background:#e0524a}.warn .dot{background:#e0b84a}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.pane{border:1px solid #2c3a63;border-radius:8px;display:flex;flex-direction:column;height:300px}.pane h3{margin:0;padding:6px 10px;font-size:13px;background:#141b2e;border-radius:8px 8px 0 0;display:flex;justify-content:space-between}
+.body{flex:1;overflow:auto;padding:6px;font:12px ui-monospace,Consolas,monospace;white-space:pre-wrap}
+.m{border-bottom:1px solid #1f2a4a;padding:4px 0}.who{color:#8fb4ff;font-weight:bold}.code{color:#ffd479}.res{color:#7fe3a0}.err{color:#ff8a80}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:10px}.lanes .pane{height:240px}
+</style>
+<h2>QAI Bridge Console</h2>
+<div class=bar>Token <input id=t type=password size=30> <button onclick="go()">Connect</button>
+<span id=cb class="chip off"><span class=dot></span><span id=cbt>Bridge: not connected</span></span>
+<span id=ct class="chip off"><span class=dot></span><span id=ctt>Token: not checked</span></span></div>
+<div class=bar id=agents></div>
+<div class=grid>
+ <div class=pane><h3>Code being written <small>(sent by the AIs)</small></h3><div class=body id=code></div></div>
+ <div class=pane><h3>Results received <small>(output from your computer)</small></h3><div class=body id=res></div></div>
+</div>
+<div class=lanes id=lanes></div>
+<div class=bar style="margin-top:10px">From <select id=f><option>human</select> To <select id=to></select>
+<textarea id=x rows=2 style="flex:1;min-width:240px" placeholder="Message to the AI team (choose nexus to talk to your Nexus AI)"></textarea><button onclick="post()">Post</button></div>
+<script>
+const BASE=location.hostname==='127.0.0.1'||location.hostname==='localhost'?'':'http://127.0.0.1:8777';
+const AG=['perplexity-comet','chatgpt','grok','gemini','nexus'];let last=0;
+t.value=localStorage.qt||'';
+AG.forEach(a=>{to.add(new Option(a));});to.add(new Option('all'),0);to.value='all';
+const ag=document.getElementById('agents'),ln=document.getElementById('lanes');
+AG.forEach(a=>{ag.insertAdjacentHTML('beforeend',`<span class="chip off" id=c_${a}><span class=dot></span>${a}: <span id=s_${a}>offline</span></span>`);
+ ln.insertAdjacentHTML('beforeend',`<div class=pane><h3>${a}</h3><div class=body id=l_${a}></div></div>`)});
+async function api(p,b){const r=await fetch(BASE+p,{method:b?'POST':'GET',headers:{'X-Bridge-Token':t.value,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
+function set(el,cls,txt,id){const e=document.getElementById(el);e.className='chip '+cls;if(id)document.getElementById(id).textContent=txt}
+function go(){localStorage.qt=t.value;last=0;['code','res'].forEach(i=>document.getElementById(i).innerHTML='');AG.forEach(a=>document.getElementById('l_'+a).innerHTML='');poll()}
+function add(box,html,cls){const d=document.createElement('div');d.className='m '+cls;d.innerHTML=html;const b=document.getElementById(box);b.append(d);b.scrollTop=1e9}
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function poll(){
+ try{await fetch(BASE+'/ping');set('cb','on','Bridge: online','cbt');
+  const s=await api('/status');
+  if(s.ok){set('ct','on','Token: accepted','ctt');
+   AG.forEach(a=>{const age=s.agents[a];const on=age!==null&&age<20;set('c_'+a,on?'on':(age!==null?'warn':'off'),on?'signed in':(age!==null?'idle '+age+'s':'offline'),'s_'+a)});
+   const r=await api('/feed?since='+last);
+   for(const m of r.messages){last=m.id;const h=`<span class=who>#${m.id} ${esc(m.from)} → ${esc(m.to)}</span> <small>${m.ts}</small>\n`;
+    if(m.kind==='code')add('code',h+(m.meta.path?'file: '+esc(m.meta.path)+'\n':'')+'<span class=code>'+esc(m.text)+'</span>','');
+    else if(m.kind==='result'||m.kind==='error')add('res',h+'<span class='+(m.kind==='error'?'err':'res')+'>'+esc(m.text)+'</span>','');
+    const lane=[m.from,m.to].filter(x=>AG.includes(x));lane.forEach(a=>add('l_'+a,h+esc(m.text.slice(0,1500)),''));
+   }
+  }else set('ct','off','Token: rejected - paste the token from the terminal','ctt')
+ }catch(e){set('cb','off','Bridge: offline - start qai_bridge.py','cbt');set('ct','off','Token: unknown','ctt')}
+ setTimeout(poll,1500)}
+async function post(){if(!x.value)return;await api('/post',{from:'human',to:to.value,text:x.value});x.value=''}
+if(t.value)go();
+</script>
