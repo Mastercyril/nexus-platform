@@ -1,0 +1,25 @@
+[
+ {
+  "id": "2026-12-22-1",
+  "date": "2026-12-22",
+  "topic": "EVOLUTION",
+  "title": "Choose Your Moment: Selective Evolution of LLM Agents via Latent Reasoning Dynamics",
+  "source": "http://arxiv.org/abs/2612.33056v1",
+  "kind": "arxiv",
+  "via": "qai2-cpu",
+  "insight": "Long-horizon LLM agents can improve by consolidating experience into model parameters, but indiscriminate updates can be costly and interfere with previously acquired capabilities. The paper introduces Latch, a selective evolution framework that encodes latent reasoning trajectories and extracts deep-to-shallow reasoning corrections. These corrections can be locally realizable and jointly internalized across past queries.",
+  "angle": "This selective evolution framework could improve QAI2's ability to retain and build upon previously acquired knowledge, potentially enhancing its performance on tasks that require long-term reasoning and contextual understanding.",
+  "ceiling": "",
+  "keywords": [
+   "choose",
+   "moment",
+   "selective",
+   "evolution",
+   "agents",
+   "latent",
+   "reasoning",
+   "dynamics"
+  ],
+  "question": ""
+ }
+]

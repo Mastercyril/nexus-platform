@@ -1,0 +1,56 @@
+[
+ {
+  "id": "2026-12-21-1",
+  "date": "2026-12-21",
+  "topic": "QUANTUM",
+  "title": "Quantum Computing of Ground- and Excited-State Electronic Properties of Donor-Acceptor Organic Photovoltaic Materials Using VQE and qEOM",
+  "source": "http://arxiv.org/abs/2612.30468v1",
+  "kind": "arxiv",
+  "via": "qai2-cpu",
+  "insight": "The study reports a quantum-computing simulation of ground- and excited-state properties of a donor-acceptor organic photovoltaic model using VQE and qEOM. Hartree-Fock calculations were used to construct a two-electron/two-orbital active space containing the HOMO and LUMO. The fermionic Hamiltonian was mapped using the ParityMapper with two-qubit symmetry reduction.",
+  "angle": "This breakthrough could enable QAI2 to simulate complex molecular systems more efficiently, potentially leading to breakthroughs in QSAM's molecular modeling capabilities and improving the accuracy of ESCORT's material properties predictions.",
+  "ceiling": "The study does not prove the existence of a direct correlation between the simulated properties and the actual material properties.",
+  "keywords": [
+   "quantum computing",
+   "organic photovoltaic materials",
+   "vqe",
+   "qeom",
+   "molecular simulation",
+   "material properties",
+   "quantum",
+   "computing",
+   "ground-",
+   "excited-state",
+   "electronic",
+   "properties"
+  ],
+  "question": "Can quantum computing be used to simulate the properties of complex organic photovoltaic materials?"
+ },
+ {
+  "id": "2026-12-21-2",
+  "date": "2026-12-21",
+  "topic": "QUANTUM",
+  "title": "Variational Quantum Eigensolver Potential Energy Curves of Dicarbon and Thioformaldehyde: Role of the Active Space, Reference Determinant, and Orbital Choice",
+  "source": "http://arxiv.org/abs/2612.30331v1",
+  "kind": "arxiv",
+  "via": "qai2-cpu",
+  "insight": "The variational quantum eigensolver (VQE) was applied to the ground-state potential energy curves of dicarbon (C2) and thioformaldehyde (CH2S), with deviations <= 0.0003 mEh from active-space-exact references. The VQE error increases at longer distances due to a symmetry-broken RHF determinant. CASSCF natural orbitals reduce the VQE error for C2 and CH2S.",
+  "angle": "This could improve QAI2/Nexus by enabling more accurate simulations of complex quantum systems, potentially leading to breakthroughs in quantum chemistry and materials science, and connecting to QSAM through the use of compact ansatze and error mitigation strategies.",
+  "ceiling": "This source does not prove the existence of a universal quantum computer or the feasibility of simulating complex quantum systems with current technology.",
+  "keywords": [
+   "variational quantum eigensolver",
+   "vqe",
+   "quantum chemistry",
+   "quantum simulation",
+   "compact ansatze",
+   "error mitigation",
+   "casscf",
+   "variational",
+   "quantum",
+   "eigensolver",
+   "potential",
+   "energy"
+  ],
+  "question": "How can compact ansatze and error mitigation strategies improve the accuracy of quantum simulations in QAI2/Nexus?"
+ }
+]

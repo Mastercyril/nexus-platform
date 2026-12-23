@@ -16,6 +16,7 @@ import { recallGraphFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
 import { qgenesisRoute, qgenesisPreamble, auditReply } from "./_lib/qgenesis-skills.mjs";
 import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
 import { noteGap } from "./_lib/gaps.mjs";
+import { extractMultimodal, geminiContents, gatewayMessages } from "./_lib/multimodal.mjs";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -243,6 +244,86 @@ async function callGeminiFallback(prompt, history, signal, sysExtra = "") {
   throw new Error(last);
 }
 
+function parseTextParts(content) {
+  return content
+    .map((p) => (typeof p === "string" ? p : p && typeof p.text === "string" ? p.text : ""))
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * Multimodal turn: images / video / audio / PDF / file attachments are read by the
+ * vision-capable backup, walking the same ordered model list as the text fallback.
+ * The text-only QAI2 model cannot see attachments, so it is not asked.
+ */
+async function callMultimodal(prompt, history, media, sysExtra = "") {
+  const apiKey = geminiKeyFromEnv(process.env);
+  const gateway = process.env.AI_GATEWAY_API_KEY || process.env.CHAMBER_TOKEN || "";
+  if (!apiKey && !gateway) throw new Error("Vision backup is not configured");
+  const models = orderedGeminiModels(process.env.GEMINI_MODEL);
+  const contents = userEndedContents(geminiContents(prompt, history, media));
+  const budget = AbortSignal.timeout(50000);
+  let last = "Vision backup did not answer";
+  for (const model of models) {
+    if (budget.aborted) break;
+    const child = linkSignals([budget, AbortSignal.timeout(30000)]);
+    if (gateway) {
+      try {
+        const resp = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + gateway, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: model.startsWith("google/") ? model : "google/" + model,
+            messages: gatewayMessages(SYSTEM_PROMPT + sysExtra, prompt, history, media),
+          }),
+          signal: child.signal,
+        });
+        const data = await resp.json().catch(() => ({}));
+        const c = data?.choices?.[0]?.message?.content;
+        const reply = typeof c === "string" ? c.trim() : "";
+        if (resp.ok && reply) {
+          return { reply, engine: "gemini-multimodal", model: "google/" + model, fallback_used: false, multimodal: true, version: "21.0.0" };
+        }
+      } catch {
+        if (budget.aborted) break;
+      }
+    }
+    if (!apiKey) continue;
+    try {
+      const resp = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: SYSTEM_PROMPT + sysExtra }] },
+            contents,
+            generationConfig: textGenerationConfig(2400),
+          }),
+          signal: child.signal,
+        },
+      );
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        last = readableUpstreamError(resp.status, "Vision backup");
+        if (resp.status === 401 || resp.status === 402) break;
+        continue;
+      }
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const reply = parts.map((p) => p.text || "").join("").trim();
+      if (!reply) {
+        last = "Vision backup returned an empty reply";
+        continue;
+      }
+      return { reply, engine: "gemini-multimodal", model, fallback_used: false, multimodal: true, version: "21.0.0" };
+    } catch (err) {
+      if (budget.aborted) break;
+      last = err instanceof Error && err.name === "TimeoutError" ? "Vision backup timed out" : "Vision backup did not answer";
+    }
+  }
+  throw new Error(last);
+}
+
 async function handleQLink(req, res) {
   if (req.method !== "POST") return res.status(401).json({ ok: false });
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
@@ -324,15 +405,83 @@ export default async function handler(req, res) {
   if (op === "qlink-mesh") return handleQLinkMesh(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  let body;
+  try {
+    body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  } catch {
+    return res.status(400).json({ error: "Request body must be valid JSON" });
+  }
+  if (!body || typeof body !== "object") body = {};
   const messages = Array.isArray(body.messages) ? body.messages : [];
   let prompt = String(body.prompt || body.message || "").trim();
   const history = [];
 
+  // Attachments (images, video, audio, PDF, text files) take the multimodal path.
+  let mm = null;
+  try {
+    mm = extractMultimodal(body);
+  } catch {
+    mm = null;
+  }
+  if (mm?.multimodal) {
+    if (mm.error) return res.status(400).json({ error: mm.error, multimodal: true });
+    const mmPrompt = mm.prompt || "";
+    const mmCode = String(req.headers["x-nexus-code"] || "");
+    const mmSecret = String(req.headers["x-nexus-secret"] || "");
+    const mmIdentity = Boolean(mmCode && mmSecret);
+    const route = qgenesisRoute(mmPrompt || "attachment");
+    const qgMeta = { entity: route.entity, job: route.job, skills: route.skills, phaseMean: route.phaseMean };
+    let knowledge = "";
+    try {
+      knowledge = mmPrompt ? knowledgePreamble(searchKnowledge(mmPrompt)) : "";
+    } catch {
+      knowledge = "";
+    }
+    let visitor = "";
+    if (mmIdentity && mmPrompt) {
+      try {
+        const graph = await recallGraphFor(mmCode, mmSecret, mmPrompt);
+        visitor = memoryPreamble(graph.facts, graph.linkedThreads);
+      } catch {
+        visitor = "";
+      }
+    }
+    const errors = [];
+    try {
+      const out = await callMultimodal(mmPrompt, mm.history, mm.media, qgenesisPreamble(route) + knowledge + visitor);
+      const audit = auditReply(out.reply || "");
+      if (mmIdentity && mmPrompt) {
+        try {
+          await learnFrom(mmCode, mmSecret, mmPrompt, { ...out, qgenesis: qgMeta });
+        } catch {
+          /* memory is best effort */
+        }
+      }
+      return res.status(200).json({
+        ...out,
+        attachments_read: mm.media.length + mm.history.reduce((n, h) => n + h.media.length, 0),
+        ...(mm.skipped.length ? { attachments_skipped: mm.skipped } : {}),
+        qgenesis: qgMeta,
+        audit,
+        errors,
+        memory: mmIdentity,
+      });
+    } catch (err) {
+      errors.push("multimodal: " + (err instanceof Error ? err.message : "request failed"));
+      return res.status(503).json({
+        error: "The attachment could not be read right now. Files were not analyzed; please retry.",
+        version: "21.0.0",
+        multimodal: true,
+        errors,
+      });
+    }
+  }
+
   for (const m of messages) {
-    if (m?.role === "user" && m?.content) prompt = String(m.content).trim();
-    if ((m?.role === "user" || m?.role === "assistant") && m?.content) {
-      history.push({ role: m.role, content: String(m.content) });
+    const content = typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? parseTextParts(m.content) : "";
+    if (m?.role === "user" && content) prompt = content.trim();
+    if ((m?.role === "user" || m?.role === "assistant") && content) {
+      history.push({ role: m.role, content: content.trim() });
     }
   }
   if (history.length && history[history.length - 1].role === "user" && history[history.length - 1].content === prompt) {

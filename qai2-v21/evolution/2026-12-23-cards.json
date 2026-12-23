@@ -1,0 +1,56 @@
+[
+ {
+  "id": "2026-12-23-1",
+  "date": "2026-12-23",
+  "topic": "QUANTUM",
+  "title": "Localizing SLD Geometry for Measurement-Efficient Quantum Natural Gradient under Circuit Noise",
+  "source": "http://arxiv.org/abs/2612.31576v1",
+  "kind": "arxiv",
+  "via": "qai2-cpu",
+  "insight": "Variational quantum circuits produce mixed states in the presence of circuit noise, and quantum natural gradient (QNG) accounts for this mixed-state geometry using the symmetric-logarithmic-derivative (SLD) quantum Fisher information matrix. Tractable QNG approximations for pure states do not directly provide this geometry. The proposed approach approximates the SLD geometry using local reductions of the noisy state by defining graph-local physical windows and restricting the local SLD score space within each window.",
+  "angle": "This new approach could improve QAI2/Nexus by enabling more accurate and efficient estimation of the SLD geometry, which could lead to better performance in quantum natural gradient-based optimization problems, potentially connecting to QSAM, ESCORT, or SCORE through more precise quantum state estim",
+  "ceiling": "This source does not prove that the proposed approach can be scaled to handle large-scale quantum systems or that it can be applied to complex optimization problems without significant computational resources.",
+  "keywords": [
+   "quantum natural gradient",
+   "sld geometry",
+   "circuit noise",
+   "mixed states",
+   "tractable qng approximations",
+   "local reductions",
+   "graph-local physical windows",
+   "localizing",
+   "geometry",
+   "measurement-efficient",
+   "quantum",
+   "natural"
+  ],
+  "question": "How can the proposed approach to approximating the SLD geometry using local reductions of the noisy state improve the performance of QAI2/Nexus in quantum optimization problems?"
+ },
+ {
+  "id": "2026-12-23-2",
+  "date": "2026-12-23",
+  "topic": "EVOLUTION",
+  "title": "Learning to Evolve: Skill-Policy Co-Evolution for Self-Evolving Agents",
+  "source": "http://arxiv.org/abs/2612.32082v1",
+  "kind": "arxiv",
+  "via": "qai2-cpu",
+  "insight": "Agent self-evolution has garnered increasing attention, but current methods can exhibit evolutionary stagnation due to skill-extraction quality degrading over successive evolution rounds. A new skill-policy co-evolution method called SCALE is introduced to address this issue. SCALE learns a skill-conditioned velocity field to model how each skill transforms the trajectory distribution and constructs an evolution-aware reward based on the Wasserstein distance to a reward-reweighted target distribution.",
+  "angle": "This new method could improve QAI2's ability to learn and adapt by enabling it to continuously extract skills aligned with its evolving policy, potentially leading to more efficient and effective skill-extraction and policy-improvement processes, and ultimately enhancing its performance on a wide ra",
+  "ceiling": "This source does not prove that SCALE will always lead to improved performance or that it will overcome all limitations of existing methods.",
+  "keywords": [
+   "skill-policy co-evolution",
+   "self-evolving agents",
+   "evolutionary stagnation",
+   "scale",
+   "wasserstein distance",
+   "trajectory distribution",
+   "evolution-aware reward",
+   "evolve",
+   "skill-policy",
+   "co-evolution",
+   "self-evolving",
+   "agents"
+  ],
+  "question": "Can SCALE improve QAI2's ability to learn and adapt, and if so, how?"
+ }
+]

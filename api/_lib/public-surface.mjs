@@ -13,7 +13,9 @@ function publicHealth(env = {}) {
     notebook_backup_configured: Boolean(env.COLAB_PROXY_URL),
     memory_configured: Boolean(env.BLOB_READ_WRITE_TOKEN),
     memory_mirror_configured: Boolean(mirrorOn && (env.WORDPRESS_APP_PASSWORD || env.WP_APP_PASSWORD || env.WPCOM_TOKEN)),
-    qlink_configured: gemini
+    qlink_configured: gemini,
+    multimodal_supported: gemini,
+    evolution_generations_bundled: [22, 23, 24]
   };
 }
 function publicLeafValues(value) {

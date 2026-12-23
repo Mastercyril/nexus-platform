@@ -1,0 +1,26 @@
+# QAI2 evolution log
+
+- 2026-11-30 · gen 1 · 6 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-01 · gen 2 · 6 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-02 · gen 3 · 0 cards · fitness 0.0% · top topic QUANTUM
+- 2026-12-03 · gen 4 · 5 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-04 · gen 5 · 3 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-05 · gen 6 · 1 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-06 · gen 7 · 1 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-07 · gen 8 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-08 · gen 9 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-09 · gen 10 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-10 · gen 11 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-11 · gen 12 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-12 · gen 13 · 0 cards · fitness 0.0% · top topic QUANTUM
+- 2026-12-13 · gen 14 · 0 cards · fitness 0.0% · top topic QUANTUM
+- 2026-12-14 · gen 15 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-15 · gen 16 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-16 · gen 17 · 0 cards · fitness 0.0% · top topic QUANTUM
+- 2026-12-17 · gen 18 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-18 · gen 19 · 0 cards · fitness 0.0% · top topic QUANTUM
+- 2026-12-19 · gen 20 · 0 cards · fitness 0.0% · top topic QUANTUM
+- 2026-12-20 · gen 21 · 0 cards · fitness 0.0% · top topic QUANTUM
+- 2026-12-21 · gen 22 · 2 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-22 · gen 23 · 1 cards · fitness 100.0% · top topic QUANTUM
+- 2026-12-23 · gen 24 · 2 cards · fitness 100.0% · top topic QUANTUM

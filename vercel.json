@@ -8,6 +8,16 @@
   ],
   "redirects": [
     {
+      "source": "/wordpress",
+      "destination": "/wordpress/nexus-app.html",
+      "permanent": false
+    },
+    {
+      "source": "/wordpress/",
+      "destination": "/wordpress/nexus-app.html",
+      "permanent": false
+    },
+    {
       "source": "/qai2",
       "destination": "/",
       "permanent": false

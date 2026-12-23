@@ -19,6 +19,8 @@ export function publicHealth(env: Record<string, string | undefined> = {}) {
     memory_configured: Boolean(env.BLOB_READ_WRITE_TOKEN),
     memory_mirror_configured: Boolean(mirrorOn && (env.WORDPRESS_APP_PASSWORD || env.WP_APP_PASSWORD || env.WPCOM_TOKEN)),
     qlink_configured: gemini,
+    multimodal_supported: gemini,
+    evolution_generations_bundled: [22, 23, 24],
   };
 }
 
