@@ -159,6 +159,52 @@
     <input id="job-id" placeholder="after submit"/>
     <pre id="ibm-out" class="muted">IBM panel idle.</pre>
   </section>
+  <section class="card" style="grid-column:1/-1" id="chsh-noise">
+    <h2>CHSH Bell + Noise Sweep + SCORE</h2>
+    <p class="muted">Real 4-angle CHSH correlators on a 2-qubit density matrix, a depolarizing and T1/T2 damping sweep, SCORE quantum mutual information I(A:B), and calibration-matrix readout-error mitigation. Settings a = 0, a′ = π/2, b = π/4, b′ = −π/4. S = |E(a,b) + E(a,b′) + E(a′,b) − E(a′,b′)|. Classical bound 2, Tsirelson bound 2√2 ≈ 2.8284. Everything here is a local simulation in this browser at no cost, and nothing is sent to IBM Quantum.</p>
+    <div class="row">
+      <label style="flex:1">State
+        <select id="cn-state">
+          <option value="bell" selected>Bell |Φ+⟩</option>
+          <option value="plus-plus">Product |+⟩|+⟩</option>
+          <option value="zero-zero">Product |0⟩|0⟩</option>
+        </select>
+      </label>
+      <label style="flex:1">Depolarizing p
+        <input id="cn-p" type="number" min="0" max="1" step="0.01" value="0"/>
+      </label>
+      <label style="flex:1">Damping time t (µs)
+        <input id="cn-t" type="number" min="0" step="1" value="0"/>
+      </label>
+      <label style="flex:1">T1 (µs)
+        <input id="cn-t1" type="number" min="0" step="1" value="100"/>
+      </label>
+      <label style="flex:1">T2 (µs)
+        <input id="cn-t2" type="number" min="0" step="1" value="80"/>
+      </label>
+    </div>
+    <div class="row">
+      <label style="flex:1">Shots
+        <input id="cn-shots" type="number" min="1" max="1000000" step="1" value="4096"/>
+      </label>
+      <label style="flex:1">Seed
+        <input id="cn-seed" type="number" value="13"/>
+      </label>
+      <label style="flex:1">Readout p(1|0)
+        <input id="cn-p01" type="number" min="0" max="0.49" step="0.01" value="0.04"/>
+      </label>
+      <label style="flex:1">Readout p(0|1)
+        <input id="cn-p10" type="number" min="0" max="0.49" step="0.01" value="0.04"/>
+      </label>
+    </div>
+    <div class="row">
+      <button type="button" id="cn-run">Run CHSH + noise sweep</button>
+      <span class="pill ok">Local simulation · $0 · no hardware job</span>
+    </div>
+    <div id="cn-status" class="muted"></div>
+    <div id="cn-chart" style="margin-top:10px"></div>
+    <pre id="cn-out">Press Run to compute the CHSH value, the noise sweep, SCORE mutual information, and readout mitigation.</pre>
+  </section>
 </main>
 <script>
 /**
@@ -334,6 +380,45 @@ const UniversalCodex = {
     return tokenNames.map(name => this.encodeToken(name, gravFactor));
   },
 
+  // ─── CHSH (real 4-angle correlator, local simulation) ───
+  // sigma(theta) = cos(theta) Z + sin(theta) X; S = |E(a,b) + E(a,b') + E(a',b) - E(a',b')|
+  // with a = 0, a' = pi/2, b = pi/4, b' = -pi/4. Mirrors chshForEncoded() in ./chsh-noise-score.js.
+  codexChsh(encoded) {
+    const qbits = Array.isArray(encoded && encoded.qbits) ? encoded.qbits : [];
+    const grav = Number((encoded && encoded.gravFactor) || 0);
+    const bell = grav > 0 && qbits.some(q => q && (q.label === 'entangled' || q.bit === 1));
+    const E = (rho, a, b) => {
+      // rho: 4x4 real density matrix, basis |00>,|01>,|10>,|11>
+      const obs = (t) => { const c = Math.cos(t), s = Math.sin(t); return [[c, s], [s, -c]]; };
+      const A = obs(a), B = obs(b);
+      let sum = 0;
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        sum += rho[i][j] * A[j >> 1][i >> 1] * B[j & 1][i & 1];
+      }
+      return sum;
+    };
+    const chsh = (rho) => {
+      const a = 0, ap = Math.PI / 2, b = Math.PI / 4, bp = -Math.PI / 4;
+      return Math.abs(E(rho, a, b) + E(rho, a, bp) + E(rho, ap, b) - E(rho, ap, bp));
+    };
+    if (bell) {
+      const v = [[0.5, 0, 0, 0.5], [0, 0, 0, 0], [0, 0, 0, 0], [0.5, 0, 0, 0.5]];
+      return { chshS: chsh(v), chshMode: 'bell-pair' };
+    }
+    const vec = (q) => {
+      let al = q && Number.isFinite(q.alpha) ? q.alpha : 1;
+      let be = q && Number.isFinite(q.beta) ? q.beta : 0;
+      const n = Math.hypot(al, be) || 1;
+      al /= n; be /= n;
+      return [al, be];
+    };
+    const qa = vec(qbits[0]);
+    const qb = vec(qbits.length > 1 ? qbits[1] : qbits[0]);
+    const amp = [qa[0] * qb[0], qa[0] * qb[1], qa[1] * qb[0], qa[1] * qb[1]];
+    const rho = amp.map(x => amp.map(y => x * y));
+    return { chshS: Math.min(chsh(rho), 2), chshMode: 'product' };
+  },
+
   // ─── Analysis ───
 
   /**
@@ -354,8 +439,12 @@ const UniversalCodex = {
       entropy = -n * (p * Math.log2(p) + p * Math.log2(p));
     }
     
-    // Bell inequality check (CHSH)
-    const chshS = encoded.hasSuperposition ? 2.781 : 2.0;
+    // Bell inequality check (CHSH), computed from a local 2-qubit density-matrix
+    // simulation (chsh-noise-score.js) instead of a fixed constant.
+    // Product states (grav = 0, or only |+> tokens) give S <= 2 honestly; when the
+    // Codex maps a bit to |Phi+>, the real 4-angle Bell correlator runs.
+    const chshInfo = this.codexChsh(encoded);
+    const chshS = chshInfo.chshS;
     
     // Quantum advantage score
     const qas = encoded.hasSuperposition ? 0.96 : 0.5;
@@ -366,7 +455,8 @@ const UniversalCodex = {
       speedup,
       entropy: entropy.toFixed(4),
       chshViolation: chshS > 2.0,
-      chshS,
+      chshS: Number(chshS.toFixed(6)),
+      chshMode: chshInfo.chshMode,
       quantumAdvantageScore: qas,
       fidelity: 0.9973,
       errorSuppression: 348,
@@ -898,6 +988,120 @@ document.getElementById("sup-run").onclick = () => {
     supStatus.textContent = error.message || "The local benchmark did not finish.";
   }
 };
+</script>
+<script type="module">
+import {
+  bellPhiPlus, qubitState, productState, depolarize, applyT1T2, runChsh, noiseSweep,
+  mutualInformation, chshExact, DEPOLARIZING_CROSSING, TSIRELSON,
+} from "./chsh-noise-score.js";
+
+const $ = (id) => document.getElementById(id);
+const num = (id, fallback) => {
+  const v = Number($(id).value);
+  return Number.isFinite(v) ? v : fallback;
+};
+const f4 = (v) => (Math.round(v * 1e4) / 1e4).toFixed(4);
+const f6 = (v) => (Math.round(v * 1e6) / 1e6).toFixed(6);
+
+function baseState() {
+  const s = $("cn-state").value;
+  if (s === "plus-plus") return productState(qubitState(Math.SQRT1_2, Math.SQRT1_2), qubitState(Math.SQRT1_2, Math.SQRT1_2));
+  if (s === "zero-zero") return productState(qubitState(1, 0), qubitState(1, 0));
+  return bellPhiPlus();
+}
+
+function chart(sweep) {
+  const W = 640, H = 220, L = 44, R = 12, T = 12, B = 30;
+  const pts = sweep.depolarizing;
+  const x = (p) => L + (p / 0.5) * (W - L - R);
+  const y = (s) => T + (1 - s / 3) * (H - T - B);
+  const path = (key, scale = 1) => pts.map((d, i) => (i ? "L" : "M") + x(d.p).toFixed(1) + "," + y(d[key] * scale).toFixed(1)).join(" ");
+  const damp = sweep.damping;
+  const tMax = damp[damp.length - 1].t || 1;
+  const xd = (t) => L + (t / tMax) * (W - L - R);
+  const dpath = damp.map((d, i) => (i ? "L" : "M") + xd(d.t).toFixed(1) + "," + y(d.S).toFixed(1)).join(" ");
+  const ticks = [0, 1, 2, 2.8284].map((v) =>
+    '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#243040" stroke-dasharray="' + (v === 2 ? "4 3" : "0") + '"/>' +
+    '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" fill="#8b97ab" font-size="10" text-anchor="end">' + v + "</text>").join("");
+  return '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="CHSH noise sweep" style="background:#0b0f14;border:1px solid #243040;border-radius:10px">' +
+    ticks +
+    '<line x1="' + x(DEPOLARIZING_CROSSING) + '" x2="' + x(DEPOLARIZING_CROSSING) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#d9a441" stroke-dasharray="3 3"/>' +
+    '<path d="' + path("S") + '" fill="none" stroke="#7ee0c6" stroke-width="2"/>' +
+    '<path d="' + path("mutualInformation", 1) + '" fill="none" stroke="#9ec4c8" stroke-width="1.5" stroke-dasharray="5 3"/>' +
+    '<path d="' + dpath + '" fill="none" stroke="#d9a441" stroke-width="1.5"/>' +
+    '<text x="' + L + '" y="' + (H - 8) + '" fill="#8b97ab" font-size="10">p = 0</text>' +
+    '<text x="' + (W - R) + '" y="' + (H - 8) + '" fill="#8b97ab" font-size="10" text-anchor="end">depolarizing p = 0.5 · damping t = ' + tMax + " µs</text>" +
+    '<text x="' + (x(DEPOLARIZING_CROSSING) + 4) + '" y="' + (T + 10) + '" fill="#d9a441" font-size="10">p ≈ 0.2929</text>' +
+    "</svg>" +
+    '<div class="muted" style="margin-top:4px"><span style="color:#7ee0c6">━</span> S(p) depolarizing · <span style="color:#9ec4c8">┄</span> SCORE I(A:B) bits, depolarizing · <span style="color:#d9a441">━</span> S(t) T1/T2 damping · dashed line S = 2</div>';
+}
+
+function run() {
+  try {
+    const p = Math.min(1, Math.max(0, num("cn-p", 0)));
+    const t = Math.max(0, num("cn-t", 0));
+    const t1 = Math.max(0, num("cn-t1", 100));
+    const t2 = Math.max(0, num("cn-t2", 80));
+    const shots = Math.min(1000000, Math.max(1, Math.floor(num("cn-shots", 4096))));
+    const seed = num("cn-seed", 13);
+    const p01 = Math.min(0.49, Math.max(0, num("cn-p01", 0.04)));
+    const p10 = Math.min(0.49, Math.max(0, num("cn-p10", 0.04)));
+
+    let rho = baseState();
+    rho = depolarize(rho, p);
+    rho = applyT1T2(rho, t, t1, t2);
+    const ideal = runChsh(rho, { shots, seed });
+    const noisy = runChsh(rho, { shots, seed, readout: { p01, p10 } });
+    const mi = mutualInformation(rho);
+    const sweep = noiseSweep({ steps: 26, pMax: 0.5, t1, t2, tMax: Math.max(1, t1) });
+    const at = (target) => sweep.depolarizing.reduce((best, d) => (Math.abs(d.p - target) < Math.abs(best.p - target) ? d : best));
+    const bell = bellPhiPlus();
+    const cross = chshExact(depolarize(bell, DEPOLARIZING_CROSSING)).S;
+
+    const c = ideal.correlators;
+    const lines = [
+      "State: " + $("cn-state").selectedOptions[0].textContent + "   depolarizing p = " + p + "   damping t = " + t + " µs (T1 " + t1 + ", T2 " + t2 + ")",
+      "",
+      "─── CHSH (4-angle correlator, exact density matrix) ───",
+      "E(a,b)   = " + f6(c.Eab),
+      "E(a,b′)  = " + f6(c.Eabp),
+      "E(a′,b)  = " + f6(c.Eapb),
+      "E(a′,b′) = " + f6(c.Eapbp),
+      "S exact  = " + f6(ideal.exactS) + (ideal.exactS > 2 ? "   > 2: violates the classical bound" : "   ≤ 2: no violation"),
+      "S sampled (" + shots + " shots, seed " + seed + ") = " + f6(ideal.sampledS),
+      "",
+      "─── Readout-error mitigation (assignment matrix, inversion + clip/renormalize) ───",
+      "p(1|0) = " + p01 + "   p(0|1) = " + p10,
+      "S raw (readout noise)  = " + f6(noisy.rawS),
+      "S mitigated            = " + f6(noisy.mitigatedS),
+      "",
+      "─── SCORE quantum mutual information ───",
+      "I(A:B) = S(ρA) + S(ρB) − S(ρAB) = " + f4(mi.mutualInformation) + " bits",
+      "S(ρA) = " + f4(mi.entropyA) + "   S(ρB) = " + f4(mi.entropyB) + "   S(ρAB) = " + f4(mi.entropyAB),
+      "",
+      "─── Bell-state noise sweep ───",
+      "Depolarizing: S(p) = 2√2·(1 − p). Crossing of S = 2 at p = 1 − 1/√2 ≈ " + f4(DEPOLARIZING_CROSSING) + ", computed S = " + f6(cross),
+      "  p        S         I(A:B)",
+      ...sweep.depolarizing.filter((_, i) => i % 5 === 0 || i === sweep.depolarizing.length - 1).map((d) => "  " + d.p.toFixed(4) + "   " + f6(d.S) + "   " + f4(d.mutualInformation)),
+      "T1/T2 damping (T1 " + t1 + " µs, T2 " + t2 + " µs), t = 0 … " + sweep.damping[sweep.damping.length - 1].t + " µs:",
+      "  t(µs)    S         I(A:B)",
+      ...sweep.damping.filter((_, i) => i % 5 === 0 || i === sweep.damping.length - 1).map((d) => "  " + d.t.toFixed(1).padStart(6) + "   " + f6(d.S) + "   " + f4(d.mutualInformation)),
+      "Note: with amplitude damping the Bell state relaxes toward |00⟩, whose fixed-setting S is √2 ≈ 1.4142,",
+      "so S(t) falls and can rise again later. SCORE I(A:B) keeps decreasing.",
+      "",
+      "Tsirelson bound 2√2 = " + f6(TSIRELSON) + ". Local classical simulation of a density matrix, not an IBM Quantum hardware result.",
+    ];
+    $("cn-out").textContent = lines.join("\n");
+    $("cn-chart").innerHTML = chart(sweep);
+    $("cn-status").textContent = "Done. S = " + f6(ideal.exactS) + ", SCORE I(A:B) = " + f4(mi.mutualInformation) + " bits.";
+    window.__chshNoiseLast = { exactS: ideal.exactS, sampledS: ideal.sampledS, rawS: noisy.rawS, mitigatedS: noisy.mitigatedS, mutualInformation: mi.mutualInformation, sweep };
+  } catch (err) {
+    $("cn-status").textContent = err && err.message ? err.message : String(err);
+  }
+}
+
+$("cn-run").addEventListener("click", run);
+run();
 </script>
 </body>
 </html>

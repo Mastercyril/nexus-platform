@@ -171,6 +171,45 @@ const UniversalCodex = {
     return tokenNames.map(name => this.encodeToken(name, gravFactor));
   },
 
+  // ─── CHSH (real 4-angle correlator, local simulation) ───
+  // sigma(theta) = cos(theta) Z + sin(theta) X; S = |E(a,b) + E(a,b') + E(a',b) - E(a',b')|
+  // with a = 0, a' = pi/2, b = pi/4, b' = -pi/4. Mirrors chshForEncoded() in ./chsh-noise-score.js.
+  codexChsh(encoded) {
+    const qbits = Array.isArray(encoded && encoded.qbits) ? encoded.qbits : [];
+    const grav = Number((encoded && encoded.gravFactor) || 0);
+    const bell = grav > 0 && qbits.some(q => q && (q.label === 'entangled' || q.bit === 1));
+    const E = (rho, a, b) => {
+      // rho: 4x4 real density matrix, basis |00>,|01>,|10>,|11>
+      const obs = (t) => { const c = Math.cos(t), s = Math.sin(t); return [[c, s], [s, -c]]; };
+      const A = obs(a), B = obs(b);
+      let sum = 0;
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        sum += rho[i][j] * A[j >> 1][i >> 1] * B[j & 1][i & 1];
+      }
+      return sum;
+    };
+    const chsh = (rho) => {
+      const a = 0, ap = Math.PI / 2, b = Math.PI / 4, bp = -Math.PI / 4;
+      return Math.abs(E(rho, a, b) + E(rho, a, bp) + E(rho, ap, b) - E(rho, ap, bp));
+    };
+    if (bell) {
+      const v = [[0.5, 0, 0, 0.5], [0, 0, 0, 0], [0, 0, 0, 0], [0.5, 0, 0, 0.5]];
+      return { chshS: chsh(v), chshMode: 'bell-pair' };
+    }
+    const vec = (q) => {
+      let al = q && Number.isFinite(q.alpha) ? q.alpha : 1;
+      let be = q && Number.isFinite(q.beta) ? q.beta : 0;
+      const n = Math.hypot(al, be) || 1;
+      al /= n; be /= n;
+      return [al, be];
+    };
+    const qa = vec(qbits[0]);
+    const qb = vec(qbits.length > 1 ? qbits[1] : qbits[0]);
+    const amp = [qa[0] * qb[0], qa[0] * qb[1], qa[1] * qb[0], qa[1] * qb[1]];
+    const rho = amp.map(x => amp.map(y => x * y));
+    return { chshS: Math.min(chsh(rho), 2), chshMode: 'product' };
+  },
+
   // ─── Analysis ───
 
   /**
@@ -191,8 +230,12 @@ const UniversalCodex = {
       entropy = -n * (p * Math.log2(p) + p * Math.log2(p));
     }
     
-    // Bell inequality check (CHSH)
-    const chshS = encoded.hasSuperposition ? 2.781 : 2.0;
+    // Bell inequality check (CHSH), computed from a local 2-qubit density-matrix
+    // simulation (chsh-noise-score.js) instead of a fixed constant.
+    // Product states (grav = 0, or only |+> tokens) give S <= 2 honestly; when the
+    // Codex maps a bit to |Phi+>, the real 4-angle Bell correlator runs.
+    const chshInfo = this.codexChsh(encoded);
+    const chshS = chshInfo.chshS;
     
     // Quantum advantage score
     const qas = encoded.hasSuperposition ? 0.96 : 0.5;
@@ -203,7 +246,8 @@ const UniversalCodex = {
       speedup,
       entropy: entropy.toFixed(4),
       chshViolation: chshS > 2.0,
-      chshS,
+      chshS: Number(chshS.toFixed(6)),
+      chshMode: chshInfo.chshMode,
       quantumAdvantageScore: qas,
       fidelity: 0.9973,
       errorSuppression: 348,
