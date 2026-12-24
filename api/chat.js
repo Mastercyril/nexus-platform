@@ -13,6 +13,7 @@ import {
   userEndedContents,
 } from "../lib/gemini-models.js";
 import { recallGraphFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
+import { chooseRoute } from "./_lib/negentropy-router.mjs";
 import { qgenesisRoute, qgenesisPreamble, auditReply } from "./_lib/qgenesis-skills.mjs";
 import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
 import { noteGap } from "./_lib/gaps.mjs";
@@ -52,9 +53,20 @@ function safeClaimCheck(reply, ctx) {
 
 /** Attach runtime metadata to a successful text reply (existing fields unchanged). */
 function withRuntimeMeta(out, recall, body) {
+  const scores = (recall.cards || []).map((c) => Math.max(0, Number(c.score) || 0));
+  const route = chooseRoute(scores.length ? scores : [1], {
+    hasMedia: false,
+    primaryAvailable: out.engine !== "gemini-fallback",
+  });
   return {
     ...out,
     evolution_recall: recallMeta(recall),
+    memory_route: recall.memory_route || routeMemorySafe(recall),
+    routing: {
+      target: route.target,
+      negentropy: route.negentropy,
+      reason: route.reason,
+    },
     claim_check: safeClaimCheck(out.reply || out.text || "", {
       prompt: body.__prompt,
       mode: body?.mode || body?.lane || "",
@@ -63,6 +75,14 @@ function withRuntimeMeta(out, recall, body) {
       injectedCards: recall.cards,
     }),
   };
+}
+
+function routeMemorySafe(recall) {
+  try {
+    return recall?.memory_route || { decision: "no-memory", negentropy: 0, uncertain: false };
+  } catch {
+    return { decision: "no-memory", negentropy: 0, uncertain: false };
+  }
 }
 
 const ABOUT_US = /\b(qsam|qbtc|qchain|qai2|nexus|q-?link|q-?token|qelts?|qels|score|escort|q-?sink|13th chamber|quantum[- ]proof|airdrop|wallet|genesis|oracle|codex|astra)\b/i;
@@ -480,7 +500,10 @@ export default async function handler(req, res) {
     if (mmIdentity && mmPrompt) {
       try {
         const graph = await recallGraphFor(mmCode, mmSecret, mmPrompt);
-        visitor = memoryPreamble(graph.facts, graph.linkedThreads);
+        visitor = memoryPreamble(graph.facts, graph.linkedThreads, {
+          uncertain: graph.uncertain,
+          negentropy: graph.negentropy,
+        });
       } catch {
         visitor = "";
       }
@@ -496,6 +519,7 @@ export default async function handler(req, res) {
           /* memory is best effort */
         }
       }
+      const mediaRoute = chooseRoute([1], { hasMedia: true });
       return res.status(200).json({
         ...out,
         attachments_read: mm.media.length + mm.history.reduce((n, h) => n + h.media.length, 0),
@@ -504,6 +528,7 @@ export default async function handler(req, res) {
         audit,
         errors,
         memory: mmIdentity,
+        memory_route: mediaRoute,
       });
     } catch (err) {
       errors.push("multimodal: " + (err instanceof Error ? err.message : "request failed"));
@@ -546,8 +571,11 @@ export default async function handler(req, res) {
   }
   const route = qgenesisRoute(prompt);
   const qgMeta = { entity: route.entity, job: route.job, skills: route.skills, phaseMean: route.phaseMean };
-  const graph = hasIdentity ? await recallGraphFor(nxCode, nxSecret, prompt) : { facts: [], linkedThreads: [] };
-  const visitor = hasIdentity ? memoryPreamble(graph.facts, graph.linkedThreads) : "";
+  const graph = hasIdentity ? await recallGraphFor(nxCode, nxSecret, prompt) : { facts: [], linkedThreads: [], uncertain: false, negentropy: 0 };
+  const visitor = hasIdentity ? memoryPreamble(graph.facts, graph.linkedThreads, {
+    uncertain: graph.uncertain,
+    negentropy: graph.negentropy,
+  }) : "";
   const sysExtra = qgenesisPreamble(route) + knowledge + visitor;
   // Topic-triggered selective evolution recall: only strongly relevant cards are added.
   await diskRefresh;

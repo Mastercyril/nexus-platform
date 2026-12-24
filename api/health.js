@@ -1,6 +1,8 @@
 import { publicHealth, redactPublic } from "./_lib/public-surface.mjs";
 import { evolutionRecallStats } from "./_lib/evolution-recall.mjs";
 import { breakerTelemetry, getBreaker } from "./_lib/circuit-breaker.mjs";
+import { MIN_NEGENTROPY } from "./_lib/negentropy-router.mjs";
+import { DEFAULT_MIN_RETENTION } from "./_lib/claim-ceiling-memory.mjs";
 
 // Show both chat engines even before this instance has served a chat request.
 getBreaker("primary");
@@ -19,7 +21,17 @@ function runtimeTelemetry() {
   } catch {
     circuit_breakers = { engines: {} };
   }
-  return redactPublic({ evolution_recall, circuit_breakers });
+  return redactPublic({
+    evolution_recall,
+    circuit_breakers,
+    runtime_v22: {
+      content_addressed_ids: "sha256",
+      claim_ceiling_gate: true,
+      entropy_weighted_retention: true,
+      min_retention: DEFAULT_MIN_RETENTION,
+      negentropy_uncertainty_threshold: MIN_NEGENTROPY,
+    },
+  });
 }
 
 export default function handler(_req, res) {

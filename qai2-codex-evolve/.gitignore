@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+codex_memory.db*
+qai2_codex_train.jsonl

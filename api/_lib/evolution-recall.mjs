@@ -18,6 +18,8 @@ import gen22 from "../../qai2-v21/evolution/2026-12-21-cards.json" with { type: 
 import gen23 from "../../qai2-v21/evolution/2026-12-22-cards.json" with { type: "json" };
 import gen24 from "../../qai2-v21/evolution/2026-12-23-cards.json" with { type: "json" };
 import topicWeightsFile from "../../qai2-v21/config/memory/topic_weights.json" with { type: "json" };
+import { sha256Id } from "./claim-ceiling-memory.mjs";
+import { routeMemory } from "./negentropy-router.mjs";
 
 export const DEFAULT_TOPIC_WEIGHTS = Object.freeze({
   QUANTUM: 1.2,
@@ -111,8 +113,10 @@ function normalizeCard(raw, fileDate) {
     title: String(raw.title || ""),
     insight: String(raw.insight || ""),
     claim_ceiling: ceiling,
+    source: String(raw.source || raw.id || ""),
     keywords: kwSrc.map((k) => String(k)),
   };
+  card.content_id = sha256Id(card.title, card.insight, card.source);
   const kwTokens = new Set();
   const phrases = [];
   for (const k of card.keywords) {
@@ -286,7 +290,7 @@ export function recallForPrompt(prompt, { threshold = RECALL_THRESHOLD, maxCards
   for (const [re, rep] of ALIASES) text = text.replace(re, rep);
   const toks = tokenize(text).map(stem);
   const joined = " " + toks.join(" ") + " ";
-  const empty = { triggered: false, cards: [], block: "", threshold };
+  const empty = { triggered: false, cards: [], block: "", threshold, memory_route: { decision: "no-memory", negentropy: 0, uncertain: false } };
   if (!toks.length) return empty;
   const ranked = cards
     .map((card) => ({ card, ...scoreCard(card, toks, joined, weights, String(prompt || "")) }))
@@ -302,9 +306,14 @@ export function recallForPrompt(prompt, { threshold = RECALL_THRESHOLD, maxCards
     insight: r.card.insight,
     keywords: r.card.keywords,
     claim_ceiling: r.card.claim_ceiling,
+    content_id: r.card.content_id,
     score: Math.round(r.score * 1000) / 1000,
   }));
-  return { triggered: true, cards: picked, block: formatRecallBlock(picked), threshold };
+  const route = routeMemory(picked);
+  const block = formatRecallBlock(picked) + (route.uncertain
+    ? "\n[memory match uncertain: negentropy " + route.negentropy.toFixed(3) + "; treat recalled cards as low-confidence]"
+    : "");
+  return { triggered: true, cards: picked, block, threshold, memory_route: route };
 }
 
 /** Public metadata (no insight text) for chat responses. */
@@ -328,5 +337,6 @@ export function evolutionRecallStats() {
     threshold: RECALL_THRESHOLD,
     max_cards: MAX_CARDS,
     topic_weights_loaded: Object.keys(weights).length,
+    content_addressed: cards.every((c) => typeof c.content_id === "string" && c.content_id.length === 64),
   };
 }
