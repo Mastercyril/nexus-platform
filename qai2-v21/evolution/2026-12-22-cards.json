@@ -9,7 +9,7 @@
   "via": "qai2-cpu",
   "insight": "Long-horizon LLM agents can improve by consolidating experience into model parameters, but indiscriminate updates can be costly and interfere with previously acquired capabilities. The paper introduces Latch, a selective evolution framework that encodes latent reasoning trajectories and extracts deep-to-shallow reasoning corrections. These corrections can be locally realizable and jointly internalized across past queries.",
   "angle": "This selective evolution framework could improve QAI2's ability to retain and build upon previously acquired knowledge, potentially enhancing its performance on tasks that require long-term reasoning and contextual understanding.",
-  "ceiling": "",
+  "ceiling": "This source does not prove that selective evolution via latent reasoning dynamics will improve QAI2 or Nexus; it is a research lead, not a measured result.",
   "keywords": [
    "choose",
    "moment",

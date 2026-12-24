@@ -17,6 +17,9 @@ import { qgenesisRoute, qgenesisPreamble, auditReply } from "./_lib/qgenesis-ski
 import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
 import { noteGap } from "./_lib/gaps.mjs";
 import { extractMultimodal, geminiContents, gatewayMessages } from "./_lib/multimodal.mjs";
+import { recallForPrompt, recallMeta, refreshEvolutionCardsFromDisk } from "./_lib/evolution-recall.mjs";
+import { checkClaims } from "./_lib/claim-check.mjs";
+import { getBreaker } from "./_lib/circuit-breaker.mjs";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -25,6 +28,42 @@ const HEAD_MS = 20000;
 const QAI2_DEFAULT = "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run";
 
 export const config = { maxDuration: 60 };
+
+// Runtime upgrade: per-engine circuit breakers (generic labels only).
+const primaryBreaker = getBreaker("primary");
+const backupBreaker = getBreaker("backup");
+const diskRefresh = refreshEvolutionCardsFromDisk().catch(() => null);
+
+function safeRecall(prompt) {
+  try {
+    return recallForPrompt(prompt);
+  } catch {
+    return { triggered: false, cards: [], block: "", threshold: 0 };
+  }
+}
+
+function safeClaimCheck(reply, ctx) {
+  try {
+    return checkClaims(reply, ctx);
+  } catch {
+    return { checked: false, confidence: "unknown", flags: [], note: "Claim check unavailable." };
+  }
+}
+
+/** Attach runtime metadata to a successful text reply (existing fields unchanged). */
+function withRuntimeMeta(out, recall, body) {
+  return {
+    ...out,
+    evolution_recall: recallMeta(recall),
+    claim_check: safeClaimCheck(out.reply || out.text || "", {
+      prompt: body.__prompt,
+      mode: body?.mode || body?.lane || "",
+      deep: Boolean(body?.deep),
+      engine: out.engine,
+      injectedCards: recall.cards,
+    }),
+  };
+}
 
 const ABOUT_US = /\b(qsam|qbtc|qchain|qai2|nexus|q-?link|q-?token|qelts?|qels|score|escort|q-?sink|13th chamber|quantum[- ]proof|airdrop|wallet|genesis|oracle|codex|astra)\b/i;
 
@@ -510,34 +549,83 @@ export default async function handler(req, res) {
   const graph = hasIdentity ? await recallGraphFor(nxCode, nxSecret, prompt) : { facts: [], linkedThreads: [] };
   const visitor = hasIdentity ? memoryPreamble(graph.facts, graph.linkedThreads) : "";
   const sysExtra = qgenesisPreamble(route) + knowledge + visitor;
+  // Topic-triggered selective evolution recall: only strongly relevant cards are added.
+  await diskRefresh;
+  const recall = safeRecall(prompt);
+  const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "");
+  body.__prompt = prompt;
+
   const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
   const errors = [];
-  const primary = callPrimary(prompt, history, model, budget.signal, sysExtra).catch((err) => {
-    errors.push(`qai2: ${err instanceof Error ? err.message : "request failed"}`);
+  // Circuit breaker: an open primary circuit skips immediately instead of waiting on a dead upstream.
+  let primarySkipped = false;
+  let primary;
+  if (!primaryBreaker.allow()) {
+    primarySkipped = true;
+    errors.push("qai2: skipped while primary circuit is open");
+    // Never settles: nothing is requested from the primary, and no rejection can leak.
+    primary = new Promise(() => {});
+  } else {
+    const t0 = Date.now();
+    primary = callPrimary(prompt, history, model, budget.signal, sysWithRecall).then(
+      (value) => {
+        primaryBreaker.recordSuccess(Date.now() - t0);
+        return value;
+      },
+      (err) => {
+        // A budget abort after the backup already won is not the primary's fault.
+        if (!budget.signal.aborted) primaryBreaker.recordFailure(Date.now() - t0, Date.now() - t0 >= HEAD_MS);
+        throw err;
+      },
+    );
+  }
+  primary = primary.catch((err) => {
+    if (!primarySkipped) errors.push(`qai2: ${err instanceof Error ? err.message : "request failed"}`);
     throw err;
   });
 
-  let primaryFailed = false;
+  let primaryFailed = primarySkipped;
   let headTimer;
-  const early = await Promise.race([
-    primary.then((value) => ({ kind: "qai", value })).catch(() => {
-      primaryFailed = true;
-      return { kind: "fail" };
-    }),
-    new Promise((resolve) => {
-      headTimer = setTimeout(() => resolve({ kind: "head" }), HEAD_MS);
-    }),
-  ]);
+  const early = primarySkipped
+    ? { kind: "fail" }
+    : await Promise.race([
+        primary.then((value) => ({ kind: "qai", value })).catch(() => {
+          primaryFailed = true;
+          return { kind: "fail" };
+        }),
+        new Promise((resolve) => {
+          headTimer = setTimeout(() => resolve({ kind: "head" }), HEAD_MS);
+        }),
+      ]);
   if (headTimer) clearTimeout(headTimer);
+  if (early.kind === "head" && !primarySkipped) {
+    // Primary still silent after the head window: count it as slow so repeated stalls open the circuit.
+    primaryBreaker.recordFailure(HEAD_MS, true);
+  }
 
   try {
     if (early.kind === "qai") {
       budget.abort();
       const audit = auditReply(early.value.reply || early.value.text || "");
       if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...early.value, qgenesis: qgMeta });
-      return res.status(200).json({ ...early.value, qgenesis: qgMeta, audit, errors, memory: hasIdentity });
+      return res.status(200).json({ ...withRuntimeMeta(early.value, recall, body), qgenesis: qgMeta, audit, errors, memory: hasIdentity });
     }
-    const gem = callGeminiFallback(prompt, history, budget.signal, sysExtra).catch((err) => {
+    const gem = (backupBreaker.allow()
+      ? (() => {
+          const tb = Date.now();
+          return callGeminiFallback(prompt, history, budget.signal, sysWithRecall).then(
+            (v) => {
+              backupBreaker.recordSuccess(Date.now() - tb);
+              return v;
+            },
+            (err) => {
+              if (!budget.signal.aborted) backupBreaker.recordFailure(Date.now() - tb);
+              throw err;
+            },
+          );
+        })()
+      : Promise.reject(new Error("backup circuit open"))
+    ).catch((err) => {
       errors.push(`gemini-fallback: ${err instanceof Error ? err.message : "request failed"}`);
       throw err;
     });
@@ -546,13 +634,13 @@ export default async function handler(req, res) {
       budget.abort();
       const audit = auditReply(out.reply || out.text || "");
       if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...out, qgenesis: qgMeta });
-      return res.status(200).json({ ...out, qgenesis: qgMeta, audit, errors, memory: hasIdentity });
+      return res.status(200).json({ ...withRuntimeMeta(out, recall, body), qgenesis: qgMeta, audit, errors, memory: hasIdentity });
     }
     const winner = await firstSuccess([primary, gem]);
     budget.abort();
     const audit = auditReply(winner.reply || winner.text || "");
     if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...winner, qgenesis: qgMeta });
-    return res.status(200).json({ ...winner, qgenesis: qgMeta, audit, errors, memory: hasIdentity });
+    return res.status(200).json({ ...withRuntimeMeta(winner, recall, body), qgenesis: qgMeta, audit, errors, memory: hasIdentity });
   } catch {
     budget.abort();
     return res.status(503).json({
