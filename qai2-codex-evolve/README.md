@@ -14,6 +14,8 @@ Ollama weights do not change during chat. "Evolving" here means:
 - `evolve_codex.py`: SQLite + FTS5 memory, ingest, retention gate, topic recall, Codex tool injection, claim check, JSONL export, optional chat.
 - `qlink_qtoken.py` and `QLINK_PROTOCOL.md`: QLink / Q-Token envelope, validation, and local HTTP bridge.
 - `knowledge/universal_codex_notes.md`: starter notes for ingestion.
+- `knowledge/breakthrough_codex_cards.json`: 13th Chamber Quantum Breakthrough Codex cards (Universal Codex, muon g-2, neutron lifetime, Navier-Stokes, IBM hardware reports, Qbinary, validation protocols), each with an honest `claim_ceiling`.
+- `knowledge/13th_chamber_breakthrough_codex.md`: human-readable summary of the Breakthrough Codex.
 - `test_evolve_codex.py`: unit tests.
 
 ## Windows laptop (PowerShell)
@@ -39,7 +41,9 @@ ollama run qai2-codex-evolve
 
 ## Learning loop commands
 ```bash
-python evolve_codex.py --ingest knowledge            # add your own notes folders too
+python evolve_codex.py --ingest knowledge            # add your own notes folders too (card JSON files are skipped here)
+python evolve_codex.py --ingest-cards knowledge/breakthrough_codex_cards.json --strict-ceiling   # Breakthrough Codex cards
+python evolve_codex.py --recall "muon g-2 codex forecast"
 python evolve_codex.py --ingest knowledge --verify-with-model   # also quiz the local model
 python evolve_codex.py --recall "figure-eight knot"
 python evolve_codex.py --context "encode 0101 with QSAM"
@@ -63,6 +67,9 @@ python -m unittest -v test_evolve_codex
 
 Honesty notes: pi-digit, Fibonacci, and knot features are indexing/descriptor schemes, not evidence of physical prediction. Q-Token and QAS values are classical analogs. Quantum simulation stays local unless real hardware is explicitly requested. Deep answers get a claim check that flags numbers and certainty claims not supported by the prompt or verified context.
 
+## Breakthrough Codex knowledge
+The build scripts load `knowledge/breakthrough_codex_cards.json` through the strict claim-ceiling gate, so a card without a ceiling stops the build. Plain `--ingest knowledge` skips card JSON files so ceilings are never bypassed. Recalled cards are injected with their `[claim ceiling: ...]` note; hardware-reported results are labelled as reported, and no card claims a Millennium Prize proof.
+
 ## Runtime v22 modules (merged)
 - `runtime_v22/claim_ceiling_memory.py`: SHA-256 content-addressed IDs (`SHA256(title\\ninsight\\nsource)`), claim-ceiling gate (cards without a non-empty ceiling are quarantined, or rejected in strict mode), and Shannon-entropy-weighted retention `W0 * exp(-lambda * (1 + H_norm) * age_days)`.
 - `runtime_v22/negentropy_router.py`: normalized negentropy `J = 1 - H(p)/log2(K)` over candidate scores. Route labels are neutral (`multimodal-cloud`, `fallback-cloud`) instead of the original third-party model names; the math is unchanged.
@@ -76,3 +83,13 @@ How they are wired into `evolve_codex.py`:
 - `--prune-decayed [MIN]` marks facts whose retention fell below MIN (default 0.25) as decayed.
 - `--decode-job RESULT.json` prints counts decoded from a job result export, offline.
 - Older `codex_memory.db` files are migrated automatically.
+
+## WordPress Codex Memory Bank (web memory)
+The Breakthrough Codex is also published as a public memory bank on WordPress: https://13thchamberllc.com/codex-memory-bank/ (index plus five topic shard pages, 42 cards). The block source of those pages is backed up in `wordpress-memory/`.
+
+```bash
+python evolve_codex.py --sync-wp-codex --strict-ceiling                 # sync https://13thchamberllc.com/codex-memory-bank/
+python evolve_codex.py --sync-web-memory URL --strict-ceiling           # sync any index or shard page of a web memory bank
+```
+
+The sync (standard library only) fetches the start page, follows shard URLs from the embedded index block (`pre` with id `qai2-codex-index`) and same-origin links whose path contains `codex-memory`, reads the cards embedded in each `pre` block with class `qai2-codex-cards` (or a JSON `script` block with the same class), and ingests them through the same claim-ceiling gate as `--ingest-cards`. Links to other sites are never followed. In strict mode a web card without a claim ceiling stops the sync before anything is written; otherwise such cards are quarantined. Re-syncing counts existing cards as duplicates.

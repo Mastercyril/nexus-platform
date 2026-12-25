@@ -19,6 +19,7 @@ import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
 import { noteGap } from "./_lib/gaps.mjs";
 import { extractMultimodal, geminiContents, gatewayMessages } from "./_lib/multimodal.mjs";
 import { recallForPrompt, recallMeta, refreshEvolutionCardsFromDisk } from "./_lib/evolution-recall.mjs";
+import { recallCodexForPrompt, codexRecallMeta, scheduleCodexSync } from "./_lib/codex-recall.mjs";
 import { checkClaims } from "./_lib/claim-check.mjs";
 import { getBreaker } from "./_lib/circuit-breaker.mjs";
 
@@ -43,6 +44,23 @@ function safeRecall(prompt) {
   }
 }
 
+function safeCodexRecall(prompt) {
+  try {
+    return recallCodexForPrompt(prompt);
+  } catch {
+    return { triggered: false, cards: [], block: "", threshold: 0 };
+  }
+}
+
+async function liveSystemPrompt() {
+  try {
+    const { currentPrompt } = await import("../src/lib/self-edit/engine.ts");
+    return currentPrompt("prompts/api-chat", SYSTEM_PROMPT);
+  } catch {
+    return SYSTEM_PROMPT;
+  }
+}
+
 function safeClaimCheck(reply, ctx) {
   try {
     return checkClaims(reply, ctx);
@@ -61,6 +79,7 @@ function withRuntimeMeta(out, recall, body) {
   return {
     ...out,
     evolution_recall: recallMeta(recall),
+    codex_recall: codexRecallMeta(recall.codex || recall),
     memory_route: recall.memory_route || routeMemorySafe(recall),
     routing: {
       target: route.target,
@@ -97,7 +116,10 @@ function pickChatModel(body) {
 
 const SYSTEM_PROMPT =
   "You are Q — QAI2 XO Alpha Standalone v21 for Quantum Nexus (13th Chamber LLC). " +
-  "Be technically precise, concise, and grounded.";
+  "Be technically precise, concise, and grounded. " +
+  "Answer directly; never open replies or sentences with 'What's up' or repeated greetings. " +
+  "Safety: refuse illegal activity, child sexual exploitation, and real-world harm. Never weaken claim_ceiling checks. " +
+  "Keep oncology notes non-clinical and trading notes non-financial. Distinguish local simulation from confirmed hardware runs.";
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -157,7 +179,7 @@ async function callPrimary(prompt, history, model, signal, sysExtra = "") {
   if (!bases.length) bases.push(QAI2_DEFAULT);
 
   const messages = [
-    { role: "system", content: SYSTEM_PROMPT + sysExtra },
+    { role: "system", content: (await liveSystemPrompt()) + sysExtra },
     ...(Array.isArray(history) ? history : []),
     { role: "user", content: prompt },
   ];
@@ -242,7 +264,7 @@ async function callGeminiFallback(prompt, history, signal, sysExtra = "") {
           body: JSON.stringify({
             model: model.startsWith("google/") ? model : `google/${model}`,
             messages: [
-              { role: "system", content: SYSTEM_PROMPT + sysExtra },
+              { role: "system", content: (await liveSystemPrompt()) + sysExtra },
               ...(Array.isArray(history) ? history : []),
               { role: "user", content: prompt },
             ],
@@ -267,7 +289,7 @@ async function callGeminiFallback(prompt, history, signal, sysExtra = "") {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            system_instruction: { parts: [{ text: SYSTEM_PROMPT + sysExtra }] },
+            system_instruction: { parts: [{ text: (await liveSystemPrompt()) + sysExtra }] },
             contents: safeContents,
             generationConfig: textGenerationConfig(800),
           }),
@@ -333,7 +355,7 @@ async function callMultimodal(prompt, history, media, sysExtra = "") {
           headers: { Authorization: "Bearer " + gateway, "Content-Type": "application/json" },
           body: JSON.stringify({
             model: model.startsWith("google/") ? model : "google/" + model,
-            messages: gatewayMessages(SYSTEM_PROMPT + sysExtra, prompt, history, media),
+            messages: gatewayMessages((await liveSystemPrompt()) + sysExtra, prompt, history, media),
           }),
           signal: child.signal,
         });
@@ -355,7 +377,7 @@ async function callMultimodal(prompt, history, media, sysExtra = "") {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            system_instruction: { parts: [{ text: SYSTEM_PROMPT + sysExtra }] },
+            system_instruction: { parts: [{ text: (await liveSystemPrompt()) + sysExtra }] },
             contents,
             generationConfig: textGenerationConfig(2400),
           }),
@@ -454,6 +476,59 @@ async function handleQLinkMesh(req, res) {
   }
 }
 
+async function handleQLang(req, res) {
+  if (req.method !== "POST") return res.status(405).json({ ok: false, error: "POST required" });
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  try {
+    const { qlangTool } = await import("../src/lib/qlang/index.ts");
+    const out = qlangTool({ source: body.source || body.code || "", action: body.action || "eval" });
+    return res.status(out.ok ? 200 : 400).json(out);
+  } catch (e) {
+    return res.status(400).json({ ok: false, error: e instanceof Error ? e.message : "QLang failed" });
+  }
+}
+
+async function handleSelfEdit(req, res) {
+  if (req.method !== "POST") return res.status(405).json({ ok: false, error: "POST required" });
+  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  const op = String(body.op || "validate");
+  try {
+    const engine = await import("../src/lib/self-edit/engine.ts");
+    if (op === "stats") return res.status(200).json({ ok: true, ...engine.selfEditStats() });
+    if (op === "log") return res.status(200).json({ ok: true, audit: engine.auditLog() });
+    if (op === "rollback") return res.status(200).json(engine.rollbackPatch());
+    if (op === "propose") return res.status(200).json(engine.proposePatch(body));
+    if (op === "apply") {
+      const out = engine.applyPatch(body);
+      return res.status(out.ok ? 200 : 400).json(out);
+    }
+    return res.status(200).json(engine.validatePatch(body));
+  } catch (e) {
+    return res.status(400).json({ ok: false, error: e instanceof Error ? e.message : "self-edit failed" });
+  }
+}
+
+async function handleCodexMemory(req, res) {
+  try {
+    const { codexRecallStats, recallCodexForPrompt, refreshCodexFromWordPress } = await import("./_lib/codex-recall.mjs");
+    if (req.method === "GET") return res.status(200).json({ ok: true, ...codexRecallStats() });
+    if (req.method !== "POST") return res.status(405).json({ ok: false, error: "GET or POST required" });
+    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    if (body.op === "sync") {
+      const sync = await refreshCodexFromWordPress({ force: true });
+      return res.status(200).json({ ok: true, sync: { ok: sync.ok, source: sync.source, cards: sync.cards, quarantined: sync.quarantined }, stats: codexRecallStats() });
+    }
+    const recall = recallCodexForPrompt(String(body.prompt || body.query || ""));
+    return res.status(200).json({
+      ok: true,
+      recall: { triggered: recall.triggered, cards: recall.cards.map((c) => ({ id: c.id, title: c.title, claim_ceiling: c.claim_ceiling, score: c.score })) },
+      stats: codexRecallStats(),
+    });
+  } catch (e) {
+    return res.status(400).json({ ok: false, error: e instanceof Error ? e.message : "codex memory failed" });
+  }
+}
+
 export default async function handler(req, res) {
   cors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
@@ -462,6 +537,9 @@ export default async function handler(req, res) {
   if (op === "tts") return handleTts(req, res);
   if (op === "joseph") return handleJoseph(req, res);
   if (op === "qlink-mesh") return handleQLinkMesh(req, res);
+  if (op === "qlang") return handleQLang(req, res);
+  if (op === "self-edit") return handleSelfEdit(req, res);
+  if (op === "codex-memory") return handleCodexMemory(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   let body;
@@ -579,8 +657,11 @@ export default async function handler(req, res) {
   const sysExtra = qgenesisPreamble(route) + knowledge + visitor;
   // Topic-triggered selective evolution recall: only strongly relevant cards are added.
   await diskRefresh;
+  scheduleCodexSync();
   const recall = safeRecall(prompt);
-  const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "");
+  const codex = safeCodexRecall(prompt);
+  recall.codex = codex;
+  const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "") + (codex.triggered ? codex.block : "");
   body.__prompt = prompt;
 
   const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);

@@ -1,0 +1,88 @@
+{
+  "schema": "nexus.verified-systems-cards.v1",
+  "generated": "2026-12-25",
+  "description": "Verified Nexus knowledge cards for core 13th Chamber systems beyond the 42 Breakthrough Codex cards. Every card carries a claim_ceiling.",
+  "cards": [
+    {
+      "id": "nx-01",
+      "title": "Nexus AI stack: QAI2, XO Alpha, Q-Token/QLink, Scientist workbench",
+      "topic": "nexus ai qai2 xo alpha qlink scientist",
+      "topics": ["nexus ai", "qai2", "xo alpha", "q-token", "qlink", "scientist workbench"],
+      "insight": "Nexus AI is the 13th Chamber LLC chat and agent workspace. The foundation model is QAI2. XO Alpha is the recorded analog trainer and routing lineage. Q-Token and QLink encode bits as Ry angles and carry inter-app messages. The Scientist workbench covers logic, data, quantum physics, and research. Browser-local memory adapts context; it does not retrain model weights.",
+      "claim_ceiling": "Architecture and product description only. Analog QAS, awareness, and CHSH figures from the XO Alpha console are recorded analog metrics, not live hardware jobs from this chat.",
+      "source": "nexus-platform README.md; qai2-v21 README; qai2-v21/ollama/Modelfile.qai2-xo-standalone"
+    },
+    {
+      "id": "nx-02",
+      "title": "Q-Token and QLink encoding formulas",
+      "topic": "q-token qlink encoding",
+      "topics": ["q-token", "qlink", "codex encoding", "qsam"],
+      "insight": "Codex bit-to-angle encoding is theta_i = bit_i * pi/2 + g_f * pi/8 with g_f = 1.058 by default. QSAM weighted phase packet is theta_i = b_i * pi/2 + g_i * pi/8 with g_i = 1/(w_i^2 + 0.1) and w_i = (i+1)/n. Decode is bit_i = clip(round((theta_i - g * pi/8)/(pi/2)), {0,1}) and a valid encoding must survive the decode roundtrip. OpenQASM emitted from this stack is marked NOT A LIVE IBM JOB.",
+      "claim_ceiling": "Classical encoding and fingerprint scheme. A Q-Token fingerprint cannot be inverted back into text. Simulation stays local unless a confirmed hardware run is explicitly requested.",
+      "source": "modelfiles/Modelfile.qai2-codex-evolve; src/lib/qtoken.ts"
+    },
+    {
+      "id": "uc-01",
+      "title": "Universal Codex Pi Muon g-2 benchmark v1.2.0 reference figures",
+      "topic": "universal codex pi muon g-2 wp25 wp20",
+      "topics": ["universal codex pi", "muon g-2", "wp25", "wp20", "world average", "fermilab"],
+      "insight": "Universal Codex Pi muon g-2 benchmark v1.2.0 is a classical local comparison. Experimental world average (BNL E821 + Fermilab E989 final, WP25 Eq. 9.5): 116592071.5 +/- 14.5 x 10^-11 at 124 ppb. Fermilab E989 final: 116592070.5 x 10^-11 at 127 ppb (Phys. Rev. D 114, 112018). WP20 Standard Model: 116591810 +/- 43 x 10^-11, tension vs world average 5.763 sigma. WP25 lattice QCD: 116592033 +/- 62 x 10^-11, tension vs world average 0.605 sigma. Five-loop QED from CODATA alpha^-1 = 137.035999177 computes 116584718.842 vs WP25 QED 116584718.8 +/- 0.2.",
+      "claim_ceiling": "This benchmark is a reproducible classical numerical comparison against published Fermilab E989/E821 and Muon g-2 Theory Initiative (WP20/WP25) bounds. It does NOT derive hadronic vacuum polarization from first principles, does NOT prove any knot-topology or Universal Codex mechanism for Muon g-2, and does NOT establish physics beyond the Standard Model. Under the 2025 Lattice QCD Standard Model baseline (WP25), experiment and theory already agree at 0.605 sigma without any new parameters.",
+      "source": "uploads muon_g2_benchmark.ts v1.2.0; evolution log 2026-12-24"
+    },
+    {
+      "id": "uc-02",
+      "title": "Universal Codex Pi formula audits and Monte Carlo null baseline",
+      "topic": "universal codex formula audit monte carlo null",
+      "topics": ["formula audit", "monte carlo", "golden ratio", "complex phase"],
+      "insight": "The v1.2.0 audit flags two draft Codex formula errors: |exp(i * 0.314159 * pi)|^2 equals 1.0 identically, not 0.305; the intended real-part projection is cos^2(0.314159 * pi) = 0.30381. Phi^-1 * sqrt(5) = 1.381966, not 0.4472; the Binet coefficient is 1/sqrt(5) = 0.447214. Seeded Monte Carlo with 10000 trials and seed 116592071 found a random scaled constant lands within 1.8 sigma of the world average 20.96 percent of the time (p = 0.20958) and within 1.0 sigma 11.69 percent of the time (p = 0.11689).",
+      "claim_ceiling": "These are mathematical audits and a null baseline. Matching the WP20-Fermilab gap with a scaled constant is not statistically distinctive and does not prove a Codex mechanism.",
+      "source": "src/lib/codex/muon-g2-benchmark.ts; knowledge/universal-codex-evolution-log-2026-12-24.md"
+    },
+    {
+      "id": "qs-01",
+      "title": "Canonical QSAM Solana Token-2022 mint",
+      "topic": "qsam token-2022 mint supply",
+      "topics": ["qsam", "solana", "token-2022", "mint"],
+      "insight": "Canonical QSAM is Solana Token-2022 mint 48YZxAUXFcEG14kEWHyBBaEx1gabprkXxQsz2ViuPZPN with a fixed supply of 1,000,000,000 and 6 decimals. Mint authority and freeze authority are both revoked. Other tokens that reuse the QSAM name are not canonical. Legacy mint 5nHg43TTkmCafvUPpjnvu57hWMRXUheN3CFdDuzdQM9x is historical only.",
+      "claim_ceiling": "On-chain identifier and supply facts as published by 13th Chamber. This is not financial advice, a price claim, or a promise of liquidity, listings, or returns.",
+      "source": "https://13thchamberllc.com/; qai2-v21/foundation/data/harvest/llc__qryptocurrency.md"
+    },
+    {
+      "id": "qs-02",
+      "title": "QChain public node and proof-of-quantum-work",
+      "topic": "qchain node proof of quantum work",
+      "topics": ["qchain", "qsam-qchain", "proof-of-quantum-work"],
+      "insight": "13th Chamber runs a proof-of-quantum-work settlement chain. Every block's quantum work is re-derived independently in Python and on the JVM, and both must agree. The live public QChain node is https://qsam-qchain.fly.dev.",
+      "claim_ceiling": "Operational description of the published node and verification rule. Node availability can change. This card does not claim quantum advantage or a completed independent audit of every historical block.",
+      "source": "https://13thchamberllc.com/; harvest llc__qryptocurrency.md and llc__mine.md"
+    },
+    {
+      "id": "aa-01",
+      "title": "Acoustic Atlas and DopplerCheck",
+      "topic": "acoustic atlas dopplercheck",
+      "topics": ["acoustic atlas", "dopplercheck", "doppler"],
+      "insight": "Acoustic Atlas / DopplerCheck (dopplercheck.com) is a browser-local Doppler tool from 13th Chamber LLC. It locates pass-by recordings against public flight data and checks whether a video's pitch slide matches real pass-by physics. Built-in demos are simulated. Wind, echoes, overlapping sounds, acceleration, turns, and bad clocks affect real results.",
+      "claim_ceiling": "A consistent-with-physics verdict does not prove a video is real, and an inconsistent verdict does not prove it is fake. Treat the result as one piece of evidence. Only analyse recordings the user made or has permission to analyse.",
+      "source": "https://13thchamberllc.com/acoustic-atlas/; harvest llc__acoustic-atlas.md"
+    },
+    {
+      "id": "qt-01",
+      "title": "Qttps quantum browser desktop build",
+      "topic": "qttps quantum browser",
+      "topics": ["qttps", "quantum browser", "nexus download"],
+      "insight": "Qttps is the 13th Chamber quantum browser Windows build. NexusAI.exe, Qttps.exe, and the Android package are published on the 13th Chamber download desk and on GitHub releases for Mastercyril/nexus-platform.",
+      "claim_ceiling": "Distribution fact only. Presence of a download listing is not a security audit, performance benchmark, or claim that the browser executes live quantum hardware jobs.",
+      "source": "src/routes/download.tsx; https://13thchamber-downloads-mocha.vercel.app/"
+    },
+    {
+      "id": "mb-01",
+      "title": "Codex Memory Bank live index and attached master index",
+      "topic": "codex memory bank wordpress index",
+      "topics": ["codex memory bank", "wordpress", "claim ceiling"],
+      "insight": "The live WordPress Codex Memory Bank index is https://13thchamberllc.com/codex-memory-bank/. As of the 2026-12-25 live check it publishes 42 cards across five shards, including the 14 research-archive cards px-01..px-14. An earlier attached master index listed 28 cards (bc-01..bc-28) before the archive shard was merged. Nexus syncs the live bank, keeps bundled 42-card backup, and never promotes a card without a claim_ceiling.",
+      "claim_ceiling": "Index and sync description only. A card in the bank is not evidence that its claim is proven. Oncology and financial application figures stay non-clinical and non-financial.",
+      "source": "https://13thchamberllc.com/codex-memory-bank/; knowledge/codex-memory-bank-master-index.md; knowledge/breakthrough_codex_cards.json"
+    }
+  ]
+}

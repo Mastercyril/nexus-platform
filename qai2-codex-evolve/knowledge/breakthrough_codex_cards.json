@@ -1,0 +1,617 @@
+{
+  "schema": "qai2-codex-evolve knowledge cards v1",
+  "generated": "2026-12-24",
+  "description": "13th Chamber Quantum Breakthrough Codex, distilled from Notion and Google Drive with honest claim ceilings; px-01 to px-14 added from the 13th Chamber research archive artifacts and Sources batch 1.",
+  "cards": [
+    {
+      "id": "bc-01",
+      "title": "Universal Codex core proposal (figure-eight knot, pi-phase field, Fibonacci/phi)",
+      "topic": "universal codex framework",
+      "topics": [
+        "universal codex",
+        "figure-eight knot",
+        "pi-phase",
+        "fibonacci",
+        "golden ratio"
+      ],
+      "insight": "The Universal Codex is a theoretical framework proposed by Joseph C Dougherty Jr. (13th Chamber LLC) that asserts gravity, electromagnetism, dark energy, dark matter, and Standard Model corrections can be derived from topological invariants of the figure-eight knot (Jones polynomial V_fig-8(q) = q^-2 - q^-1 + 1 - q + q^2), a universal pi-phase field, and Fibonacci / golden-ratio scaling.",
+      "claim_ceiling": "Mathematical and physical proposal only. The sources do not derive the claimed unification from first principles, and no peer-reviewed or independently replicated result supports it. Knot and pi features are exploratory descriptors, not established physical laws.",
+      "source": "Notion: Patent Spec Sections 14-16 (33e9201c-682d-81df-abd1-e877addf820d), section 15.1-15.2; Drive: Muon_g2_and_Fermilab_Paper.pdf"
+    },
+    {
+      "id": "bc-02",
+      "title": "Codex Number and Chainmail Model",
+      "topic": "universal codex number chainmail model",
+      "topics": [
+        "codex number",
+        "chainmail model",
+        "figure-eight knot",
+        "QELS"
+      ],
+      "insight": "The patent spec defines the Codex Number as C(n, k, x, t) = V_fig-8(e^(2i*pi*n/k)) * universal_pi(n, x, t) * QELS(n, k, x, t), and the Chainmail Model asserts that spacetime at the Planck scale (about 1.616e-35 m) is composed of interlocking figure-eight knot loops.",
+      "claim_ceiling": "Definition of a proposed construct plus a speculative spacetime model. QELS and universal_pi are not given operational definitions with units in the source, and the Chainmail Model has no independent observational support.",
+      "source": "Notion: Patent Spec Sections 14-16, section 15.2"
+    },
+    {
+      "id": "bc-03",
+      "title": "Codex Lagrangian (quantum gravity action)",
+      "topic": "codex lagrangian quantum gravity",
+      "topics": [
+        "codex lagrangian",
+        "quantum gravity",
+        "figure-eight knot"
+      ],
+      "insight": "The Codex Lagrangian is written S = integral d^4x sqrt(-g) [ (c^4 / 16*pi*G) R - (1/2) L_SM + sum_k pi-field_k + L_knot ], and the spec claims it makes loop integrals finite and makes Einstein gravity emergent from the knot lattice.",
+      "claim_ceiling": "Proposed action functional. No equations of motion, quantization, renormalization analysis, or limiting-case checks are given, so the finiteness, unification, and quantum-gravity claims are conjectures.",
+      "source": "Notion: Patent Spec Sections 14-16, section 15.3"
+    },
+    {
+      "id": "bc-04",
+      "title": "Codex constant UC = 3.76 x 10^-5",
+      "topic": "codex constant UC 3.76e-5",
+      "topics": [
+        "UC constant",
+        "codex constant",
+        "calibration parameter"
+      ],
+      "insight": "The patent spec uses the Codex Constant UC = 3.76 x 10^-5 as a universal calibration parameter and gives UC = phi^2/pi^3 * alpha * lambda_C/r_Bohr, describing it as derived from the figure-eight knot Jones polynomial at q = e^(2i*pi/phi).",
+      "claim_ceiling": "Stated constant with an asserted derivation. The listed expression mixes the fine-structure constant alpha with the Compton-wavelength to Bohr-radius ratio, and the source does not show that it equals 3.76e-5 or follows from the Jones polynomial; treat UC as an unverified fitted or asserted parameter.",
+      "source": "Notion: Patent Spec Sections 17-19 (33e9201c-682d-8185-8c08-c36ef759e0cb), sections 18.1-18.2; Drive: Muon_g2_and_Fermilab_Paper.pdf"
+    },
+    {
+      "id": "bc-05",
+      "title": "Pi-Fibonacci-phi Trinity identity",
+      "topic": "pi fibonacci phi trinity identity",
+      "topics": [
+        "trinity",
+        "pi",
+        "fibonacci",
+        "golden ratio"
+      ],
+      "insight": "The Trinity Identity states phi = lim F_(n+1)/F_n and claims pi = Im[ln(V_fig-8(e^(i*pi/phi)))] * phi^2 / (sum_k F_k/10^k) to 8 significant figures.",
+      "claim_ceiling": "Claimed numerical identity. It has not been independently recomputed in this package, the sum over Fibonacci numbers needs a convergence convention, and a numerical coincidence would not by itself imply a physical law.",
+      "source": "Notion: Patent Spec Sections 17-19, section 18.2"
+    },
+    {
+      "id": "bc-06",
+      "title": "Neutron lifetime anomaly: Codex prediction",
+      "topic": "neutron lifetime anomaly codex",
+      "topics": [
+        "neutron lifetime",
+        "bottle method",
+        "beam method",
+        "figure-eight knot"
+      ],
+      "insight": "For the neutron lifetime anomaly the sources give bottle (UCN trap) 879.4 +/- 0.6 s and beam 887.7 +/- 1.9 s, a gap of 8.3 +/- 2.0 s (3.8 sigma); the Codex uses the bottle value as input and predicts a beam lifetime of 887.8 +/- 0.1 s, reported as a 0.05 sigma match, via a 0.94 percent modulation from a 10 percent excited population with about 70 percent decay suppression.",
+      "claim_ceiling": "Theoretical proposal with a post-hoc numerical fit-quality claim. The bottle value is an input, the 10 percent and 70 percent factors are not derived in the text, and the predictions N-1 to N-3 (energy-dependent lifetime, spin asymmetry, pi-digit oscillations) have not been tested. Not an established resolution of the anomaly.",
+      "source": "Notion: Patent Spec Sections 14-16, section 15.4; Drive: Muon_g2_and_Fermilab_Paper.pdf"
+    },
+    {
+      "id": "bc-07",
+      "title": "Muon g-2 reference values (Fermilab 2025, WP20, WP25)",
+      "topic": "muon g-2 fermilab reference values",
+      "topics": [
+        "muon g-2",
+        "fermilab",
+        "lattice QCD",
+        "WP20",
+        "WP25"
+      ],
+      "insight": "The Muon g-2 paper reports the final Fermilab 2025 measurement a_mu = (116592070.5 +/- 11.4 stat +/- 9.1 syst +/- 2.1 ext) x 10^-11, the data-driven WP20 Standard Model prediction (116591810 +/- 43) x 10^-11 (about 4.2 sigma tension), and the lattice-QCD-based WP25 prediction (116592033 +/- 62) x 10^-11, which is compatible with the Fermilab 2025 value.",
+      "claim_ceiling": "Published experimental and theory-community values as quoted by the source. They are reference points for benchmarking, not Codex results; the WP25 compatibility means the Standard Model itself may already account for the measurement.",
+      "source": "Drive: Muon_g2_and_Fermilab_Paper.pdf"
+    },
+    {
+      "id": "bc-08",
+      "title": "Muon g-2 Codex forecast (evidence pack, 2025 priority)",
+      "topic": "muon g-2 codex forecast evidence pack",
+      "topics": [
+        "muon g-2",
+        "codex forecast",
+        "evidence pack"
+      ],
+      "insight": "The Universal Codex Muon-2 Evidence Pack states a Codex a_mu forecast of 116592046 +/- 25 x 10^-11, computed as the Standard Model base plus a Fibonacci-damped delta of about 227.4 x 10^-11, and compares it with the Fermilab June 3, 2025 final value 116592070.5(14.8) x 10^-11, a separation of about 24.5 x 10^-11 or about 0.85 sigma under the Codex uncertainty.",
+      "claim_ceiling": "Dated forecast-priority and compatibility claim, awaiting community evaluation. The evidence pack itself says this does not mean NISQ bitstrings replace the storage-ring measurement. The forecast is also compatible with the WP25 lattice prediction, so agreement does not single out the Codex.",
+      "source": "Notion: Universal Codex Muon-2 Evidence Pack - PUBLISH 2026-09-17 (3de9201c-682d-8192-99d0-ecf4e36de2c9)"
+    },
+    {
+      "id": "bc-09",
+      "title": "Muon g-2 Codex values disagree across sources",
+      "topic": "muon g-2 codex value inconsistency",
+      "topics": [
+        "muon g-2",
+        "inconsistency",
+        "codex prediction"
+      ],
+      "insight": "The Codex muon g-2 value is not consistent across sources: Patent Spec section 15.5 gives a_mu^Codex = 11659210.5 x 10^-10 with a 0.03 sigma agreement, section 18.9 Test 7 gives 11,659,204.6 x 10^-10 with the tension reduced from 4.2 sigma to 1.8 sigma, and the evidence pack gives 116592046 +/- 25 x 10^-11 with about 0.85 sigma.",
+      "claim_ceiling": "Documented internal inconsistency. Until one definition, unit convention, and derivation are fixed, no single Codex muon g-2 value or sigma figure should be presented as the result.",
+      "source": "Notion: Patent Spec Sections 14-16 section 15.5; Patent Spec Sections 17-19 section 18.9; Muon-2 Evidence Pack"
+    },
+    {
+      "id": "bc-10",
+      "title": "Evidence pack locked claim: Test-7 Tail-Head encoding on IBM Quantum",
+      "topic": "test 7 tail head encoding ibm quantum",
+      "topics": [
+        "muon g-2",
+        "test 7",
+        "ibm quantum",
+        "fibonacci encoding",
+        "fez",
+        "marrakesh"
+      ],
+      "insight": "The evidence pack claims a hardware-verified solution to Codex / Fibonacci Test-7 Tail-Head encoding and transfer on live IBM Quantum, citing dual-backend treatment jobs dall1pg2fm4c73f1ol3g (ibm_fez) and dall3l82fm4c73f1on60 (ibm_marrakesh) at 4096 shots, hard flat-Ry controls at about 0 percent, Test B2a product null PASS, and Test C1 Bernstein-Vazirani secret 1001 at 92.0 percent PASS.",
+      "claim_ceiling": "Logged IBM hardware runs as reported by the author, with the claim locked and awaiting community evaluation. It is an encoding and transfer result about circuit outputs; it does not measure a_mu, and the raw Runtime JSON was not re-decoded in this ingest. The pack keeps documented fails Test B (dallbedr85ps73fbjlrg) and Test B2b (dalldcn8gn2s739k6eug).",
+      "source": "Notion: Universal Codex Muon-2 Evidence Pack - PUBLISH 2026-09-17"
+    },
+    {
+      "id": "bc-11",
+      "title": "Evidence pack explicit non-claims",
+      "topic": "evidence pack explicit not claims",
+      "topics": [
+        "claim ceiling",
+        "non-claims",
+        "muon g-2",
+        "navier-stokes",
+        "CHSH"
+      ],
+      "insight": "The Muon-2 Evidence Pack lists explicit NOT claims: Fermilab a_mu replaced; Clay Navier-Stokes Millennium problem solved; soft ARQQ-alone superiority; Job A/B PNG counts treated as exact integers without Runtime JSON; and CHSH S computed from Z-basis Sampler jobs alone. It also marks the status CODEX LOCKED: do not widen the claim without new official Runtime JSON.",
+      "claim_ceiling": "Scope statement from the author. These limits apply to every Codex card: encoding results on quantum hardware are not solutions of open physics or Millennium Prize problems.",
+      "source": "Notion: Universal Codex Muon-2 Evidence Pack - PUBLISH 2026-09-17"
+    },
+    {
+      "id": "bc-12",
+      "title": "Test 1: QSAM Navier-Stokes singularity suppression (reported)",
+      "topic": "navier stokes qsam test 1 UC threshold",
+      "topics": [
+        "navier-stokes",
+        "QSAM",
+        "UC threshold",
+        "vorticity",
+        "millennium problem"
+      ],
+      "insight": "Patent Spec Test 1 reports a 10-qubit, 4096-shot QSAM circuit on IBM Torino encoding the vorticity field of a 3D incompressible Navier-Stokes flow, with 94.7 percent measurement probability for the low-vorticity (non-singular) state versus a classically computed 0.197 percent, described as a 481x computational advantage, and UC = 3.76 x 10^-5 as the threshold vorticity concentration factor.",
+      "claim_ceiling": "Reported hardware circuit outcome, not re-verified here. A concentrated measurement histogram on an encoded vorticity state is not a proof about PDE solutions. It does not prove global regularity, finite-time blowup, or the Clay Navier-Stokes Millennium problem, and a 481x advantage needs a resource-matched classical baseline that the source does not provide.",
+      "source": "Notion: Patent Spec Sections 17-19, section 18.3; Drive: Muon_g2_and_Fermilab_Paper.pdf"
+    },
+    {
+      "id": "bc-13",
+      "title": "February 2026 eight-test validation suite (reported)",
+      "topic": "february 2026 eight test validation suite",
+      "topics": [
+        "ibm torino",
+        "validation suite",
+        "page curve",
+        "QEC",
+        "LIGO",
+        "Sgr A*",
+        "EHT"
+      ],
+      "insight": "The eight-test suite on IBM Torino reports: Test 2 Page curve correlation r > 0.60; Test 3 ESCORT neutron circuit 107x enhancement; Test 4 SCORE QEC 93x concentration and p_th about 1.10 percent; Test 5 LIGO GW150914 frequency ratio 0.447 +/- 0.012; Test 6 Sgr A* state |1010> at 31.4 percent; Test 8 EHT M87* ratio I1/I2 about 0.618 with a 98.3 percent match.",
+      "claim_ceiling": "Author-reported hardware outcomes labelled PASS by an internal AI review. Circuit output statistics do not confirm ER=EPR, black-hole information claims, gravitational-wave or photon-ring physics, and the job IDs and raw counts for these eight tests are not included in the sections read. Treat as unverified reported results.",
+      "source": "Notion: Patent Spec Sections 17-19, sections 18.4-18.11; Drive: Muon_g2_and_Fermilab_Paper.pdf"
+    },
+    {
+      "id": "bc-14",
+      "title": "Torino neutron knot circuit job d5il5hspe0pc73ankrg0",
+      "topic": "torino neutron knot circuit job",
+      "topics": [
+        "ibm torino",
+        "neutron",
+        "figure-eight knot",
+        "job id"
+      ],
+      "insight": "The Muon g-2 paper describes a figure-eight neutron topological circuit with CNOT(q0->q1), CNOT(q1->q2), CNOT(q2->q0), RZ(pi), RZ(pi/2), RZ(pi/4) phase gates and RY(2.1991), run with 4096 shots as Job ID d5il5hspe0pc73ankrg0 on IBM Torino, reporting 44.8 percent predicted versus 45.4 percent observed.",
+      "claim_ceiling": "Logged hardware job as described by the source; the raw payload was not re-decoded here. Agreement of one population with a circuit prediction tests the circuit model, not the neutron-lifetime physics interpretation.",
+      "source": "Drive: Muon_g2_and_Fermilab_Paper.pdf"
+    },
+    {
+      "id": "bc-15",
+      "title": "Section 19 reported multi-domain results and CHSH S = 2.781",
+      "topic": "february 2026 multi domain results CHSH",
+      "topics": [
+        "CHSH",
+        "GHZ",
+        "speedup claims",
+        "ibm quantum"
+      ],
+      "insight": "Patent Spec section 19 reports CHSH S = 2.781 +/- 0.045, a 60-qubit GHZ fidelity F = 0.595, a Phase Modulation classical-speedup equivalent of 1.78 x 10^75, and domain speedups such as 32x molecular simulation, 15.8x SHA-256 analysis, and 481x for a Navier-Stokes analog mining pipeline.",
+      "claim_ceiling": "Author-reported figures without raw correlators, job IDs, or baselines in the text. CHSH needs four correlators from four setting combinations, GHZ fidelity needs coherence data, and speedup factors need resource-matched classical baselines; none are shown, so these remain unverified claims.",
+      "source": "Notion: Patent Spec Sections 17-19, sections 19.1-19.9"
+    },
+    {
+      "id": "bc-16",
+      "title": "Ghost Qubit and CTHR SHA-256 framework",
+      "topic": "ghost qubit CTHR SHA-256 framework",
+      "topics": [
+        "ghost qubit",
+        "CTHR",
+        "SHA-256",
+        "post-quantum"
+      ],
+      "insight": "Patent Spec section 16 describes the Ghost Qubit as a logical register |Ghost> = sum_x alpha_x |x> over SHA-256 input blocks, shaped by SHA-256 structural constraints and a Codex Topological Hash Reducer (CTHR) with concentration factor kappa_SHA <= 1, within the SHA Hybrid Security Model (SHASM).",
+      "claim_ceiling": "Conceptual cryptanalysis framework for defensive security evaluation. No circuit, proof, or benchmark shows any reduction of SHA-256 preimage security below the Grover bound, and no attack capability is demonstrated.",
+      "source": "Notion: Patent Spec Sections 14-16, section 16"
+    },
+    {
+      "id": "bc-17",
+      "title": "Q-SINK ghost-qubit detection (Qbinary report)",
+      "topic": "q-sink ghost qubit detection",
+      "topics": [
+        "Q-SINK",
+        "ghost qubit",
+        "ibm fez",
+        "cryptanalysis"
+      ],
+      "insight": "The Qbinary system report says a 6-qubit ghost-qubit signature 110010 was detected at about 19.76 percent frequency on IBM Fez across 8192 shots and moved from rank 8 to rank 1 by Q-SINK with about 97.2 percent confidence, in a synthetic 256-bit key experiment.",
+      "claim_ceiling": "Reported proof-of-concept on synthetic data. Ranking a bitstring higher after post-processing does not show recovery of a real key or any break of SHA-256 or public-key cryptography.",
+      "source": "Drive: 13th-chamber-qbinary-system.md"
+    },
+    {
+      "id": "bc-18",
+      "title": "23-Operator (Omega_23) biological framework",
+      "topic": "23 operator omega biological framework",
+      "topics": [
+        "23-operator",
+        "genetic code",
+        "DNA",
+        "fibonacci"
+      ],
+      "insight": "Patent Spec section 17 defines the 23-Operator Omega_23: H_haploid tensor H_haploid -> H_diploid using Codex Numbers and V_fig-8(e^(2i*pi*n*m/46)), and links Fibonacci 144, the golden ratio in B-DNA grooves, and the 64 codons to the figure-eight knot lattice.",
+      "claim_ceiling": "Speculative mathematical analogy. The source itself counts 15 + 10 + 5 = 30 heavy atoms for AMP, not 144, and no biological experiment supports a quantum fertilization operator.",
+      "source": "Notion: Patent Spec Sections 17-19, section 17"
+    },
+    {
+      "id": "bc-19",
+      "title": "Qbinary to qubit gateway architecture",
+      "topic": "qbinary qubit gateway architecture",
+      "topics": [
+        "Qbinary",
+        "gateway",
+        "QSAM",
+        "SCORE",
+        "ESCORT",
+        "QELS",
+        "REST API"
+      ],
+      "insight": "The Qbinary report describes a three-layer architecture: classical clients, a quantum-classical translation gateway using QSAM, SCORE, ESCORT and QELS, and backends such as IBM Quantum and Amazon Braket, with a Qbinary JSON payload (type, encoding, problem, data, meta) and proposed REST endpoints /encode-run, /results/{job_id}, /qels-multi-equation, and /jobs/{job_id}/entanglement-metrics.",
+      "claim_ceiling": "Architecture and roadmap proposal. The report describes planned components, not a deployed or benchmarked service, and multi-backend QELS runs are classically coordinated unless a real quantum link exists.",
+      "source": "Drive: 13th-chamber-qbinary-system.md"
+    },
+    {
+      "id": "bc-20",
+      "title": "QSAM variant formula in the Qbinary report",
+      "topic": "qsam angle encoding variant linking phase",
+      "topics": [
+        "QSAM",
+        "angle encoding",
+        "linking phase",
+        "QELS"
+      ],
+      "insight": "The Qbinary report gives a QSAM variant theta_i = b_i * pi/2 * (1 - w_i * 0.1) + pi/8 with w_i = (i+1)/n, and a linked form theta_(i,linked) = theta_i + phi_link,i with phi_link,i = 2*pi * (i/m + sum_(j != i) kappa_ij).",
+      "claim_ceiling": "Alternative encoding formula that differs from the QSAM form theta_i = b_i*pi/2 + g_i*pi/8 with g_i = 1/(w_i^2 + 0.1) used by qai2-codex-evolve. The linking coefficients kappa_ij are described as tuned, not derived; keep versions separate.",
+      "source": "Drive: 13th-chamber-qbinary-system.md"
+    },
+    {
+      "id": "bc-21",
+      "title": "Pi Universal Codex validation boundary",
+      "topic": "pi universal codex validation boundary",
+      "topics": [
+        "validation",
+        "scientific boundary",
+        "pi universal codex"
+      ],
+      "insight": "The Architecture and Validation Plan v0.1 states that the Pi Universal Codex is a proposed integrated architecture, not a validated physical theory, and that three outcomes must be kept separate: a circuit works as a computation, a model fits data, and a physical theory is supported by independent measurements; IBM job completion or a concentrated histogram is not evidence for black-hole physics, particle anomalies, fluid regularity, or a universal law.",
+      "claim_ceiling": "Methodological rule. It governs how every other Codex card is interpreted.",
+      "source": "Notion: Pi Universal Codex Quantum System - Architecture & Validation Plan v0.1 (43b9201c-682d-8155-a295-c31cc9d24002)"
+    },
+    {
+      "id": "bc-22",
+      "title": "Pi representations and dimensional requirements",
+      "topic": "pi representations digit tail dimensional analysis",
+      "topics": [
+        "pi",
+        "digit tail",
+        "kappa_pi",
+        "units"
+      ],
+      "insight": "The plan distinguishes pi, the decimal residual pi - 3.14 = 0.00159265358979..., and a proposed alternating digit-tail functional A_pi = sum_(k=4)^infinity d_k (-1)^k 10^-k, and notes that the digit tail is base-10 dependent and that a dimensionless kappa_pi = A_pi/sqrt(5) cannot supply units such as L^4/T for a biharmonic viscosity coefficient.",
+      "claim_ceiling": "Definition and dimensional-analysis requirement. Any physical use of these quantities needs a derivation showing base invariance and correct units.",
+      "source": "Notion: Pi Universal Codex Quantum System - Architecture & Validation Plan v0.1"
+    },
+    {
+      "id": "bc-23",
+      "title": "Job A count conflict and Job B record",
+      "topic": "job A count conflict job B",
+      "topics": [
+        "job A",
+        "job B",
+        "torino",
+        "raw counts",
+        "evidence integrity"
+      ],
+      "insight": "Job A d5087lkgk3fc73avo340 is a 3-qubit, 1024-shot Torino job whose listed approximate counts (700, 160, 75, 70, 30, 10, 2) sum to 1047, while a corrected 8-bin vector [696, 156, 74, 71, 19, 6, 2, 0] sums to 1024; the plan says the previously supplied 3-qubit Job A OpenQASM does not visibly compute the QSAM angles and is not evidence of three-qubit GHZ preparation. Job B d4vkqacgk3fc73av3bs0 is a 5-qubit histogram with dominant |01001> around 43 percent.",
+      "claim_ceiling": "Partly conflicting records. Job A counts stay unreconciled until the native provider payload is decoded, and the 23-identifier ledger is a discovery index, not 23 verified experiments.",
+      "source": "Notion: Pi Universal Codex Quantum System - Architecture & Validation Plan v0.1, section 3"
+    },
+    {
+      "id": "bc-24",
+      "title": "Bell, GHZ, CHSH and advantage guardrails",
+      "topic": "bell ghz chsh advantage guardrails",
+      "topics": [
+        "Bell",
+        "GHZ",
+        "CHSH",
+        "quantum advantage",
+        "evidence labels"
+      ],
+      "insight": "The plan requires coherence information for Bell-state fidelity, coherence or an entanglement witness for GHZ fidelity, all four correlators S = |E00 + E01 + E10 - E11| for CHSH, and a fair resource-matched classical baseline for any quantum-advantage claim; it labels evidence as VERIFIED_EXECUTION, STRUCTURALLY_VALID_ID, PARTIAL_RECORD, RECONSTRUCTED_RESULT, or INVALID_OR_UNVERIFIABLE.",
+      "claim_ceiling": "Validation criteria. Meeting a label format check is a consistency check, not proof of execution or of a physical claim.",
+      "source": "Notion: Pi Universal Codex Quantum System - Architecture & Validation Plan v0.1, sections 2-3"
+    },
+    {
+      "id": "bc-25",
+      "title": "LIGO validation track",
+      "topic": "ligo gravitational wave validation track",
+      "topics": [
+        "LIGO",
+        "GWOSC",
+        "GW150914",
+        "validation protocol"
+      ],
+      "insight": "Track L uses GWOSC strain data, reproduces a standard GW150914 matched-filter baseline, freezes Codex waveform parameters before held-out events from different observing runs, and passes only with a preregistered, statistically robust held-out improvement consistent across detectors.",
+      "claim_ceiling": "Proposed protocol; the page states no Codex result has yet passed these tests.",
+      "source": "Notion: Pi Universal Codex - LIGO, Voyager & Black-Hole Entropy Validation Protocol v0.1 (43b9201c-682d-8136-b976-e8f67a2bfd55)"
+    },
+    {
+      "id": "bc-26",
+      "title": "Voyager validation track",
+      "topic": "voyager plasma wave validation track",
+      "topics": [
+        "Voyager",
+        "PWS",
+        "DSN",
+        "validation protocol"
+      ],
+      "insight": "Track V starts with Voyager 1 Plasma Wave Science data from NASA PDS (4-bit samples at 28,800 samples/s over 40 Hz to 12 kHz, absolute amplitude not directly calibrated) and requires out-of-sample improvement over spectral baselines, keeping DSN carrier Doppler or telemetry as a separate radio-science experiment.",
+      "claim_ceiling": "Proposed protocol; no Codex result has yet passed it, and relative spectral amplitudes are more defensible than absolute field-strength claims.",
+      "source": "Notion: Pi Universal Codex - LIGO, Voyager & Black-Hole Entropy Validation Protocol v0.1"
+    },
+    {
+      "id": "bc-27",
+      "title": "Black-hole entropy validation track",
+      "topic": "black hole entropy page curve validation track",
+      "topics": [
+        "black hole entropy",
+        "Bekenstein-Hawking",
+        "Page curve",
+        "validation protocol"
+      ],
+      "insight": "Track B checks Schwarzschild and Kerr horizon area, Bekenstein-Hawking entropy S_BH = k_B c^3 A / (4 G hbar), and Hawking temperature, then compares any Codex entropy expression against the area law for units, large-area limit, and thermodynamic identities, with a separate Page-curve test.",
+      "claim_ceiling": "Proposed protocol; no Codex entropy correction has yet been shown to be distinct from the area law or supported by data. The entropy formula S(t) = A(t)/(4 l_P^2) [1 - 0.305 (2cos(4 theta) - 2cos(2 theta) + 1)] in the Muon g-2 paper is a proposal.",
+      "source": "Notion: Pi Universal Codex - LIGO, Voyager & Black-Hole Entropy Validation Protocol v0.1; Drive: Muon_g2_and_Fermilab_Paper.pdf"
+    },
+    {
+      "id": "bc-28",
+      "title": "Oncology and application claims are not clinical evidence",
+      "topic": "oncology application claims caveat",
+      "topics": [
+        "oncology",
+        "application claims",
+        "caveat"
+      ],
+      "insight": "The patent spec and Qbinary report describe oncology, financial, and climate applications with figures such as a 98 percent cure-rate simulation and 99.39 percent stock prediction.",
+      "claim_ceiling": "Simulation or marketing-level claims with no clinical, financial, or operational validation shown. They must never be repeated as medical or financial facts.",
+      "source": "Notion: Patent Spec Sections 17-19, section 19.5; Drive: 13th-chamber-qbinary-system.md"
+    },
+    {
+      "id": "px-01",
+      "title": "Page-Wootters 2-qubit separable bound proof (|<XX>| + |<YY>| <= 1)",
+      "topic": "page wootters separable bound proof",
+      "topics": [
+        "Page-Wootters",
+        "entanglement witness",
+        "separable bound",
+        "evolution run 2"
+      ],
+      "insight": "Evolution Run 2 (2026-12-21 21:00 UTC) closes the proof gap left by Run 1 for the 2-qubit Page-Wootters entanglement threshold. For any separable clock-system state rho_CS = sum_k p_k rho_C^(k) x rho_S^(k), each product component has Bloch vectors of length at most 1, so |<X_C X_S>| + |<Y_C Y_S>| <= sum_k p_k (|x_C x_S| + |y_C y_S|) <= sum_k p_k sqrt(x_C^2 + y_C^2) sqrt(x_S^2 + y_S^2) <= 1, while a Bell state reaches 2.0. A statistically significant hardware score above 1.0 therefore certifies clock-system entanglement.",
+      "claim_ceiling": "Elementary analytic bound, re-checked numerically on 2026-12-24 (250,000 random separable states stayed at or below 1; Bell state gave 2.0). It is a standard entanglement-witness argument, not a new physical result, and no hardware run of the Page-Wootters test is reported in the log.",
+      "source": "13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, section 2"
+    },
+    {
+      "id": "px-02",
+      "title": "QSAM phase wrap-around / aliasing defect in g_i = 1/(w_i^2 + 0.1)",
+      "topic": "qsam phase aliasing wrap-around defect",
+      "topics": [
+        "QSAM",
+        "angle encoding",
+        "phase aliasing",
+        "wrap-around"
+      ],
+      "insight": "The QSAM encoding theta_i = b_i pi/2 + g_i pi/8 with g_i = 1/(w_i^2 + 0.1) keeps binary orthogonality, because flipping b_i shifts the Bloch polar angle by pi. But g(w) ranges over [0.9091, 10) for w in (0, 1], so the Bloch offset g(w) pi/4 spans more than 2 pi. Same-bit aliasing (delta g = 8) makes low indices w in (0, 0.1107] collide with high indices w in [0.6325, 1], and cross-bit aliasing (delta g = 4) makes a b=0 state collide with a b=1 state of another index.",
+      "claim_ceiling": "Mathematical audit of the encoding, re-checked on 2026-12-24: the g range and the high-index boundary 0.6325 match; the low-index boundary recomputes to 0.1107 rather than the log's 0.1104 (minor rounding). It is a design defect finding, not a hardware result.",
+      "source": "13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, section 3"
+    },
+    {
+      "id": "px-03",
+      "title": "Proposed QSAM v2 fix: rescale weight offset to g_i pi/20",
+      "topic": "qsam v2 rescale factor pi/20 proposal",
+      "topics": [
+        "QSAM",
+        "rescale factor",
+        "pi/20",
+        "aliasing fix"
+      ],
+      "insight": "Evolution Run 2 recommends rescaling the QSAM weight offset from g_i pi/8 to g_i pi/20 so the maximum Bloch offset stays below pi, which removes both same-bit and cross-bit wrap-around while keeping binary orthogonality. Under Ry(2 theta), the offset is g pi/10 with the new scale, and its supremum at g approaching 10 is exactly pi, so it stays strictly below pi only for w > 0.",
+      "claim_ceiling": "Proposed mitigation that has not been adopted in code or tested on hardware. The claimed strict inequality 2 phi_max < pi holds only as a supremum bound (equality at the excluded limit w = 0). Changing the scale also changes the encoded angles, so results from the pi/8 encoding are not interchangeable with pi/20 results.",
+      "source": "13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, sections 1 and 3"
+    },
+    {
+      "id": "px-04",
+      "title": "4-qubit QSAM Page-Wootters circuit with Z-basis clock conditioning (statevector simulation)",
+      "topic": "qsam page wootters 4 qubit circuit z basis conditioning",
+      "topics": [
+        "QSAM",
+        "Page-Wootters",
+        "4-qubit circuit",
+        "mutual information",
+        "torino",
+        "statevector"
+      ],
+      "insight": "Evolution Run 2 gives a 4-qubit circuit (clock q0, system hub q1, spatial nodes q2 and q3) for H_int = omega0 X_S + theta0 X_S Z_R0 + theta1 X_S Z_R1, built from one CRx and 8 CX gates with no SWAPs on a degree-3 heavy-hex node. At tau0 = 0.4 and omega0 = 0.5, conditioning the clock in the Z basis gives post-selection p = 0.5. For b = (0,0) the evolved slice |1>_C gives I(S:R0) = 0.91435 and I(S:R1) = 0.09197 bits (9.94x), the null slice |0>_C gives 0, and the flat control gives a 1.00x ratio. X-basis conditioning on |->_C gives only p = 0.032 and a 1.67x ratio.",
+      "claim_ceiling": "Ideal statevector simulation only; re-run independently with numpy on 2026-12-24 and every tabulated mutual-information value, post-selection probability, and ratio matched, and one clock branch matched the unitary evolution of the other with fidelity 1.0. No IBM hardware run is reported. The log's count of 10 two-qubit gates only holds if the CRx is decomposed into 2 CX gates (the listing has 1 CRx + 8 CX). The contrast appears for b = (0,0) and (1,0) but not for b = (0,1) or (1,1), so it is not a uniform QSAM signature.",
+      "source": "13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, section 4"
+    },
+    {
+      "id": "px-05",
+      "title": "Evidence Addendum inventory: official IBM export set and Muon-2 September 2026 Fez runs",
+      "topic": "evidence addendum official ibm export set muon 2",
+      "topics": [
+        "IBM Quantum",
+        "runtime export",
+        "muon-2",
+        "fez",
+        "marrakesh",
+        "job inventory"
+      ],
+      "insight": "The Evidence Addendum reports that user-supplied workload zips raised the official IBM Runtime export set to 15 result JSONs (32 unique job files after deduplication). Newly identified jobs include d69q6ol7v0is73fnr990 (ibm_marrakesh, 2026-02-16, 4096 shots, 40-bit, 4096 distinct outcomes), d69k3nlaijps73csthi0 (ibm_fez, 2026-02-16, 40-bit, 4095 distinct outcomes), and the September 17, 2026 Fez Muon-2 runs dall4gn8gn2s739k65j0 (flat-Ry control, 18 states), dalldcdr85ps73fbjnkg (Test B2a product null, 00111 = 1147, 28.0 percent) and dalldcn8gn2s739k6eug (Test B2b documented fail, 11111 = 1302, 31.8 percent).",
+      "claim_ceiling": "Second-hand inventory summary. The raw Runtime JSON files are not part of the downloaded artifact and were not re-decoded here. Near-uniform 40-bit outputs with almost every shot distinct are what a random-sampling or mining-style circuit produces, not evidence of advantage, and the documented fail Test B2b stays a fail.",
+      "source": "13th Chamber research archive artifact: Evidence_Addendum_QPR_Package_Notion.md, Addendum 3"
+    },
+    {
+      "id": "px-06",
+      "title": "Four-backend consensus run for target state 110010 (reported)",
+      "topic": "four backend consensus run 110010",
+      "topics": [
+        "IBM Quantum",
+        "consensus",
+        "torino",
+        "brisbane",
+        "sherbrooke",
+        "fez",
+        "110010"
+      ],
+      "insight": "The Evidence Addendum cites a 4-backend consensus CSV in the Drive organized vault: target state 110010 appeared at 19.76 percent on IBM Torino, 18.46 percent on Brisbane, 20.73 percent on Sherbrooke, and 19.12 percent on Fez, each at 8192 shots, for a consensus average of 19.52 percent over 32,768 shots.",
+      "claim_ceiling": "Author-reported summary from a CSV, not re-decoded from raw Runtime JSON here. Consistent frequencies across backends show reproducibility of a circuit output distribution only; without the circuit, a control, and a uniform or classical baseline, they do not establish any physical or advantage claim.",
+      "source": "13th Chamber research archive artifact: Evidence_Addendum_QPR_Package_Notion.md, Addendum 2"
+    },
+    {
+      "id": "px-07",
+      "title": "Job register growth to 115 IDs and Job A companion job d5081qkgk3fc73avntjg",
+      "topic": "job register 115 ids job A companion 441x",
+      "topics": [
+        "job IDs",
+        "job register",
+        "job A",
+        "torino",
+        "evidence integrity"
+      ],
+      "insight": "The Evidence Addendum says all_job_ids_master.json holds 115 distinct job IDs first seen between 2025-06-06 and 2026-08-18, and flags placeholder or example IDs (such as d52xyz123abc456def789 and czz0-style IDs from IBM documentation). It also lists companion job d5081qkgk3fc73avntjg (ibm_torino, 2025-12-15, 441x label) with counts 000=441, 011=407, 010=88, 001=80, 111=4, 100=2, 101=1, 110=1, which sum to 1024, beside Job A d5087lkgk3fc73avo340 counts 696, 156, 74, 71, 19, 6, 2, 0.",
+      "claim_ceiling": "Transcribed counts from reproducibility extracts and conversation logs, not fresh official Runtime JSON; the addendum itself says the IBM re-download for Jobs A and B is pending and bitstring order for Job A is unknown. A 115-ID register is a discovery index, not 115 verified experiments. The 441x and 348x labels are ratios of largest to smallest nonzero bin counts, not speedups.",
+      "source": "13th Chamber research archive artifact: Evidence_Addendum_QPR_Package_Notion.md, sections 2, 3 and 5; cross-checked with /workspace/ibm-evidence reproducibility extracts"
+    },
+    {
+      "id": "px-08",
+      "title": "QAI Bridge v3.2 local multi-AI team bridge (design)",
+      "topic": "qai bridge v3.2 local multi ai bridge",
+      "topics": [
+        "QAI Bridge",
+        "multi-AI",
+        "local server",
+        "team board",
+        "userscript"
+      ],
+      "insight": "QAI Bridge v3.2 is a Python standard-library local server on 127.0.0.1:8777 with a shared message board, a live console page, and a Tampermonkey userscript that lets several AI chat tabs send bridge JSON blocks (run, write, read, ls, launch, logs, post, feed) to the local machine. It requires a generated token on every route except /ping and the console page, restricts CORS to an origin allowlist, confines file access to ~/QAI_Workspace, and relays board messages addressed to nexus to the Nexus chat endpoint. v3.2 adds a heartbeat presence route, per-agent status lanes, and defaults the Nexus relay to www.13thquantumchamber.com.",
+      "claim_ceiling": "Software design description. All three versions pass Python and JavaScript syntax checks, but none was run end to end here. The bridge executes code that AI chats write on the user's machine, so it is only as safe as the per-block approval step; file confinement does not sandbox executed code, and the launch action runs commands through the shell.",
+      "source": "13th Chamber research archive artifacts: qai-bridge-v3.zip, QAI_Bridge_v3.1_live_console_.zip, QAI_Bridge_v3.2.zip (README.md, TEAM_PROMPT.md, qai_bridge.py)"
+    },
+    {
+      "id": "px-09",
+      "title": "Torino 5-qubit Navier-Stokes vortex-cascade job d5iskg4pe0pc73ansr1g (transcribed 32-state table)",
+      "topic": "torino navier stokes vortex cascade job d5iskg4pe0pc73ansr1g",
+      "topics": [
+        "navier-stokes",
+        "ibm torino",
+        "5-qubit circuit",
+        "fibonacci damping",
+        "job id",
+        "raw counts"
+      ],
+      "insight": "The Pi-Codex thread gives a 5-qubit OpenQASM circuit (H on q0 and q1, a CX cascade q0->q1->q2->q3->q4, Fibonacci golden-ratio RY rotations 2*pi/phi^n = 3.884, 2.399, 1.483, 0.917, pi-digit phase gates p(0.314), p(1.571), p(2.827), and feedback CX q4->q0) run as job d5iskg4pe0pc73ansr1g on ibm_torino with 4096 shots on January 12, 2026. Its transcribed 32-state table sums to exactly 4096. The state labelled \"singularity\" |11111> has 33 counts (0.81 percent) against a uniform 3.125 percent, and the \"head-tail\" state |10001> has 304 counts (7.42 percent).",
+      "claim_ceiling": "Transcribed counts reported by the author, internally consistent (sum 4096) but not re-decoded from raw Runtime JSON. A low histogram bin on a labelled basis state is a circuit-output statistic; it is not a proof about Navier-Stokes solutions, and the source itself lists the qubit-to-velocity-field mapping and any link to PDE smoothness as still requiring validation. The 8.4 sigma figure is a binomial comparison with a uniform distribution, not evidence for a fluid-dynamics result.",
+      "source": "13th Chamber research archive Sources: pi-codex-my-universal-codex-us-yPtRdZIoRAKs1sAwLBgBlg.md, sections 4.3-4.6; topological-solution-to-neutron-decay-muon-g2-black-hole-information-paradox-and-navierstokes-singularities_2_.pdf"
+    },
+    {
+      "id": "px-10",
+      "title": "Torino 3-qubit job d507hocgk3fc73avndq0: parity figures corrected",
+      "topic": "torino job d507hocgk3fc73avndq0 parity correction",
+      "topics": [
+        "ibm torino",
+        "job id",
+        "parity",
+        "entropy",
+        "audit"
+      ],
+      "insight": "The December 15, 2025 Torino report for job d507hocgk3fc73avndq0 lists counts 000=155, 001=85, 010=160, 011=125, 100=155, 101=95, 110=165, 111=100, which sum to 1040, with Shannon entropy 2.958 bits (recomputed 2.9583). The report claims 555 even-parity vs 485 odd-parity counts (53.4 percent even). Recomputing from the listed counts gives 540 even (000, 011, 101, 110) vs 500 odd, or 51.9 percent even.",
+      "claim_ceiling": "Audit note on transcribed counts; the raw job payload was not re-decoded. The reported parity asymmetry is an arithmetic error, and a near-uniform histogram over all 8 states does not validate SCORE error mitigation, QSAM translation, or entanglement, as the report claims.",
+      "source": "13th Chamber research archive Sources: ibm-torino-test-results-decemb-d0eGk_TyTs.zhA34j8_0pg.md; recomputed 2026-12-24"
+    },
+    {
+      "id": "px-11",
+      "title": "QSAM papers: CHSH tables do not show a Bell violation",
+      "topic": "qsam chsh tables bell violation contradiction",
+      "topics": [
+        "QSAM",
+        "CHSH",
+        "Bell inequality",
+        "audit"
+      ],
+      "insight": "The QSAM research papers and the complete QSAM publication tabulate CHSH values for binary patterns 0000, 0101, 1010 and 1111 between -0.1756 and 0.8750, and every row is marked \"No\" Bell violation. The research paper states that the current implementation does not achieve S > 2.0. By contrast, the QSAM-Innovation-Paper abstract claims S > 2 and reports an average S = 2.781 +/- 0.045 without showing correlators.",
+      "claim_ceiling": "Documented inconsistency between abstracts and tabulated data. The tabulated CHSH values stay below the classical bound of 2, so the QSAM Bell-violation and quantum-advantage claims in the abstracts are unverified and contradicted by the papers' own tables.",
+      "source": "13th Chamber research archive Sources: QSAM_Research_Paper_Peer_Review.pdf, qsam_research_paper.pdf, qsam_research_paper1.pdf, QSAM_Complete_Publication_with_All_Data.pdf, qsam-arxiv-cleaned.pdf, QSAM-Innovation-Paper.pdf"
+    },
+    {
+      "id": "px-12",
+      "title": "Universal coupling constant disagrees across Codex sources (2.26e-4 / 2.26e4 vs 3.76e-5)",
+      "topic": "universal coupling constant conflict 2.26e-4 3.76e-5",
+      "topics": [
+        "universal coupling constant",
+        "UC",
+        "pi-tail",
+        "audit"
+      ],
+      "insight": "The July 2026 topological-solution paper defines a universal coupling U = (pi-Tail / pi-Head) x (1 / sqrt 5). Its abstract writes the value as 2.26 x 10^4, while the body derives 2.26 x 10^-4; recomputation gives about 2.27 x 10^-4, so the abstract exponent is a sign error. The patent spec instead uses the Codex Constant UC = 3.76 x 10^-5.",
+      "claim_ceiling": "Documented inconsistency. The sources use different symbols, formulas and values for the claimed universal constant, so no single value should be quoted as the Codex coupling until one definition and derivation are fixed.",
+      "source": "13th Chamber research archive Sources: topological-solution-to-neutron-decay-muon-g2-black-hole-information-paradox-and-navierstokes-singularities_2_.pdf, abstract and section on the coupling; compared with bc-04"
+    },
+    {
+      "id": "px-13",
+      "title": "Five January 21, 2026 Torino drug-combination jobs d5of... (reported, non-clinical)",
+      "topic": "torino drug combination jobs january 2026 d5of non-clinical",
+      "topics": [
+        "ibm torino",
+        "drug combination",
+        "job id",
+        "oncology",
+        "non-clinical"
+      ],
+      "insight": "The January 21, 2026 cancer drug-discovery paper lists five 5-qubit jobs on ibm_torino, each 1024 shots: d5of79jh36vs73bkc240 (osimertinib + trastuzumab, dominant 01101 at 366/1024, 35.7 percent), d5of38ph2mqc739d2a90 (nivolumab + trastuzumab, 10111 at 372/1024, 36.3 percent), d5of4l9h2mqc739d2bk0 (bevacizumab + pembrolizumab, 10111 at 347/1024, 33.9 percent), d5ofc359j2ac739n0q00 (carboplatin + pemetrexed, 01101 at 293/1024, 28.6 percent), and d5of8l3h36vs73bkc3b0 (nivolumab + pembrolizumab, 01101 at 254/1024, 24.8 percent). The paper labels dominant-state frequency as \"binding affinity\" and claims a 381-fold speedup.",
+      "claim_ceiling": "Reported hardware circuit outputs, not re-decoded from raw Runtime JSON, under a strict non-clinical ceiling. A measurement frequency of an encoded bitstring is not a binding affinity, efficacy, or clinical outcome, and the 381-fold speedup has no resource-matched classical baseline. These figures must never be repeated as medical facts.",
+      "source": "13th Chamber research archive Sources: QUANTUM_COMPUTING_FOR_ACCELERATED_CANCER_DRUG_DISCOVERY_.pdf, tests 1-5"
+    },
+    {
+      "id": "px-14",
+      "title": "Test 7 glioblastoma Temozolomide + Bevacizumab pipeline: not completed",
+      "topic": "test 7 glioblastoma temozolomide bevacizumab not completed",
+      "topics": [
+        "test 7",
+        "glioblastoma",
+        "QSAM",
+        "status",
+        "non-clinical"
+      ],
+      "insight": "The Test 7-20 QSAM pipeline thread asked to keep running tests until 35 percent binding affinity. The answer states that no completed Temozolomide + Bevacizumab glioblastoma test with explicit 5-qubit circuits exists, that the RX scaling factors (blood-brain barrier 2.45, angiogenesis 0.28, DNA methylation 0.52) are not defined as circuit parameters anywhere in the available material, and that no calibrated mapping from circuit output to a 35 percent binding-affinity threshold exists.",
+      "claim_ceiling": "Status record from the source itself: Test 7 is not completed. Any later Test 7 binding or synergy figure would still be a circuit-output score under a non-clinical ceiling, not evidence of treatment effect.",
+      "source": "13th Chamber research archive Sources: test-7-20-qsam-cancer-cure-dis-40jWUA78QK2FTtIzoRYB7A.md"
+    }
+  ]
+}

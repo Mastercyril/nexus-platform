@@ -24,8 +24,11 @@ import re
 import sqlite3
 import sys
 import time
+import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
+from html.parser import HTMLParser
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -382,6 +385,21 @@ def _gate(store, cand, source_path, source_text, use_model, summary=None):
     return True, reason
 
 
+def is_card_file(path: Path) -> bool:
+    """True for a JSON file holding claim-ceiling knowledge cards (a list, or {"cards": [...]})."""
+    if path.suffix.lower() != ".json":
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    cards = data if isinstance(data, list) else data.get("cards") if isinstance(data, dict) else None
+    if not isinstance(cards, list) or not cards:
+        return False
+    return all(isinstance(c, dict) for c in cards) and any(
+        ("claim_ceiling" in c or "ceiling" in c) and ("insight" in c or "angle" in c) for c in cards)
+
+
 def ingest_paths(store: MemoryStore, paths, use_model: bool = False):
     files = []
     for p in paths:
@@ -390,8 +408,13 @@ def ingest_paths(store: MemoryStore, paths, use_model: bool = False):
             files += sorted(f for f in p.rglob("*") if f.suffix.lower() in (".md", ".txt", ".json"))
         elif p.is_file():
             files.append(p)
-    summary = {"files": 0, "candidates": 0, "promoted": 0, "rejected": 0, "duplicates": 0, "skipped_secret": 0}
+    summary = {"files": 0, "candidates": 0, "promoted": 0, "rejected": 0, "duplicates": 0, "skipped_secret": 0,
+               "skipped_card_files": 0}
     for f in files:
+        if is_card_file(f):
+            # Claim-ceiling card files go through --ingest-cards so their ceilings are enforced.
+            summary["skipped_card_files"] += 1
+            continue
         text, qa = read_source(f)
         sid = store.add_source(str(f), text)
         summary["files"] += 1
@@ -633,9 +656,14 @@ def build_context(store: MemoryStore, prompt: str, k: int = 4):
     return "\n\n".join(parts), facts, tools
 
 
+# Sent on every --ask / --chat turn so the reply style holds even if a request-level
+# system message takes precedence over the Modelfile SYSTEM prompt.
+REPLY_STYLE_RULE = "Answer directly; never open replies or sentences with 'What's up' or repeated greetings."
+
+
 def answer(store: MemoryStore, prompt: str, history=None, k: int = 4, model: str = None):
     context, facts, tools = build_context(store, prompt, k)
-    messages = list(history or [])
+    messages = [{"role": "system", "content": REPLY_STYLE_RULE}] + list(history or [])
     if context:
         messages.append({"role": "system", "content": context})
     messages.append({"role": "user", "content": prompt})
@@ -692,6 +720,176 @@ def export_jsonl(store: MemoryStore, out_path: str) -> int:
     return len(rows)
 
 
+# ------------------------------------------------------------------ web memory (WordPress Codex Memory Bank)
+WP_CODEX_MEMORY_URL = "https://13thchamberllc.com/codex-memory-bank/"
+WEB_MEMORY_MAX_BYTES = 8 * 1024 * 1024
+WEB_MEMORY_MAX_PAGES = 25
+_CARD_BLOCK_CLASSES = ("qai2-codex-cards", "qai2-codex-cards-json")
+_INDEX_BLOCK_CLASSES = ("qai2-codex-index",)
+_PAYLOAD_TAGS = ("pre", "script", "code", "textarea")
+
+
+class _CodexPageParser(HTMLParser):
+    """Collect embedded Codex JSON blocks (in <pre>/<script>/<code>) and anchor links."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.blocks = []   # (kind, text)
+        self.links = []
+        self._stack = []   # [(tag, kind, [chunks])]
+
+    @staticmethod
+    def _kind(attrs):
+        a = dict(attrs)
+        classes = set((a.get("class") or "").split())
+        if a.get("id") == "qai2-codex-index" or classes & set(_INDEX_BLOCK_CLASSES):
+            return "index"
+        if classes & set(_CARD_BLOCK_CLASSES):
+            return "cards"
+        return None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href")
+            if href:
+                self.links.append(href)
+        if tag in _PAYLOAD_TAGS:
+            self._stack.append((tag, self._kind(attrs), []))
+        elif self._stack and tag == "br":
+            self._stack[-1][2].append("\n")
+
+    def handle_startendtag(self, tag, attrs):
+        if self._stack and tag == "br":
+            self._stack[-1][2].append("\n")
+
+    def handle_endtag(self, tag):
+        if self._stack and tag in _PAYLOAD_TAGS:
+            for i in range(len(self._stack) - 1, -1, -1):
+                if self._stack[i][0] == tag:
+                    _, kind, chunks = self._stack.pop(i)
+                    del self._stack[i:]
+                    if kind:
+                        self.blocks.append((kind, "".join(chunks)))
+                    break
+
+    def handle_data(self, data):
+        if self._stack:
+            self._stack[-1][2].append(data)
+
+
+def parse_codex_page(page_html: str):
+    """Return (index_shard_urls, cards, links, errors) parsed from one memory-bank page."""
+    p = _CodexPageParser()
+    p.feed(page_html)
+    p.close()
+    shard_urls, cards, errors = [], [], []
+    for kind, text in p.blocks:
+        try:
+            data = json.loads(text.strip())
+        except ValueError as e:
+            errors.append(f"{kind} block is not valid JSON: {e}")
+            continue
+        if kind == "index":
+            shards = data.get("shards", []) if isinstance(data, dict) else data
+            for s in shards if isinstance(shards, list) else []:
+                url = s.get("url") if isinstance(s, dict) else s
+                if isinstance(url, str) and url.strip():
+                    shard_urls.append(url.strip())
+        else:
+            items = data if isinstance(data, list) else data.get("cards", []) if isinstance(data, dict) else []
+            cards += [c for c in items if isinstance(c, dict)]
+    return shard_urls, cards, p.links, errors
+
+
+def fetch_web_page(url: str, timeout: float = 30.0) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "qai2-codex-evolve-web-memory/1.0",
+                                               "Accept": "text/html,application/xhtml+xml"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read(WEB_MEMORY_MAX_BYTES + 1)
+        charset = r.headers.get_content_charset() or "utf-8"
+    if len(raw) > WEB_MEMORY_MAX_BYTES:
+        raise ValueError(f"page too large: {url}")
+    return raw.decode(charset, errors="replace")
+
+
+def _origin(url: str):
+    u = urllib.parse.urlsplit(url)
+    return (u.scheme.lower(), (u.hostname or "").lower(), u.port or (443 if u.scheme == "https" else 80))
+
+
+def _norm_url(url: str) -> str:
+    u = urllib.parse.urlsplit(url)
+    path = u.path or "/"
+    if not path.endswith("/") and "." not in path.rsplit("/", 1)[-1]:
+        path += "/"
+    return urllib.parse.urlunsplit((u.scheme.lower(), u.netloc.lower(), path, u.query, ""))
+
+
+def sync_web_memory(store: MemoryStore, url: str, strict: bool = False, fetcher=None, max_pages: int = WEB_MEMORY_MAX_PAGES):
+    """Sync Codex knowledge cards from a web memory bank (index page or a single shard page).
+
+    Fetches the start URL, follows shard URLs listed in the embedded index block and
+    same-origin links whose path contains "codex-memory", parses the embedded card blocks,
+    and ingests every card through the same claim-ceiling gate as --ingest-cards. Cards are
+    deduplicated by card id and by insight text, so re-syncing never duplicates memory.
+    """
+    fetcher = fetcher or fetch_web_page
+    start = _norm_url(url)
+    origin = _origin(start)
+    queue, seen, pages, errors = [start], set(), [], []
+    cards, card_keys = [], set()
+    while queue and len(seen) < max_pages:
+        page = queue.pop(0)
+        if page in seen:
+            continue
+        seen.add(page)
+        if _origin(page) != origin:
+            errors.append(f"skipped off-origin page: {page}")
+            continue
+        try:
+            page_html = fetcher(page)
+        except Exception as e:  # network or HTTP error: report, keep going
+            errors.append(f"fetch failed: {page}: {e}")
+            continue
+        shard_urls, page_cards, links, perr = parse_codex_page(page_html)
+        errors += [f"{page}: {e}" for e in perr]
+        pages.append({"url": page, "cards": len(page_cards), "shard_links": len(shard_urls)})
+        for c in page_cards:
+            key = ("id", str(c["id"])) if c.get("id") else ("insight", normalize(str(c.get("insight") or c.get("angle") or "")))
+            if key in card_keys:
+                continue
+            card_keys.add(key)
+            cards.append(c)
+        candidates = list(shard_urls)
+        for href in links:
+            full = urllib.parse.urljoin(page, href)
+            if "codex-memory" in urllib.parse.urlsplit(full).path:
+                candidates.append(full)
+        for cand in candidates:
+            cand = _norm_url(urllib.parse.urljoin(page, cand))
+            if urllib.parse.urlsplit(cand).scheme not in ("http", "https"):
+                continue
+            if _origin(cand) != origin or cand in seen or cand in queue:
+                continue
+            queue.append(cand)
+
+    summary = {"start_url": start, "pages_fetched": len(pages), "pages": pages, "cards_found": len(cards),
+               "cards": 0, "promoted": 0, "quarantined": 0, "rejected": 0, "duplicates": 0, "skipped_secret": 0,
+               "errors": errors}
+    if strict:
+        missing = [str(c.get("id") or c.get("title") or "?") for c in cards
+                   if not str(c.get("claim_ceiling", c.get("ceiling")) or "").strip()]
+        if missing:
+            raise ValueError("strict claim_ceiling: web memory cards missing claim_ceiling: " + ", ".join(missing))
+    if cards:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td) / "wordpress_codex_memory_cards.json"
+            tmp.write_text(json.dumps({"cards": cards}, ensure_ascii=False), encoding="utf-8")
+            ing = ingest_cards(store, [tmp], strict=strict)
+        summary.update({k: ing[k] for k in ("cards", "promoted", "quarantined", "rejected", "duplicates", "skipped_secret")})
+    return summary
+
+
 # ------------------------------------------------------------------ CLI
 def main(argv=None):
     ap = argparse.ArgumentParser(description="qai2-codex-evolve verified learning loop")
@@ -699,6 +897,8 @@ def main(argv=None):
     ap.add_argument("--ingest", nargs="+", help="files or folders (.md, .txt, .json)")
     ap.add_argument("--ingest-cards", nargs="+", help="evolution/knowledge card JSON files; claim_ceiling required")
     ap.add_argument("--strict-ceiling", action="store_true", help="raise instead of quarantining cards missing claim_ceiling")
+    ap.add_argument("--sync-web-memory", metavar="URL", help="sync Codex cards embedded in a web memory bank page (index or shard)")
+    ap.add_argument("--sync-wp-codex", action="store_true", help=f"sync the WordPress Codex Memory Bank ({WP_CODEX_MEMORY_URL})")
     ap.add_argument("--prune-decayed", nargs="?", const=0.25, type=float, help="mark facts below this retention as decayed")
     ap.add_argument("--decode-job", help="decode a quantum runtime job result JSON to counts (offline, stdlib)")
     ap.add_argument("--verify-with-model", action="store_true", help="also quiz the local Ollama model against the source")
@@ -723,6 +923,13 @@ def main(argv=None):
             print(json.dumps(ingest_paths(store, a.ingest, use_model=a.verify_with_model), indent=2))
         if a.ingest_cards:
             print(json.dumps(ingest_cards(store, a.ingest_cards, strict=a.strict_ceiling), indent=2))
+        sync_url = a.sync_web_memory or (WP_CODEX_MEMORY_URL if a.sync_wp_codex else None)
+        if sync_url:
+            try:
+                print(json.dumps(sync_web_memory(store, sync_url, strict=a.strict_ceiling), indent=2))
+            except ValueError as e:
+                print(json.dumps({"error": str(e)}))
+                return 1
         if a.prune_decayed is not None:
             print(json.dumps({"decayed": store.prune_decayed(min_retention=a.prune_decayed)}))
         if a.decode_job:
@@ -766,7 +973,7 @@ def main(argv=None):
         if a.export_jsonl:
             n = export_jsonl(store, a.export_jsonl)
             print(f"wrote {n} rows to {a.export_jsonl}")
-        if a.stats or not any([a.ingest, a.ingest_cards, a.prune_decayed is not None, a.decode_job, a.recall, a.context, a.ask, a.chat, a.export_jsonl]):
+        if a.stats or not any([a.ingest, a.ingest_cards, a.sync_web_memory, a.sync_wp_codex, a.prune_decayed is not None, a.decode_job, a.recall, a.context, a.ask, a.chat, a.export_jsonl]):
             print(json.dumps(store.counts(), indent=2))
     finally:
         store.close()

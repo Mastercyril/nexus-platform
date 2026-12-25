@@ -1,0 +1,96 @@
+{
+  "index": {
+    "slug": "codex-memory-bank",
+    "title": "13th Chamber Codex Memory Bank",
+    "url": "https://13thchamberllc.com/codex-memory-bank/"
+  },
+  "shards": [
+    {
+      "slug": "codex-memory-core-framework",
+      "title": "Codex Memory: Core Framework, Pi-Phase Field, Fibonacci/Phi & Codex Lagrangian",
+      "short": "Core Framework, Pi-Phase Field, Fibonacci/Phi & Codex Lagrangian",
+      "url": "https://13thchamberllc.com/codex-memory-core-framework/",
+      "card_ids": [
+        "bc-01",
+        "bc-02",
+        "bc-03",
+        "bc-04",
+        "bc-05",
+        "bc-22"
+      ],
+      "card_count": 6
+    },
+    {
+      "slug": "codex-memory-muon-navier-stokes",
+      "title": "Codex Memory: Muon g-2, Neutron Lifetime & Navier-Stokes Tests",
+      "short": "Muon g-2, Neutron Lifetime & Navier-Stokes Tests",
+      "url": "https://13thchamberllc.com/codex-memory-muon-navier-stokes/",
+      "card_ids": [
+        "bc-06",
+        "bc-07",
+        "bc-08",
+        "bc-09",
+        "bc-12"
+      ],
+      "card_count": 5
+    },
+    {
+      "slug": "codex-memory-ibm-hardware-qbinary",
+      "title": "Codex Memory: IBM Quantum Hardware Evidence, Qbinary / QSAM & Defensive Concepts",
+      "short": "IBM Quantum Hardware Evidence, Qbinary / QSAM & Defensive Concepts",
+      "url": "https://13thchamberllc.com/codex-memory-ibm-hardware-qbinary/",
+      "card_ids": [
+        "bc-10",
+        "bc-13",
+        "bc-14",
+        "bc-15",
+        "bc-16",
+        "bc-17",
+        "bc-19",
+        "bc-20",
+        "bc-23"
+      ],
+      "card_count": 9
+    },
+    {
+      "slug": "codex-memory-protocols-boundaries",
+      "title": "Codex Memory: Open Protocols (LIGO/Voyager), Validation Boundaries & Audit Notes",
+      "short": "Open Protocols (LIGO/Voyager), Validation Boundaries & Audit Notes",
+      "url": "https://13thchamberllc.com/codex-memory-protocols-boundaries/",
+      "card_ids": [
+        "bc-11",
+        "bc-18",
+        "bc-21",
+        "bc-24",
+        "bc-25",
+        "bc-26",
+        "bc-27",
+        "bc-28"
+      ],
+      "card_count": 8
+    },
+    {
+      "slug": "codex-memory-perplexity-archive",
+      "title": "Codex Memory: Research Archive (Evolution Runs, Evidence Addendum, IBM Job Audits & QAI Bridge)",
+      "short": "Research Archive: Evolution Runs, Evidence Addendum, IBM Job Audits & QAI Bridge",
+      "url": "https://13thchamberllc.com/codex-memory-perplexity-archive/",
+      "card_ids": [
+        "px-01",
+        "px-02",
+        "px-03",
+        "px-04",
+        "px-05",
+        "px-06",
+        "px-07",
+        "px-08",
+        "px-09",
+        "px-10",
+        "px-11",
+        "px-12",
+        "px-13",
+        "px-14"
+      ],
+      "card_count": 14
+    }
+  ]
+}
