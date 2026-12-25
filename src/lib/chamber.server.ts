@@ -402,6 +402,24 @@ export async function chamberChat(input: {
   } catch {
     knowledge = "";
   }
+  let encodeBlock = "";
+  try {
+    const { encodePromptContext } = await import("../../api/_lib/bit-encode.mjs");
+    const encoded = encodePromptContext(userTextEarly);
+    if (encoded.exclusive && encoded.packet?.roundtrip_ok) {
+      return {
+        ok: true,
+        text: encoded.reply,
+        lane: "Cyril-QAI",
+        engine: "qai2-v21",
+        model: "qlink-encode",
+        note: "Verified QLink/QSAM bit encoding",
+      };
+    }
+    if (encoded.triggered) encodeBlock = encoded.block;
+  } catch {
+    encodeBlock = "";
+  }
   let chamberSys = CHAMBER_SYS;
   try {
     const { currentPrompt } = await import("./self-edit/engine.ts");
@@ -409,7 +427,7 @@ export async function chamberChat(input: {
   } catch {
     chamberSys = CHAMBER_SYS;
   }
-  const sys = [chamberSys, knowledge, input.routeHint ? `S-Route this turn: ${clip(input.routeHint, 400)}` : "", connectorNote, input.extra || ""]
+  const sys = [chamberSys, knowledge, encodeBlock, input.routeHint ? `S-Route this turn: ${clip(input.routeHint, 400)}` : "", connectorNote, input.extra || ""]
     .filter(Boolean)
     .join("\n\n");
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];

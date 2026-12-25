@@ -490,7 +490,7 @@ export function AgentDesk() {
               <label className="flex items-center gap-1 text-[#8b97ab]"><input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} /> Speak replies</label>
             </div>
             <div className="min-h-0 flex-1 space-y-2 overflow-auto">
-              {chat.length === 0 && <p className="text-sm text-[#8b97ab]">What's up. Ask QAI2 V18 anything.</p>}
+              {chat.length === 0 && <p className="text-sm text-[#8b97ab]">Ask Q anything.</p>}
               {chat.map((row, i) => (
                 <div key={i} className={`rounded-xl px-3 py-2 text-sm ${row.role === "user" ? "bg-[#151b22]" : "border border-[#243040]"}`}>
                   <p className="whitespace-pre-wrap">{row.content}</p>

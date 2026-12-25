@@ -109,6 +109,13 @@ export async function runGrokBot(prompt: string, history: ChatMsg[] = []): Promi
   } catch {
     /* knowledge is best effort */
   }
+  try {
+    const { encodePromptContext } = await import("../../../api/_lib/bit-encode.mjs");
+    const encoded = encodePromptContext(prompt);
+    if (encoded.triggered) sys += encoded.block;
+  } catch {
+    /* encoding helper is best effort */
+  }
   const messages: ChatMsg[] = [
     { role: "system", content: sys },
     ...history.filter((m) => m.role === "user" || m.role === "assistant").slice(-10),

@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * Runtime v22 claim-ceiling memory (Node port of claim_ceiling_memory.py).
  *

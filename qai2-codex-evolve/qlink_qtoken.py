@@ -218,7 +218,7 @@ def qsam_theta(bit: int, i: int, n: int, cosmo: float = 1.0) -> float:
 
 # ------------------------------------------------------------------ q-token
 def qtoken(bits, mode: str = "codex", g_f: float = DEFAULT_G_F, text=None):
-    bits = [int(b) for b in bits]
+    bits = codex_math._as_bits(bits)
     n = len(bits)
     if mode == "qsam":
         gains = codex_math.qsam_gains(n)

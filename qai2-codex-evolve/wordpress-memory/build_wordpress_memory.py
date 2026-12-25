@@ -3,8 +3,9 @@
 import html, json, re
 from pathlib import Path
 
-SRC = Path("/workspace/qai2-codex-evolve-pkg/nexus-platform/qai2-codex-evolve/knowledge/breakthrough_codex_cards.json")
-OUT = Path("/workspace/qai2-codex-evolve-pkg/nexus-platform/qai2-codex-evolve/wordpress-memory")
+HERE = Path(__file__).resolve().parent
+SRC = HERE.parent / "knowledge" / "breakthrough_codex_cards.json"
+OUT = HERE
 BASE = "https://13thchamberllc.com/"
 OUT.mkdir(parents=True, exist_ok=True)
 cards = json.loads(SRC.read_text(encoding="utf-8"))["cards"]
@@ -27,7 +28,7 @@ SHARDS = [
      "Open Protocols (LIGO/Voyager), Validation Boundaries & Audit Notes",
      "Proposed open-data validation tracks (LIGO, Voyager, black-hole entropy), the validation boundary and guardrails, explicit non-claims, and audit caveats.",
      ["bc-11", "bc-18", "bc-21", "bc-24", "bc-25", "bc-26", "bc-27", "bc-28"]),
-    ("codex-memory-perplexity-archive", "Codex Memory: Research Archive (Evolution Runs, Evidence Addendum, IBM Job Audits & QAI Bridge)",
+    ("codex-memory-research-archive", "Codex Memory: Research Archive (Evolution Runs, Evidence Addendum, IBM Job Audits & QAI Bridge)",
      "Research Archive: Evolution Runs, Evidence Addendum, IBM Job Audits & QAI Bridge",
      "Knowledge distilled from the 13th Chamber quantum data breakthrough research archive: Page-Wootters and QSAM encoding audits, evidence-addendum inventories, transcribed IBM Torino job counts with corrections, source inconsistencies, and non-clinical status records.",
      ["px-%02d" % i for i in range(1, 15)]),

@@ -20,8 +20,13 @@ import { noteGap } from "./_lib/gaps.mjs";
 import { extractMultimodal, geminiContents, gatewayMessages } from "./_lib/multimodal.mjs";
 import { recallForPrompt, recallMeta, refreshEvolutionCardsFromDisk } from "./_lib/evolution-recall.mjs";
 import { recallCodexForPrompt, codexRecallMeta, scheduleCodexSync } from "./_lib/codex-recall.mjs";
+import { encodePromptContext } from "./_lib/bit-encode.mjs";
+import { qlangTool } from "./_lib/qlang/index.mjs";
+import * as selfEdit from "./_lib/self-edit.mjs";
 import { checkClaims } from "./_lib/claim-check.mjs";
 import { getBreaker } from "./_lib/circuit-breaker.mjs";
+
+const CHAT_VERSION = "21.3.0";
 
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -52,12 +57,19 @@ function safeCodexRecall(prompt) {
   }
 }
 
-async function liveSystemPrompt() {
+function liveSystemPrompt() {
   try {
-    const { currentPrompt } = await import("../src/lib/self-edit/engine.ts");
-    return currentPrompt("prompts/api-chat", SYSTEM_PROMPT);
+    return selfEdit.currentPrompt("prompts/api-chat", SYSTEM_PROMPT);
   } catch {
     return SYSTEM_PROMPT;
+  }
+}
+
+function safeEncode(prompt) {
+  try {
+    return encodePromptContext(prompt);
+  } catch {
+    return { triggered: false, block: "", reply: "", packet: null, exclusive: false };
   }
 }
 
@@ -227,7 +239,7 @@ async function callPrimary(prompt, history, model, signal, sysExtra = "") {
           engine: "qai2-v21",
           model,
           fallback_used: false,
-          version: "21.0.0",
+          version: CHAT_VERSION,
         };
       }),
     );
@@ -274,7 +286,7 @@ async function callGeminiFallback(prompt, history, signal, sysExtra = "") {
         const data = await resp.json().catch(() => ({}));
         const reply = data?.choices?.[0]?.message?.content?.trim() || "";
         if (resp.ok && reply) {
-          return { reply, engine: "gemini-fallback", model: `google/${model}`, fallback_used: true, version: "21.0.0" };
+          return { reply, engine: "gemini-fallback", model: `google/${model}`, fallback_used: true, version: "21.3.0" };
         }
         if (!geminiStatusRetries(resp.status) && resp.status !== 401 && resp.ok) last = "Empty Gemini reply";
       } catch (err) {
@@ -314,7 +326,7 @@ async function callGeminiFallback(prompt, history, signal, sysExtra = "") {
         last = "Gemini returned an empty reply";
         continue;
       }
-      return { reply, engine: "gemini-fallback", model, fallback_used: true, version: "21.0.0" };
+      return { reply, engine: "gemini-fallback", model, fallback_used: true, version: "21.3.0" };
     } catch (err) {
       if (signal?.aborted) throw err;
       const msg = err instanceof Error ? err.message : "Gemini did not answer";
@@ -363,7 +375,7 @@ async function callMultimodal(prompt, history, media, sysExtra = "") {
         const c = data?.choices?.[0]?.message?.content;
         const reply = typeof c === "string" ? c.trim() : "";
         if (resp.ok && reply) {
-          return { reply, engine: "gemini-multimodal", model: "google/" + model, fallback_used: false, multimodal: true, version: "21.0.0" };
+          return { reply, engine: "gemini-multimodal", model: "google/" + model, fallback_used: false, multimodal: true, version: "21.3.0" };
         }
       } catch {
         if (budget.aborted) break;
@@ -396,7 +408,7 @@ async function callMultimodal(prompt, history, media, sysExtra = "") {
         last = "Vision backup returned an empty reply";
         continue;
       }
-      return { reply, engine: "gemini-multimodal", model, fallback_used: false, multimodal: true, version: "21.0.0" };
+      return { reply, engine: "gemini-multimodal", model, fallback_used: false, multimodal: true, version: "21.3.0" };
     } catch (err) {
       if (budget.aborted) break;
       last = err instanceof Error && err.name === "TimeoutError" ? "Vision backup timed out" : "Vision backup did not answer";
@@ -411,7 +423,7 @@ async function handleQLink(req, res) {
   const code = String(req.headers["x-nexus-code"] || "");
   const secret = String(req.headers["x-nexus-secret"] || "");
   try {
-    const { consultQLink } = await import("../src/lib/qlink/bridge.server.ts");
+    const { consultQLink } = await import("./_lib/qlink/bridge.server.mjs");
     const result = await consultQLink({
       draft: String(body.draft || ""),
       userText: String(body.userText || ""),
@@ -435,7 +447,7 @@ async function handleTts(req, res) {
   const code = String(req.headers["x-nexus-code"] || "");
   const secret = String(req.headers["x-nexus-secret"] || "");
   try {
-    const { synthesizeQVoice } = await import("../src/lib/qlink/tts.server.ts");
+    const { synthesizeQVoice } = await import("./_lib/qlink/tts.server.mjs");
     const result = await synthesizeQVoice({ text: String(body.text || ""), code, secret });
     if ("skipped" in result) return res.status(200).json({ ok: true, skipped: true });
     return res.status(200).json({ ok: true, skipped: false, audioBase64: result.audioBase64, mime: result.mime });
@@ -480,7 +492,6 @@ async function handleQLang(req, res) {
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "POST required" });
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
   try {
-    const { qlangTool } = await import("../src/lib/qlang/index.ts");
     const out = qlangTool({ source: body.source || body.code || "", action: body.action || "eval" });
     return res.status(out.ok ? 200 : 400).json(out);
   } catch (e) {
@@ -493,16 +504,15 @@ async function handleSelfEdit(req, res) {
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
   const op = String(body.op || "validate");
   try {
-    const engine = await import("../src/lib/self-edit/engine.ts");
-    if (op === "stats") return res.status(200).json({ ok: true, ...engine.selfEditStats() });
-    if (op === "log") return res.status(200).json({ ok: true, audit: engine.auditLog() });
-    if (op === "rollback") return res.status(200).json(engine.rollbackPatch());
-    if (op === "propose") return res.status(200).json(engine.proposePatch(body));
+    if (op === "stats") return res.status(200).json({ ok: true, ...selfEdit.selfEditStats() });
+    if (op === "log") return res.status(200).json({ ok: true, audit: selfEdit.auditLog() });
+    if (op === "rollback") return res.status(200).json(selfEdit.rollbackPatch());
+    if (op === "propose") return res.status(200).json(selfEdit.proposePatch(body));
     if (op === "apply") {
-      const out = engine.applyPatch(body);
+      const out = selfEdit.applyPatch(body);
       return res.status(out.ok ? 200 : 400).json(out);
     }
-    return res.status(200).json(engine.validatePatch(body));
+    return res.status(200).json(selfEdit.validatePatch(body));
   } catch (e) {
     return res.status(400).json({ ok: false, error: e instanceof Error ? e.message : "self-edit failed" });
   }
@@ -612,7 +622,7 @@ export default async function handler(req, res) {
       errors.push("multimodal: " + (err instanceof Error ? err.message : "request failed"));
       return res.status(503).json({
         error: "The attachment could not be read right now. Files were not analyzed; please retry.",
-        version: "21.0.0",
+        version: "21.3.0",
         multimodal: true,
         errors,
       });
@@ -630,6 +640,18 @@ export default async function handler(req, res) {
     history.pop();
   }
   if (!prompt) return res.status(400).json({ error: "prompt or messages required" });
+
+  const encoded = safeEncode(prompt);
+  if (encoded.exclusive && encoded.packet?.roundtrip_ok) {
+    return res.status(200).json({
+      reply: encoded.reply,
+      engine: "local-encode",
+      model: "qlink-encode",
+      fallback_used: false,
+      version: CHAT_VERSION,
+      encoding: encoded.packet,
+    });
+  }
 
   const model = pickChatModel(body);
   const nxCode = String(req.headers["x-nexus-code"] || "");
@@ -661,7 +683,7 @@ export default async function handler(req, res) {
   const recall = safeRecall(prompt);
   const codex = safeCodexRecall(prompt);
   recall.codex = codex;
-  const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "") + (codex.triggered ? codex.block : "");
+  const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "") + (codex.triggered ? codex.block : "") + (encoded.triggered ? encoded.block : "");
   body.__prompt = prompt;
 
   const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
@@ -754,7 +776,7 @@ export default async function handler(req, res) {
     budget.abort();
     return res.status(503).json({
       error: "QAI2 did not answer, and the Gemini backup could not take over.",
-      version: "21.0.0",
+      version: "21.3.0",
       errors: errors.map((item) => String(item).replace(/\b(401|402|403|429|500|502|503|504)\b/g, "").replace(/\s+/g, " ").trim()),
     });
   }

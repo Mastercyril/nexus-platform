@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * QAI2 + Universal Codex knowledge recall for main Nexus chat.
  *
@@ -119,7 +120,9 @@ function mergeCardSets(primary, secondary) {
 
 export function loadCodexCards() {
   const bundled = loadBundledCodexCards();
-  if (liveCards?.cards?.length) return mergeCardSets(liveCards, bundled);
+  // Bundled verified cards win on overlapping IDs so a live WordPress refresh
+  // cannot roll back audited math/physics corrections.
+  if (liveCards?.cards?.length) return mergeCardSets(bundled, liveCards);
   return bundled;
 }
 
@@ -314,13 +317,41 @@ export async function syncCodexMemoryBank({
         /* skip bad href */
       }
     }
+    const pending = [];
     for (const cand of candidates) {
       try {
         const next = normUrl(new URL(cand, page).toString());
-        if (originOf(next) !== origin || seen.has(next) || queue.includes(next)) continue;
-        queue.push(next);
+        if (originOf(next) !== origin || seen.has(next) || queue.includes(next) || pending.includes(next)) continue;
+        pending.push(next);
       } catch {
         /* skip */
+      }
+    }
+    if (pending.length) {
+      const fetched = await Promise.all(
+        pending.slice(0, Math.max(0, maxPages - seen.size)).map(async (next) => {
+          seen.add(next);
+          try {
+            return { url: next, html: await fetchCodexPage(next, fetcher), error: "" };
+          } catch (e) {
+            return { url: next, html: "", error: "fetch failed: " + next + ": " + (e instanceof Error ? e.message : String(e)) };
+          }
+        }),
+      );
+      for (const item of fetched) {
+        if (item.error) {
+          errors.push(item.error);
+          continue;
+        }
+        const shard = parseCodexPage(item.html);
+        errors.push(...shard.errors.map((err) => item.url + ": " + err));
+        pages.push({ url: item.url, cards: shard.cards.length, shard_links: shard.shardUrls.length });
+        for (const c of shard.cards) {
+          const key = c.id ? "id:" + c.id : "insight:" + String(c.insight || "");
+          if (keys.has(key)) continue;
+          keys.add(key);
+          cards.push(c);
+        }
       }
     }
   }

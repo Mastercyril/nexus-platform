@@ -172,6 +172,10 @@ def qsam_encode(bits):
 
 def decode_angles(thetas, gains):
     """Published decode: bit = clip(round((theta - g*pi/8)/(pi/2)), {0,1})."""
+    thetas = list(thetas)
+    gains = list(gains)
+    if len(thetas) != len(gains):
+        raise ValueError("thetas and gains must have the same length")
     out = []
     for theta, g in zip(thetas, gains):
         x = (theta - g * math.pi / 8) / (math.pi / 2)

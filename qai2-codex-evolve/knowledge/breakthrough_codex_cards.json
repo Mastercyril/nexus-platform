@@ -55,7 +55,7 @@
         "calibration parameter"
       ],
       "insight": "The patent spec uses the Codex Constant UC = 3.76 x 10^-5 as a universal calibration parameter and gives UC = phi^2/pi^3 * alpha * lambda_C/r_Bohr, describing it as derived from the figure-eight knot Jones polynomial at q = e^(2i*pi/phi).",
-      "claim_ceiling": "Stated constant with an asserted derivation. The listed expression mixes the fine-structure constant alpha with the Compton-wavelength to Bohr-radius ratio, and the source does not show that it equals 3.76e-5 or follows from the Jones polynomial; treat UC as an unverified fitted or asserted parameter.",
+      "claim_ceiling": "Stated constant with an asserted derivation. Recomputation with CODATA 2022 values gives phi^2/pi^3 * alpha * lambda_C/r_Bohr = 2.825 x 10^-5 using the Compton wavelength lambda_C = 2.4263 x 10^-12 m, or 4.496 x 10^-6 using the reduced Compton wavelength; neither equals 3.76 x 10^-5. The source does not show a derivation from the Jones polynomial. Treat UC = 3.76 x 10^-5 as an unverified fitted or asserted parameter, distinct from the topological coupling U_c = 2.268 x 10^-4 (see px-12).",
       "source": "Notion: Patent Spec Sections 17-19 (33e9201c-682d-8185-8c08-c36ef759e0cb), sections 18.1-18.2; Drive: Muon_g2_and_Fermilab_Paper.pdf"
     },
     {
@@ -68,8 +68,8 @@
         "fibonacci",
         "golden ratio"
       ],
-      "insight": "The Trinity Identity states phi = lim F_(n+1)/F_n and claims pi = Im[ln(V_fig-8(e^(i*pi/phi)))] * phi^2 / (sum_k F_k/10^k) to 8 significant figures.",
-      "claim_ceiling": "Claimed numerical identity. It has not been independently recomputed in this package, the sum over Fibonacci numbers needs a convergence convention, and a numerical coincidence would not by itself imply a physical law.",
+      "insight": "The Trinity Identity states phi = lim F_(n+1)/F_n (correct) and claims pi = Im[ln(V_fig-8(e^(i*pi/phi)))] * phi^2 / (sum_k F_k/10^k) to 8 significant figures.",
+      "claim_ceiling": "Claimed numerical identity that fails recomputation. The figure-eight Jones polynomial V(q) = q^-2 - q^-1 + 1 - q + q^2 is reciprocal, hence real for |q| = 1; at q = e^(i*pi/phi) it equals +0.250012, so Im[ln V] = 0 and the right-hand side is about 1 x 10^-14, not pi (sum_{k>=1} F_k 10^-k = 1/8.9 = 0.11235955). The identity as written is false; treat it as a transcription error or an unsupported claim, not a verified relation.",
       "source": "Notion: Patent Spec Sections 17-19, section 18.2"
     },
     {
@@ -82,8 +82,8 @@
         "beam method",
         "figure-eight knot"
       ],
-      "insight": "For the neutron lifetime anomaly the sources give bottle (UCN trap) 879.4 +/- 0.6 s and beam 887.7 +/- 1.9 s, a gap of 8.3 +/- 2.0 s (3.8 sigma); the Codex uses the bottle value as input and predicts a beam lifetime of 887.8 +/- 0.1 s, reported as a 0.05 sigma match, via a 0.94 percent modulation from a 10 percent excited population with about 70 percent decay suppression.",
-      "claim_ceiling": "Theoretical proposal with a post-hoc numerical fit-quality claim. The bottle value is an input, the 10 percent and 70 percent factors are not derived in the text, and the predictions N-1 to N-3 (energy-dependent lifetime, spin asymmetry, pi-digit oscillations) have not been tested. Not an established resolution of the anomaly.",
+      "insight": "For the neutron lifetime anomaly the Codex sources give bottle (UCN trap) 879.4 +/- 0.6 s and beam 887.7 +/- 1.9 s, a gap of 8.3 +/- 2.0 s that they call 3.8 sigma (8.3/2.0 is 4.15 sigma). Current PDG 2026 values are an ultracold-neutron average of 878.3 +/- 0.4 s and the in-beam result 887.7 +/- 1.2 (stat) +/- 1.9 (syst) s, a gap of about 9.4 s (about 4.1 sigma). The Codex uses the bottle value as input and predicts a beam lifetime of 887.8 +/- 0.1 s, reported as a 0.05 sigma match, via a 0.94 percent modulation from a 10 percent excited population with about 70 percent decay suppression.",
+      "claim_ceiling": "Theoretical proposal with a post-hoc numerical fit-quality claim, calibrated to an outdated bottle input. 879.4 x 1.0094 = 887.67 s, and the same factor on the PDG 2026 UCN average 878.3 s gives 886.56 s, so the 887.8 s prediction does not carry over to current data. The 10 percent and 70 percent factors are not derived in the text, and predictions N-1 to N-3 have not been tested. Not an established resolution of the anomaly.",
       "source": "Notion: Patent Spec Sections 14-16, section 15.4; Drive: Muon_g2_and_Fermilab_Paper.pdf"
     },
     {
@@ -97,8 +97,8 @@
         "WP20",
         "WP25"
       ],
-      "insight": "The Muon g-2 paper reports the final Fermilab 2025 measurement a_mu = (116592070.5 +/- 11.4 stat +/- 9.1 syst +/- 2.1 ext) x 10^-11, the data-driven WP20 Standard Model prediction (116591810 +/- 43) x 10^-11 (about 4.2 sigma tension), and the lattice-QCD-based WP25 prediction (116592033 +/- 62) x 10^-11, which is compatible with the Fermilab 2025 value.",
-      "claim_ceiling": "Published experimental and theory-community values as quoted by the source. They are reference points for benchmarking, not Codex results; the WP25 compatibility means the Standard Model itself may already account for the measurement.",
+      "insight": "Reference values, in units of 10^-11: the Fermilab E989 final measurement (June 3, 2025, 127 ppb) is a_mu = (116592070.5 +/- 11.4 stat +/- 9.1 syst +/- 2.1 ext), combined about +/- 14.8; the BNL E821 + Fermilab E989 experimental world average (Theory Initiative WP25, Eq. 9.5) is 116592071.5 +/- 14.5 (124 ppb). The WP20 data-driven Standard Model prediction 116591810 +/- 43 is 5.76 sigma below the world average. The WP25 lattice-QCD Standard Model prediction 116592033 +/- 62 is 0.60 sigma from the world average, so experiment and the WP25 Standard Model agree.",
+      "claim_ceiling": "Published experimental and theory-community values. They are reference points for benchmarking, not Codex results. Because WP25 already agrees with experiment at about 0.6 sigma, there is no established muon g-2 anomaly left for a Codex correction to resolve, and muon g-2 is not solved by the Codex.",
       "source": "Drive: Muon_g2_and_Fermilab_Paper.pdf"
     },
     {
@@ -110,7 +110,7 @@
         "codex forecast",
         "evidence pack"
       ],
-      "insight": "The Universal Codex Muon-2 Evidence Pack states a Codex a_mu forecast of 116592046 +/- 25 x 10^-11, computed as the Standard Model base plus a Fibonacci-damped delta of about 227.4 x 10^-11, and compares it with the Fermilab June 3, 2025 final value 116592070.5(14.8) x 10^-11, a separation of about 24.5 x 10^-11 or about 0.85 sigma under the Codex uncertainty.",
+      "insight": "The Universal Codex Muon-2 Evidence Pack states a Codex a_mu forecast of 116592046 +/- 25 x 10^-11, described as the Standard Model base plus a Fibonacci-damped delta of about 227.4 x 10^-11, and compares it with the Fermilab June 3, 2025 final value 116592070.5(14.8) x 10^-11, a separation of 24.5 x 10^-11 (0.84 sigma combining both uncertainties). The stated delta does not reproduce the forecast: 116592046 - 116591810 (WP20) = 236 x 10^-11 and 116592046 - 116592033 (WP25) = 13 x 10^-11.",
       "claim_ceiling": "Dated forecast-priority and compatibility claim, awaiting community evaluation. The evidence pack itself says this does not mean NISQ bitstrings replace the storage-ring measurement. The forecast is also compatible with the WP25 lattice prediction, so agreement does not single out the Codex.",
       "source": "Notion: Universal Codex Muon-2 Evidence Pack - PUBLISH 2026-09-17 (3de9201c-682d-8192-99d0-ecf4e36de2c9)"
     },
@@ -123,8 +123,8 @@
         "inconsistency",
         "codex prediction"
       ],
-      "insight": "The Codex muon g-2 value is not consistent across sources: Patent Spec section 15.5 gives a_mu^Codex = 11659210.5 x 10^-10 with a 0.03 sigma agreement, section 18.9 Test 7 gives 11,659,204.6 x 10^-10 with the tension reduced from 4.2 sigma to 1.8 sigma, and the evidence pack gives 116592046 +/- 25 x 10^-11 with about 0.85 sigma.",
-      "claim_ceiling": "Documented internal inconsistency. Until one definition, unit convention, and derivation are fixed, no single Codex muon g-2 value or sigma figure should be presented as the result.",
+      "insight": "Converting units to 10^-11: Patent Spec section 15.5 gives a_mu^Codex = 11659210.5 x 10^-10 = 116592105 x 10^-11, which is 34.5 x 10^-11 above the Fermilab final value (about 2.3 sigma), not the 0.03 sigma the spec claims. Section 18.9 Test 7 gives 11,659,204.6 x 10^-10 = 116592046 x 10^-11, identical to the evidence pack value 116592046 +/- 25 x 10^-11 (about 0.84 sigma from Fermilab final). So two of the three sources agree once units are aligned, and section 15.5 is the outlier.",
+      "claim_ceiling": "Documented internal inconsistency limited to Patent Spec section 15.5. Test 7 and the evidence pack quote the same Codex value. No Codex muon g-2 value should be presented as a settled result, and the WP25 Standard Model already agrees with experiment at about 0.6 sigma.",
       "source": "Notion: Patent Spec Sections 14-16 section 15.5; Patent Spec Sections 17-19 section 18.9; Muon-2 Evidence Pack"
     },
     {
@@ -170,7 +170,7 @@
         "millennium problem"
       ],
       "insight": "Patent Spec Test 1 reports a 10-qubit, 4096-shot QSAM circuit on IBM Torino encoding the vorticity field of a 3D incompressible Navier-Stokes flow, with 94.7 percent measurement probability for the low-vorticity (non-singular) state versus a classically computed 0.197 percent, described as a 481x computational advantage, and UC = 3.76 x 10^-5 as the threshold vorticity concentration factor.",
-      "claim_ceiling": "Reported hardware circuit outcome, not re-verified here. A concentrated measurement histogram on an encoded vorticity state is not a proof about PDE solutions. It does not prove global regularity, finite-time blowup, or the Clay Navier-Stokes Millennium problem, and a 481x advantage needs a resource-matched classical baseline that the source does not provide.",
+      "claim_ceiling": "Reported hardware circuit outcome, not re-verified here. A concentrated measurement histogram on an encoded vorticity state is not a proof about PDE solutions. The 3D Navier-Stokes existence and smoothness problem is still open. The 13th Chamber proposal that a Fibonacci damping factor zeta = 1/sqrt(5) = 0.4472136 together with a topological hyper-viscosity term prevents blowup is a conjecture/model, not a proof, and it does not prove global regularity, finite-time blowup, or the Clay Navier-Stokes Millennium problem. A 481x advantage needs a resource-matched classical baseline that the source does not provide.",
       "source": "Notion: Patent Spec Sections 17-19, section 18.3; Drive: Muon_g2_and_Fermilab_Paper.pdf"
     },
     {
@@ -428,7 +428,7 @@
         "wrap-around"
       ],
       "insight": "The QSAM encoding theta_i = b_i pi/2 + g_i pi/8 with g_i = 1/(w_i^2 + 0.1) keeps binary orthogonality, because flipping b_i shifts the Bloch polar angle by pi. But g(w) ranges over [0.9091, 10) for w in (0, 1], so the Bloch offset g(w) pi/4 spans more than 2 pi. Same-bit aliasing (delta g = 8) makes low indices w in (0, 0.1107] collide with high indices w in [0.6325, 1], and cross-bit aliasing (delta g = 4) makes a b=0 state collide with a b=1 state of another index.",
-      "claim_ceiling": "Mathematical audit of the encoding, re-checked on 2026-12-24: the g range and the high-index boundary 0.6325 match; the low-index boundary recomputes to 0.1107 rather than the log's 0.1104 (minor rounding). It is a design defect finding, not a hardware result.",
+      "claim_ceiling": "Mathematical audit of the encoding, re-checked on 2026-12-25: g ranges over [0.90909, 10), the low-index boundary is 0.11066 and the high-index boundary is 0.63246. The Bloch offset g*pi/4 assumes the Bloch polar angle is twice the stored angle theta (as in the statement that flipping b_i shifts the Bloch polar angle by pi); under Ry(theta) the offset would be g*pi/8. Classical decoding with the known g_i still round-trips exactly, because the offset is subtracted before rounding; the aliasing matters when angles are read back from quantum measurement statistics. Design defect finding, not a hardware result.",
       "source": "13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, section 3"
     },
     {
@@ -579,8 +579,8 @@
         "pi-tail",
         "audit"
       ],
-      "insight": "The July 2026 topological-solution paper defines a universal coupling U = (pi-Tail / pi-Head) x (1 / sqrt 5). Its abstract writes the value as 2.26 x 10^4, while the body derives 2.26 x 10^-4; recomputation gives about 2.27 x 10^-4, so the abstract exponent is a sign error. The patent spec instead uses the Codex Constant UC = 3.76 x 10^-5.",
-      "claim_ceiling": "Documented inconsistency. The sources use different symbols, formulas and values for the claimed universal constant, so no single value should be quoted as the Codex coupling until one definition and derivation are fixed.",
+      "insight": "The July 2026 topological-solution paper defines a universal coupling U_c = (pi-Tail / pi-Head) x (1 / sqrt 5), with pi-Head = 3.14 and pi-Tail = pi - 3.14 = 0.00159265. Recomputation gives U_c = 2.26833 x 10^-4. The body value 2.26 x 10^-4 matches this to rounding; the abstract value 2.26 x 10^4 is an exponent sign error, not a reciprocal (1 / 2.268 x 10^-4 = 4409). The patent spec instead uses the Codex Constant UC = 3.76 x 10^-5, which is a different quantity: UC / U_c = 0.1658, not a reciprocal or a power-of-ten scaling, and the spec's own formula phi^2/pi^3 * alpha * lambda_C/r_Bohr evaluates to 2.825 x 10^-5. The damping factor 1/sqrt(5) = 0.4472136 is the limit of F_n/phi^n and is not itself a coupling.",
+      "claim_ceiling": "Documented inconsistency, now numerically resolved: the only self-consistent computed coupling is U_c = 2.268 x 10^-4; 2.26 x 10^4 is a sign error in the exponent; UC = 3.76 x 10^-5 is an unverified separate parameter. None equals a Standard Model coupling (alpha = 7.2974 x 10^-3, alpha_s(M_Z) about 0.1180). No value should be quoted as a derived universal coupling.",
       "source": "13th Chamber research archive Sources: topological-solution-to-neutron-decay-muon-g2-black-hole-information-paradox-and-navierstokes-singularities_2_.pdf, abstract and section on the coupling; compared with bc-04"
     },
     {

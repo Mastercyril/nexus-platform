@@ -62,7 +62,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p><strong>Claim ceiling (Reported hardware run):</strong> <mark style="background-color:#fde68a;color:#111827" class="has-inline-color">Mathematical audit of the encoding, re-checked on 2026-12-24: the g range and the high-index boundary 0.6325 match; the low-index boundary recomputes to 0.1107 rather than the log&#x27;s 0.1104 (minor rounding). It is a design defect finding, not a hardware result.</mark></p>
+<p><strong>Claim ceiling (Reported hardware run):</strong> <mark style="background-color:#fde68a;color:#111827" class="has-inline-color">Mathematical audit of the encoding, re-checked on 2026-12-25: g ranges over [0.90909, 10), the low-index boundary is 0.11066 and the high-index boundary is 0.63246. The Bloch offset g*pi/4 assumes the Bloch polar angle is twice the stored angle theta (as in the statement that flipping b_i shifts the Bloch polar angle by pi); under Ry(theta) the offset would be g*pi/8. Classical decoding with the known g_i still round-trips exactly, because the offset is subtracted before rounding; the aliasing matters when angles are read back from quantum measurement statistics. Design defect finding, not a hardware result.</mark></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
@@ -362,11 +362,11 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p><strong>Claim ceiling (Audit note / caveat):</strong> <mark style="background-color:#fde68a;color:#111827" class="has-inline-color">Documented inconsistency. The sources use different symbols, formulas and values for the claimed universal constant, so no single value should be quoted as the Codex coupling until one definition and derivation are fixed.</mark></p>
+<p><strong>Claim ceiling (Audit note / caveat):</strong> <mark style="background-color:#fde68a;color:#111827" class="has-inline-color">Documented inconsistency, now numerically resolved: the only self-consistent computed coupling is U_c = 2.268 x 10^-4; 2.26 x 10^4 is a sign error in the exponent; UC = 3.76 x 10^-5 is an unverified separate parameter. None equals a Standard Model coupling (alpha = 7.2974 x 10^-3, alpha_s(M_Z) about 0.1180). No value should be quoted as a derived universal coupling.</mark></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p><strong>Insight (read only within the claim ceiling above):</strong> The July 2026 topological-solution paper defines a universal coupling U = (pi-Tail / pi-Head) x (1 / sqrt 5). Its abstract writes the value as 2.26 x 10^4, while the body derives 2.26 x 10^-4; recomputation gives about 2.27 x 10^-4, so the abstract exponent is a sign error. The patent spec instead uses the Codex Constant UC = 3.76 x 10^-5.</p>
+<p><strong>Insight (read only within the claim ceiling above):</strong> The July 2026 topological-solution paper defines a universal coupling U_c = (pi-Tail / pi-Head) x (1 / sqrt 5), with pi-Head = 3.14 and pi-Tail = pi - 3.14 = 0.00159265. Recomputation gives U_c = 2.26833 x 10^-4. The body value 2.26 x 10^-4 matches this to rounding; the abstract value 2.26 x 10^4 is an exponent sign error, not a reciprocal (1 / 2.268 x 10^-4 = 4409). The patent spec instead uses the Codex Constant UC = 3.76 x 10^-5, which is a different quantity: UC / U_c = 0.1658, not a reciprocal or a power-of-ten scaling, and the spec&#x27;s own formula phi^2/pi^3 * alpha * lambda_C/r_Bohr evaluates to 2.825 x 10^-5. The damping factor 1/sqrt(5) = 0.4472136 is the limit of F_n/phi^n and is not itself a coupling.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
@@ -451,7 +451,7 @@
 <!-- wp:html -->
 <pre class="qai2-codex-cards qai2-codex-cards-json" style="white-space:pre-wrap;word-break:break-word;font-size:0.75rem;opacity:0.85">{
  &quot;schema&quot;: &quot;qai2-codex-evolve knowledge cards v1&quot;,
- &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;,
+ &quot;shard&quot;: &quot;codex-memory-research-archive&quot;,
  &quot;card_count&quot;: 14,
  &quot;cards&quot;: [
   {
@@ -467,7 +467,7 @@
    &quot;insight&quot;: &quot;Evolution Run 2 (2026-12-21 21:00 UTC) closes the proof gap left by Run 1 for the 2-qubit Page-Wootters entanglement threshold. For any separable clock-system state rho_CS = sum_k p_k rho_C^(k) x rho_S^(k), each product component has Bloch vectors of length at most 1, so |\u003cX_C X_S\u003e| + |\u003cY_C Y_S\u003e| \u003c= sum_k p_k (|x_C x_S| + |y_C y_S|) \u003c= sum_k p_k sqrt(x_C^2 + y_C^2) sqrt(x_S^2 + y_S^2) \u003c= 1, while a Bell state reaches 2.0. A statistically significant hardware score above 1.0 therefore certifies clock-system entanglement.&quot;,
    &quot;claim_ceiling&quot;: &quot;Elementary analytic bound, re-checked numerically on 2026-12-24 (250,000 random separable states stayed at or below 1; Bell state gave 2.0). It is a standard entanglement-witness argument, not a new physical result, and no hardware run of the Page-Wootters test is reported in the log.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, section 2&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-02&quot;,
@@ -480,9 +480,9 @@
     &quot;wrap-around&quot;
    ],
    &quot;insight&quot;: &quot;The QSAM encoding theta_i = b_i pi/2 + g_i pi/8 with g_i = 1/(w_i^2 + 0.1) keeps binary orthogonality, because flipping b_i shifts the Bloch polar angle by pi. But g(w) ranges over [0.9091, 10) for w in (0, 1], so the Bloch offset g(w) pi/4 spans more than 2 pi. Same-bit aliasing (delta g = 8) makes low indices w in (0, 0.1107] collide with high indices w in [0.6325, 1], and cross-bit aliasing (delta g = 4) makes a b=0 state collide with a b=1 state of another index.&quot;,
-   &quot;claim_ceiling&quot;: &quot;Mathematical audit of the encoding, re-checked on 2026-12-24: the g range and the high-index boundary 0.6325 match; the low-index boundary recomputes to 0.1107 rather than the log&#x27;s 0.1104 (minor rounding). It is a design defect finding, not a hardware result.&quot;,
+   &quot;claim_ceiling&quot;: &quot;Mathematical audit of the encoding, re-checked on 2026-12-25: g ranges over [0.90909, 10), the low-index boundary is 0.11066 and the high-index boundary is 0.63246. The Bloch offset g*pi/4 assumes the Bloch polar angle is twice the stored angle theta (as in the statement that flipping b_i shifts the Bloch polar angle by pi); under Ry(theta) the offset would be g*pi/8. Classical decoding with the known g_i still round-trips exactly, because the offset is subtracted before rounding; the aliasing matters when angles are read back from quantum measurement statistics. Design defect finding, not a hardware result.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, section 3&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-03&quot;,
@@ -497,7 +497,7 @@
    &quot;insight&quot;: &quot;Evolution Run 2 recommends rescaling the QSAM weight offset from g_i pi/8 to g_i pi/20 so the maximum Bloch offset stays below pi, which removes both same-bit and cross-bit wrap-around while keeping binary orthogonality. Under Ry(2 theta), the offset is g pi/10 with the new scale, and its supremum at g approaching 10 is exactly pi, so it stays strictly below pi only for w \u003e 0.&quot;,
    &quot;claim_ceiling&quot;: &quot;Proposed mitigation that has not been adopted in code or tested on hardware. The claimed strict inequality 2 phi_max \u003c pi holds only as a supremum bound (equality at the excluded limit w = 0). Changing the scale also changes the encoded angles, so results from the pi/8 encoding are not interchangeable with pi/20 results.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, sections 1 and 3&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-04&quot;,
@@ -514,7 +514,7 @@
    &quot;insight&quot;: &quot;Evolution Run 2 gives a 4-qubit circuit (clock q0, system hub q1, spatial nodes q2 and q3) for H_int = omega0 X_S + theta0 X_S Z_R0 + theta1 X_S Z_R1, built from one CRx and 8 CX gates with no SWAPs on a degree-3 heavy-hex node. At tau0 = 0.4 and omega0 = 0.5, conditioning the clock in the Z basis gives post-selection p = 0.5. For b = (0,0) the evolved slice |1\u003e_C gives I(S:R0) = 0.91435 and I(S:R1) = 0.09197 bits (9.94x), the null slice |0\u003e_C gives 0, and the flat control gives a 1.00x ratio. X-basis conditioning on |-\u003e_C gives only p = 0.032 and a 1.67x ratio.&quot;,
    &quot;claim_ceiling&quot;: &quot;Ideal statevector simulation only; re-run independently with numpy on 2026-12-24 and every tabulated mutual-information value, post-selection probability, and ratio matched, and one clock branch matched the unitary evolution of the other with fidelity 1.0. No IBM hardware run is reported. The log&#x27;s count of 10 two-qubit gates only holds if the CRx is decomposed into 2 CX gates (the listing has 1 CRx + 8 CX). The contrast appears for b = (0,0) and (1,0) but not for b = (0,1) or (1,1), so it is not a uniform QSAM signature.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive artifact: Evolution_Run_2_Log_2026-12-21T21Z_.md, section 4&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-05&quot;,
@@ -531,7 +531,7 @@
    &quot;insight&quot;: &quot;The Evidence Addendum reports that user-supplied workload zips raised the official IBM Runtime export set to 15 result JSONs (32 unique job files after deduplication). Newly identified jobs include d69q6ol7v0is73fnr990 (ibm_marrakesh, 2026-02-16, 4096 shots, 40-bit, 4096 distinct outcomes), d69k3nlaijps73csthi0 (ibm_fez, 2026-02-16, 40-bit, 4095 distinct outcomes), and the September 17, 2026 Fez Muon-2 runs dall4gn8gn2s739k65j0 (flat-Ry control, 18 states), dalldcdr85ps73fbjnkg (Test B2a product null, 00111 = 1147, 28.0 percent) and dalldcn8gn2s739k6eug (Test B2b documented fail, 11111 = 1302, 31.8 percent).&quot;,
    &quot;claim_ceiling&quot;: &quot;Second-hand inventory summary. The raw Runtime JSON files are not part of the downloaded artifact and were not re-decoded here. Near-uniform 40-bit outputs with almost every shot distinct are what a random-sampling or mining-style circuit produces, not evidence of advantage, and the documented fail Test B2b stays a fail.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive artifact: Evidence_Addendum_QPR_Package_Notion.md, Addendum 3&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-06&quot;,
@@ -549,7 +549,7 @@
    &quot;insight&quot;: &quot;The Evidence Addendum cites a 4-backend consensus CSV in the Drive organized vault: target state 110010 appeared at 19.76 percent on IBM Torino, 18.46 percent on Brisbane, 20.73 percent on Sherbrooke, and 19.12 percent on Fez, each at 8192 shots, for a consensus average of 19.52 percent over 32,768 shots.&quot;,
    &quot;claim_ceiling&quot;: &quot;Author-reported summary from a CSV, not re-decoded from raw Runtime JSON here. Consistent frequencies across backends show reproducibility of a circuit output distribution only; without the circuit, a control, and a uniform or classical baseline, they do not establish any physical or advantage claim.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive artifact: Evidence_Addendum_QPR_Package_Notion.md, Addendum 2&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-07&quot;,
@@ -565,7 +565,7 @@
    &quot;insight&quot;: &quot;The Evidence Addendum says all_job_ids_master.json holds 115 distinct job IDs first seen between 2025-06-06 and 2026-08-18, and flags placeholder or example IDs (such as d52xyz123abc456def789 and czz0-style IDs from IBM documentation). It also lists companion job d5081qkgk3fc73avntjg (ibm_torino, 2025-12-15, 441x label) with counts 000=441, 011=407, 010=88, 001=80, 111=4, 100=2, 101=1, 110=1, which sum to 1024, beside Job A d5087lkgk3fc73avo340 counts 696, 156, 74, 71, 19, 6, 2, 0.&quot;,
    &quot;claim_ceiling&quot;: &quot;Transcribed counts from reproducibility extracts and conversation logs, not fresh official Runtime JSON; the addendum itself says the IBM re-download for Jobs A and B is pending and bitstring order for Job A is unknown. A 115-ID register is a discovery index, not 115 verified experiments. The 441x and 348x labels are ratios of largest to smallest nonzero bin counts, not speedups.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive artifact: Evidence_Addendum_QPR_Package_Notion.md, sections 2, 3 and 5; cross-checked with /workspace/ibm-evidence reproducibility extracts&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-08&quot;,
@@ -581,7 +581,7 @@
    &quot;insight&quot;: &quot;QAI Bridge v3.2 is a Python standard-library local server on 127.0.0.1:8777 with a shared message board, a live console page, and a Tampermonkey userscript that lets several AI chat tabs send bridge JSON blocks (run, write, read, ls, launch, logs, post, feed) to the local machine. It requires a generated token on every route except /ping and the console page, restricts CORS to an origin allowlist, confines file access to ~/QAI_Workspace, and relays board messages addressed to nexus to the Nexus chat endpoint. v3.2 adds a heartbeat presence route, per-agent status lanes, and defaults the Nexus relay to www.13thquantumchamber.com.&quot;,
    &quot;claim_ceiling&quot;: &quot;Software design description. All three versions pass Python and JavaScript syntax checks, but none was run end to end here. The bridge executes code that AI chats write on the user&#x27;s machine, so it is only as safe as the per-block approval step; file confinement does not sandbox executed code, and the launch action runs commands through the shell.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive artifacts: qai-bridge-v3.zip, QAI_Bridge_v3.1_live_console_.zip, QAI_Bridge_v3.2.zip (README.md, TEAM_PROMPT.md, qai_bridge.py)&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-09&quot;,
@@ -598,7 +598,7 @@
    &quot;insight&quot;: &quot;The Pi-Codex thread gives a 5-qubit OpenQASM circuit (H on q0 and q1, a CX cascade q0-\u003eq1-\u003eq2-\u003eq3-\u003eq4, Fibonacci golden-ratio RY rotations 2*pi/phi^n = 3.884, 2.399, 1.483, 0.917, pi-digit phase gates p(0.314), p(1.571), p(2.827), and feedback CX q4-\u003eq0) run as job d5iskg4pe0pc73ansr1g on ibm_torino with 4096 shots on January 12, 2026. Its transcribed 32-state table sums to exactly 4096. The state labelled \&quot;singularity\&quot; |11111\u003e has 33 counts (0.81 percent) against a uniform 3.125 percent, and the \&quot;head-tail\&quot; state |10001\u003e has 304 counts (7.42 percent).&quot;,
    &quot;claim_ceiling&quot;: &quot;Transcribed counts reported by the author, internally consistent (sum 4096) but not re-decoded from raw Runtime JSON. A low histogram bin on a labelled basis state is a circuit-output statistic; it is not a proof about Navier-Stokes solutions, and the source itself lists the qubit-to-velocity-field mapping and any link to PDE smoothness as still requiring validation. The 8.4 sigma figure is a binomial comparison with a uniform distribution, not evidence for a fluid-dynamics result.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive Sources: pi-codex-my-universal-codex-us-yPtRdZIoRAKs1sAwLBgBlg.md, sections 4.3-4.6; topological-solution-to-neutron-decay-muon-g2-black-hole-information-paradox-and-navierstokes-singularities_2_.pdf&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-10&quot;,
@@ -614,7 +614,7 @@
    &quot;insight&quot;: &quot;The December 15, 2025 Torino report for job d507hocgk3fc73avndq0 lists counts 000=155, 001=85, 010=160, 011=125, 100=155, 101=95, 110=165, 111=100, which sum to 1040, with Shannon entropy 2.958 bits (recomputed 2.9583). The report claims 555 even-parity vs 485 odd-parity counts (53.4 percent even). Recomputing from the listed counts gives 540 even (000, 011, 101, 110) vs 500 odd, or 51.9 percent even.&quot;,
    &quot;claim_ceiling&quot;: &quot;Audit note on transcribed counts; the raw job payload was not re-decoded. The reported parity asymmetry is an arithmetic error, and a near-uniform histogram over all 8 states does not validate SCORE error mitigation, QSAM translation, or entanglement, as the report claims.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive Sources: ibm-torino-test-results-decemb-d0eGk_TyTs.zhA34j8_0pg.md; recomputed 2026-12-24&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-11&quot;,
@@ -629,7 +629,7 @@
    &quot;insight&quot;: &quot;The QSAM research papers and the complete QSAM publication tabulate CHSH values for binary patterns 0000, 0101, 1010 and 1111 between -0.1756 and 0.8750, and every row is marked \&quot;No\&quot; Bell violation. The research paper states that the current implementation does not achieve S \u003e 2.0. By contrast, the QSAM-Innovation-Paper abstract claims S \u003e 2 and reports an average S = 2.781 +/- 0.045 without showing correlators.&quot;,
    &quot;claim_ceiling&quot;: &quot;Documented inconsistency between abstracts and tabulated data. The tabulated CHSH values stay below the classical bound of 2, so the QSAM Bell-violation and quantum-advantage claims in the abstracts are unverified and contradicted by the papers&#x27; own tables.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive Sources: QSAM_Research_Paper_Peer_Review.pdf, qsam_research_paper.pdf, qsam_research_paper1.pdf, QSAM_Complete_Publication_with_All_Data.pdf, qsam-arxiv-cleaned.pdf, QSAM-Innovation-Paper.pdf&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-12&quot;,
@@ -641,10 +641,10 @@
     &quot;pi-tail&quot;,
     &quot;audit&quot;
    ],
-   &quot;insight&quot;: &quot;The July 2026 topological-solution paper defines a universal coupling U = (pi-Tail / pi-Head) x (1 / sqrt 5). Its abstract writes the value as 2.26 x 10^4, while the body derives 2.26 x 10^-4; recomputation gives about 2.27 x 10^-4, so the abstract exponent is a sign error. The patent spec instead uses the Codex Constant UC = 3.76 x 10^-5.&quot;,
-   &quot;claim_ceiling&quot;: &quot;Documented inconsistency. The sources use different symbols, formulas and values for the claimed universal constant, so no single value should be quoted as the Codex coupling until one definition and derivation are fixed.&quot;,
+   &quot;insight&quot;: &quot;The July 2026 topological-solution paper defines a universal coupling U_c = (pi-Tail / pi-Head) x (1 / sqrt 5), with pi-Head = 3.14 and pi-Tail = pi - 3.14 = 0.00159265. Recomputation gives U_c = 2.26833 x 10^-4. The body value 2.26 x 10^-4 matches this to rounding; the abstract value 2.26 x 10^4 is an exponent sign error, not a reciprocal (1 / 2.268 x 10^-4 = 4409). The patent spec instead uses the Codex Constant UC = 3.76 x 10^-5, which is a different quantity: UC / U_c = 0.1658, not a reciprocal or a power-of-ten scaling, and the spec&#x27;s own formula phi^2/pi^3 * alpha * lambda_C/r_Bohr evaluates to 2.825 x 10^-5. The damping factor 1/sqrt(5) = 0.4472136 is the limit of F_n/phi^n and is not itself a coupling.&quot;,
+   &quot;claim_ceiling&quot;: &quot;Documented inconsistency, now numerically resolved: the only self-consistent computed coupling is U_c = 2.268 x 10^-4; 2.26 x 10^4 is a sign error in the exponent; UC = 3.76 x 10^-5 is an unverified separate parameter. None equals a Standard Model coupling (alpha = 7.2974 x 10^-3, alpha_s(M_Z) about 0.1180). No value should be quoted as a derived universal coupling.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive Sources: topological-solution-to-neutron-decay-muon-g2-black-hole-information-paradox-and-navierstokes-singularities_2_.pdf, abstract and section on the coupling; compared with bc-04&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-13&quot;,
@@ -660,7 +660,7 @@
    &quot;insight&quot;: &quot;The January 21, 2026 cancer drug-discovery paper lists five 5-qubit jobs on ibm_torino, each 1024 shots: d5of79jh36vs73bkc240 (osimertinib + trastuzumab, dominant 01101 at 366/1024, 35.7 percent), d5of38ph2mqc739d2a90 (nivolumab + trastuzumab, 10111 at 372/1024, 36.3 percent), d5of4l9h2mqc739d2bk0 (bevacizumab + pembrolizumab, 10111 at 347/1024, 33.9 percent), d5ofc359j2ac739n0q00 (carboplatin + pemetrexed, 01101 at 293/1024, 28.6 percent), and d5of8l3h36vs73bkc3b0 (nivolumab + pembrolizumab, 01101 at 254/1024, 24.8 percent). The paper labels dominant-state frequency as \&quot;binding affinity\&quot; and claims a 381-fold speedup.&quot;,
    &quot;claim_ceiling&quot;: &quot;Reported hardware circuit outputs, not re-decoded from raw Runtime JSON, under a strict non-clinical ceiling. A measurement frequency of an encoded bitstring is not a binding affinity, efficacy, or clinical outcome, and the 381-fold speedup has no resource-matched classical baseline. These figures must never be repeated as medical facts.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive Sources: QUANTUM_COMPUTING_FOR_ACCELERATED_CANCER_DRUG_DISCOVERY_.pdf, tests 1-5&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   },
   {
    &quot;id&quot;: &quot;px-14&quot;,
@@ -676,7 +676,7 @@
    &quot;insight&quot;: &quot;The Test 7-20 QSAM pipeline thread asked to keep running tests until 35 percent binding affinity. The answer states that no completed Temozolomide + Bevacizumab glioblastoma test with explicit 5-qubit circuits exists, that the RX scaling factors (blood-brain barrier 2.45, angiogenesis 0.28, DNA methylation 0.52) are not defined as circuit parameters anywhere in the available material, and that no calibrated mapping from circuit output to a 35 percent binding-affinity threshold exists.&quot;,
    &quot;claim_ceiling&quot;: &quot;Status record from the source itself: Test 7 is not completed. Any later Test 7 binding or synergy figure would still be a circuit-output score under a non-clinical ceiling, not evidence of treatment effect.&quot;,
    &quot;source&quot;: &quot;13th Chamber research archive Sources: test-7-20-qsam-cancer-cure-dis-40jWUA78QK2FTtIzoRYB7A.md&quot;,
-   &quot;shard&quot;: &quot;codex-memory-perplexity-archive&quot;
+   &quot;shard&quot;: &quot;codex-memory-research-archive&quot;
   }
  ]
 }</pre>
