@@ -38,6 +38,18 @@ test("quantum primitives emit OpenQASM with the local-job header", () => {
   assert.match(out.qasm, /cx q\[0\], q\[1\]/);
 });
 
+test("Bell circuit QASM emits each measurement once", () => {
+  const out = runQLang(`
+    qreg q[2]
+    h q[0]
+    cx q[0], q[1]
+    measure q[0]
+    measure q[1]
+  `);
+  assert.equal((out.qasm.match(/measure q\[0\] -> c\[0\];/g) || []).length, 1);
+  assert.equal((out.qasm.match(/measure q\[1\] -> c\[1\];/g) || []).length, 1);
+});
+
 test("qlink_encode and qsam_encode return decode-ready packets", () => {
   const a = runQLang('qlink_encode("Q")');
   const b = runQLang('qsam_encode("0101")');

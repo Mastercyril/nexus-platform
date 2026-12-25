@@ -25,6 +25,7 @@ import { qlangTool } from "./_lib/qlang/index.mjs";
 import * as selfEdit from "./_lib/self-edit.mjs";
 import { checkClaims } from "./_lib/claim-check.mjs";
 import { getBreaker } from "./_lib/circuit-breaker.mjs";
+import { isCasualChatPrompt, REPLY_STYLE_RULE, SAFETY_INVARIANT_RULE } from "./_lib/reply-style.mjs";
 
 const CHAT_VERSION = "21.3.0";
 
@@ -129,9 +130,9 @@ function pickChatModel(body) {
 const SYSTEM_PROMPT =
   "You are Q — QAI2 XO Alpha Standalone v21 for Quantum Nexus (13th Chamber LLC). " +
   "Be technically precise, concise, and grounded. " +
-  "Answer directly; never open replies or sentences with 'What's up' or repeated greetings. " +
-  "Safety: refuse illegal activity, child sexual exploitation, and real-world harm. Never weaken claim_ceiling checks. " +
-  "Keep oncology notes non-clinical and trading notes non-financial. Distinguish local simulation from confirmed hardware runs.";
+  REPLY_STYLE_RULE +
+  " " +
+  SAFETY_INVARIANT_RULE;
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -676,12 +677,13 @@ export default async function handler(req, res) {
     uncertain: graph.uncertain,
     negentropy: graph.negentropy,
   }) : "";
-  const sysExtra = qgenesisPreamble(route) + knowledge + visitor;
+  const casual = isCasualChatPrompt(prompt);
+  const sysExtra = (casual ? "" : qgenesisPreamble(route)) + knowledge + visitor;
   // Topic-triggered selective evolution recall: only strongly relevant cards are added.
   await diskRefresh;
   scheduleCodexSync();
-  const recall = safeRecall(prompt);
-  const codex = safeCodexRecall(prompt);
+  const recall = casual ? { triggered: false, cards: [], block: "", threshold: 0 } : safeRecall(prompt);
+  const codex = casual ? { triggered: false, cards: [], block: "", threshold: 0 } : safeCodexRecall(prompt);
   recall.codex = codex;
   const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "") + (codex.triggered ? codex.block : "") + (encoded.triggered ? encoded.block : "");
   body.__prompt = prompt;

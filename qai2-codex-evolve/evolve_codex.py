@@ -658,7 +658,10 @@ def build_context(store: MemoryStore, prompt: str, k: int = 4):
 
 # Sent on every --ask / --chat turn so the reply style holds even if a request-level
 # system message takes precedence over the Modelfile SYSTEM prompt.
-REPLY_STYLE_RULE = "Answer directly; never open replies or sentences with 'What's up' or repeated greetings."
+REPLY_STYLE_RULE = """- Keep all existing quantum, Universal Codex, QLink/QSAM, math, coding, QLang, and self-edit capabilities intact.
+- Match the user's mode: when someone just wants simple everyday conversation (greetings like "Hello", "Hey", "How are you?", small talk, everyday questions, brainstorming, humor), reply warmly, naturally, and concisely in plain English.
+- Never reply with robotic lines like "No greeting is necessary" or "Symbols: h e l l o", never dump unrequested physics/Codex jargon on casual chat, and never repeat "What's up" at the start of every reply or sentence.
+- Switch smoothly to deep technical/Codex precision whenever the user asks technical, math, physics, or coding questions."""
 
 
 def answer(store: MemoryStore, prompt: str, history=None, k: int = 4, model: str = None):

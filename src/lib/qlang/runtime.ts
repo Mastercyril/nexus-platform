@@ -11,7 +11,7 @@ export type CircuitOp =
   | { op: "h" | "x"; q: QubitRef }
   | { op: "ry"; q: QubitRef; theta: number }
   | { op: "cx"; c: QubitRef; t: QubitRef }
-  | { op: "measure"; reg: string };
+  | { op: "measure"; reg: string; index?: number };
 
 export type Circuit = {
   regs: Record<string, number>;
@@ -109,15 +109,23 @@ export function circuitToQasm(circuit: Circuit): string {
   if (!regs.length) lines.push("qreg q[1];", "creg c[1];");
   for (const [name, size] of regs) {
     lines.push(`qreg ${name}[${size}];`);
-    lines.push(`creg c_${name}[${size}];`);
+    lines.push(`creg ${name === "q" ? "c" : `c_${name}`}[${size}];`);
   }
+  const measured = new Set<string>();
   for (const op of circuit.ops) {
     if (op.op === "h" || op.op === "x") lines.push(`${op.op} ${op.q.reg}[${op.q.index}];`);
     else if (op.op === "ry") lines.push(`ry(${op.theta.toFixed(8)}) ${op.q.reg}[${op.q.index}];`);
     else if (op.op === "cx") lines.push(`cx ${op.c.reg}[${op.c.index}], ${op.t.reg}[${op.t.index}];`);
     else if (op.op === "measure") {
       const size = circuit.regs[op.reg] || 1;
-      for (let i = 0; i < size; i++) lines.push(`measure ${op.reg}[${i}] -> c_${op.reg}[${i}];`);
+      const indices = op.index == null ? Array.from({ length: size }, (_, i) => i) : [op.index];
+      const creg = op.reg === "q" ? "c" : `c_${op.reg}`;
+      for (const i of indices) {
+        const key = `${op.reg}[${i}]`;
+        if (measured.has(key)) continue;
+        measured.add(key);
+        lines.push(`measure ${op.reg}[${i}] -> ${creg}[${i}];`);
+      }
     }
   }
   return lines.join("\n");
@@ -305,13 +313,16 @@ class Runtime {
       }
       case "measure": {
         const target = this.evalExpr(stmt.target, env);
-        const reg =
-          target && typeof target === "object" && (target as QRegVal).kind === "qreg"
-            ? (target as QRegVal).name
-            : target && typeof target === "object" && (target as QRefVal).kind === "qref"
-              ? (target as QRefVal).reg
+        if (target && typeof target === "object" && (target as QRefVal).kind === "qref") {
+          const qref = target as QRefVal;
+          this.circuit.ops.push({ op: "measure", reg: qref.reg, index: qref.index });
+        } else {
+          const reg =
+            target && typeof target === "object" && (target as QRegVal).kind === "qreg"
+              ? (target as QRegVal).name
               : String(target);
-        this.circuit.ops.push({ op: "measure", reg });
+          this.circuit.ops.push({ op: "measure", reg });
+        }
         return { returned: false, value: undefined };
       }
     }

@@ -4,6 +4,7 @@
  */
 
 import { GROK_BOT_SYS } from "../prompts.ts";
+import { isCasualChatPrompt } from "../reply-style.ts";
 
 const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
@@ -104,7 +105,7 @@ export async function runGrokBot(prompt: string, history: ChatMsg[] = []): Promi
   try {
     const { recallCodexForPrompt, scheduleCodexSync } = await import("../codex/recall.server.ts");
     scheduleCodexSync();
-    const recall = recallCodexForPrompt(prompt);
+    const recall = isCasualChatPrompt(prompt) ? { triggered: false, block: "" } : recallCodexForPrompt(prompt);
     if (recall.triggered) sys += recall.block;
   } catch {
     /* knowledge is best effort */

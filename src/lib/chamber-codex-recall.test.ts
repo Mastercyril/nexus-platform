@@ -30,6 +30,24 @@ test("page-chat server function recalls the canonical QSAM mint", async () => {
   assert.match(system, /Claim ceiling:/);
 });
 
+test("plain Hello does not inject unrelated Codex cards into chamber chat", async () => {
+  let system = "";
+  globalThis.fetch = async (_url, options) => {
+    const body = JSON.parse(String(options?.body || "{}"));
+    system = body.messages?.[0]?.content || "";
+    return Response.json({ message: { content: "Hello. Good to see you." } });
+  };
+  const result = await chamberChat({
+    messages: [{ role: "user", content: "Hello" }],
+    fallback: false,
+    lane: "house",
+    qlink: false,
+  });
+  assert.equal(result.ok, true);
+  assert.match(system, /simple everyday conversation/);
+  assert.doesNotMatch(system, /Claim bc-01|bc-18 · 23-Operator|Universal Codex recall/);
+});
+
 test("page chat returns verified QLink angles for bit encoding", async () => {
   const result = await chamberChat({
     messages: [{ role: "user", content: "Encode the bits 1011 in QLink" }],
