@@ -19,5 +19,10 @@ Push-Location $Here
 & $Python -m unittest test_evolve_codex
 Pop-Location
 & $Python (Join-Path $Here "evolve_codex.py") --ingest (Join-Path $Here "knowledge")
+$Cards = Join-Path $Here "knowledge\breakthrough_codex_cards.json"
+if (Test-Path $Cards) {
+    & $Python (Join-Path $Here "evolve_codex.py") --ingest-cards $Cards --strict-ceiling
+    if ($LASTEXITCODE -ne 0) { throw "Breakthrough Codex card ingest failed" }
+}
 ollama run qai2-codex-evolve "Reply with one sentence: who are you?"
 Write-Host "qai2-codex-evolve is ready. Start the learning chat with: $Python evolve_codex.py --chat"

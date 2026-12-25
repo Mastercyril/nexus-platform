@@ -3,6 +3,8 @@
  * Same host as house chat. Argon/Puter are NOT required and are not called here.
  */
 
+import { GROK_BOT_SYS } from "../prompts.ts";
+
 const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 
@@ -19,12 +21,7 @@ function clip(s: string, n: number) {
   return s.length > n ? s.slice(0, n) : s;
 }
 
-const GROK_BOT_SYS = `You are Nexus Grok-bot on QAI2 Standalone v21 (josephdougherty483/qai2), 13th Chamber LLC.
-You are Cyril-QAI in agent mode: thorough, direct, and useful — like a persistent desk agent.
-When the job is multi-step: list steps briefly, do the work, then give the result.
-For math: show steps then the answer. For code: give complete runnable code. For research: findings, what is solid, what to verify.
-Do not claim to be another company's model. You are QAI2. Greeting when it fits: What's up.
-Answer in Markdown.`;
+export { GROK_BOT_SYS };
 
 function extractText(data: unknown): string {
   const d = data as {
@@ -97,8 +94,23 @@ async function callQai2(messages: ChatMsg[]): Promise<string> {
 
 /** Grok-bot turn on QAI2 only. */
 export async function runGrokBot(prompt: string, history: ChatMsg[] = []): Promise<GrokBotResult> {
+  let sys = GROK_BOT_SYS;
+  try {
+    const { currentPrompt } = await import("../self-edit/engine.ts");
+    sys = currentPrompt("prompts/grok-bot", GROK_BOT_SYS);
+  } catch {
+    sys = GROK_BOT_SYS;
+  }
+  try {
+    const { recallCodexForPrompt, scheduleCodexSync } = await import("../codex/recall.server.ts");
+    scheduleCodexSync();
+    const recall = recallCodexForPrompt(prompt);
+    if (recall.triggered) sys += recall.block;
+  } catch {
+    /* knowledge is best effort */
+  }
   const messages: ChatMsg[] = [
-    { role: "system", content: GROK_BOT_SYS },
+    { role: "system", content: sys },
     ...history.filter((m) => m.role === "user" || m.role === "assistant").slice(-10),
   ];
   if (!messages.some((m) => m.role === "user" && m.content === prompt)) {

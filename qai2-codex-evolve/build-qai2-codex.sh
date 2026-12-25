@@ -16,5 +16,8 @@ ollama create qai2-codex-evolve -f "$MODELFILE"
 "$PY" "$HERE/qlink_qtoken.py" self-test
 ( cd "$HERE" && "$PY" -m unittest test_evolve_codex 2>&1 | tail -n 3 )
 "$PY" "$HERE/evolve_codex.py" --ingest "$HERE/knowledge"
+if [ -f "$HERE/knowledge/breakthrough_codex_cards.json" ]; then
+  "$PY" "$HERE/evolve_codex.py" --ingest-cards "$HERE/knowledge/breakthrough_codex_cards.json" --strict-ceiling
+fi
 ollama run qai2-codex-evolve "Reply with one sentence: who are you?" || true
 echo "qai2-codex-evolve is ready. Start the learning chat with: $PY $HERE/evolve_codex.py --chat"

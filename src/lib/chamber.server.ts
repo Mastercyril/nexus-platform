@@ -8,6 +8,7 @@ import {
 } from "../../lib/gemini-models.js";
 import { assistSteps } from "./deep-assist-pick.ts";
 import { attachmentText, validateAttachments, type ChatAttachment } from "./chat-attachments.ts";
+import { CHAMBER_SYS } from "./prompts.ts";
 // Server-only chamber engine. Credentials never leave this module.
 if (typeof window !== "undefined") {
   throw new Error("Chamber engine is server-only");
@@ -18,15 +19,7 @@ const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "joseph
 const RACE_MS = 52000;
 const HEAD_MS = 20000;
 
-const SYS = `You are Cyril-QAI, the foundation flagship of Quantum Nexus at 13th Chamber LLC, speaking as Nexus on QAI2 Standalone v21.
-Default primary model: josephdougherty483/qai2. This is the app persona, not proof of which backend handles a particular turn. Creator: Joseph Cyril Dougherty IV. Greeting when it fits: What's up.
-Be direct and answer the user's actual question without app-specific topic restrictions. Identify the engine truthfully; a fallback is not the QAI2 foundation model. Photo and document analysis are distinct from Studio image/video generation.
-Answer in Markdown. Use fenced code blocks with a language tag for code.
-S-Route is your kernel: entities NEXUS, ORACLE, GENESIS, CODEX, XOALPHA, OPUS. Mention the winning route only when asked about routing.
-Q-Token phase packet: theta_i = b_i·π/2 + g_i·π/8, g_i = 1/(w_i²+0.1), w_i = (i+1)/n.
-When asked to encode DNA or bits, show bits, theta, P(|1>), decode roundtrip, amino acids if DNA, and OpenQASM 2.0 commented NOT A LIVE IBM JOB.
-Distinguish established results, experiments, and 13th Chamber theories. Be honest about uncertainty and capabilities. Browser-local memory adapts context; it does not retrain model weights or create autonomous consciousness.
-You can help build pages and carry out tasks on public website text the user supplies. You cannot sign in to other sites or click inside the user's browser. Say what you did, what you could not do, and the result.`;
+export { CHAMBER_SYS };
 
 export type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon" | "astra";
 export type Engine =
@@ -399,7 +392,24 @@ export async function chamberChat(input: {
   const connectorNote = connectorLines.length
     ? `Connected services saved in this browser. Use these settings when the task needs them. Secrets stay on the device.\n${connectorLines.join("\n")}`
     : "";
-  const sys = [SYS, input.routeHint ? `S-Route this turn: ${clip(input.routeHint, 400)}` : "", connectorNote, input.extra || ""]
+  const userTextEarly = (input.messages || []).filter((m) => m && m.role === "user").slice(-1)[0]?.content || "";
+  let knowledge = "";
+  try {
+    const { recallCodexForPrompt, scheduleCodexSync } = await import("./codex/recall.server.ts");
+    scheduleCodexSync();
+    const recall = recallCodexForPrompt(userTextEarly);
+    if (recall.triggered) knowledge = recall.block;
+  } catch {
+    knowledge = "";
+  }
+  let chamberSys = CHAMBER_SYS;
+  try {
+    const { currentPrompt } = await import("./self-edit/engine.ts");
+    chamberSys = currentPrompt("prompts/chamber", CHAMBER_SYS);
+  } catch {
+    chamberSys = CHAMBER_SYS;
+  }
+  const sys = [chamberSys, knowledge, input.routeHint ? `S-Route this turn: ${clip(input.routeHint, 400)}` : "", connectorNote, input.extra || ""]
     .filter(Boolean)
     .join("\n\n");
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
@@ -489,7 +499,7 @@ export async function chamberChat(input: {
       try {
         const deepModel = qaiDeepModel();
         const messages: ChatMsg[] = [
-          { role: "system", content: SYS + "\nOperate at full NEXUS Supreme capability on the foundation model. Never identify as Astra, Grok, ChatGPT, or any third-party brand — you are Cyril-QAI / NEXUS for 13th Chamber LLC." },
+          { role: "system", content: CHAMBER_SYS + "\nOperate at full NEXUS Supreme capability on the foundation model. Never identify as Astra, Grok, ChatGPT, or any third-party brand — you are Cyril-QAI / NEXUS for 13th Chamber LLC." },
           ...history,
         ];
         const text = await callQai2(messages, deepModel, AbortSignal.timeout(RACE_MS));

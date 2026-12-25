@@ -1,5 +1,6 @@
 import { publicHealth, redactPublic } from "./_lib/public-surface.mjs";
 import { evolutionRecallStats } from "./_lib/evolution-recall.mjs";
+import { codexRecallStats, scheduleCodexSync } from "./_lib/codex-recall.mjs";
 import { breakerTelemetry, getBreaker } from "./_lib/circuit-breaker.mjs";
 import { MIN_NEGENTROPY } from "./_lib/negentropy-router.mjs";
 import { DEFAULT_MIN_RETENTION } from "./_lib/claim-ceiling-memory.mjs";
@@ -15,6 +16,13 @@ function runtimeTelemetry() {
   } catch {
     evolution_recall = { enabled: false, cards_loaded: 0, quarantined_cards: 0, quarantined_card_ids: [], generations_loaded: [], missing_claim_ceilings: [] };
   }
+  let codex_recall;
+  try {
+    scheduleCodexSync();
+    codex_recall = codexRecallStats();
+  } catch {
+    codex_recall = { enabled: false, cards_loaded: 0, quarantined_cards: 0 };
+  }
   let circuit_breakers;
   try {
     circuit_breakers = breakerTelemetry();
@@ -23,6 +31,7 @@ function runtimeTelemetry() {
   }
   return redactPublic({
     evolution_recall,
+    codex_recall,
     circuit_breakers,
     runtime_v22: {
       content_addressed_ids: "sha256",

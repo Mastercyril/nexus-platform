@@ -376,6 +376,7 @@ class QLinkTests(unittest.TestCase):
 import base64  # noqa: E402
 import io  # noqa: E402
 import sqlite3  # noqa: E402
+import re  # noqa: E402
 import subprocess  # noqa: E402
 import zlib  # noqa: E402
 
@@ -668,6 +669,274 @@ class MergedMemoryV22Tests(unittest.TestCase):
         out = subprocess.run([sys.executable, str(HERE / "evolve_codex.py"), "--db", str(self.dir / "cli.db"), "--ingest-cards", str(p)],
                              capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(out.stdout)["quarantined"], 1)
+
+
+class BreakthroughCodexKnowledgeTests(unittest.TestCase):
+    CARDS = HERE / "knowledge" / "breakthrough_codex_cards.json"
+    SUMMARY = HERE / "knowledge" / "13th_chamber_breakthrough_codex.md"
+    BRANDS = ("puter", "tavus", "chatterbox", "hugging face", "huggingface")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.store = ev.MemoryStore(str(self.dir / "bc.db"))
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def test_cards_have_required_fields_and_honest_ceilings(self):
+        data = json.loads(self.CARDS.read_text(encoding="utf-8"))
+        cards = data["cards"]
+        self.assertGreaterEqual(len(cards), 20)
+        ids = [c["id"] for c in cards]
+        self.assertEqual(len(ids), len(set(ids)))
+        for c in cards:
+            for key in ("title", "insight", "source", "topics", "claim_ceiling"):
+                self.assertTrue(c.get(key), f"{c.get('id')} missing {key}")
+            self.assertIsInstance(c["topics"], list)
+            self.assertGreaterEqual(len(c["insight"]), 25)
+            ceiling = c["claim_ceiling"].lower()
+            self.assertTrue(any(w in ceiling for w in (
+                "proposal", "conjecture", "reported", "not ", "unverified", "protocol", "criteria",
+                "rule", "statement", "inconsistency", "speculative", "conceptual", "reference",
+                "alternative", "architecture", "records",
+                "requirement", "asserted", "awaiting", "no ")), c["id"])
+
+    def test_breakthrough_cards_ingest_strict_with_zero_quarantined(self):
+        total = len(json.loads(self.CARDS.read_text(encoding="utf-8"))["cards"])
+        s = ev.ingest_cards(self.store, [self.CARDS], strict=True)
+        self.assertEqual(s["cards"], total)
+        self.assertEqual(s["promoted"], total)
+        self.assertEqual(s["quarantined"], 0)
+        self.assertEqual(s["rejected"], 0)
+        self.assertEqual(s["skipped_secret"], 0)
+        self.assertEqual(self.store.quarantined_entries(), [])
+        facts = self.store.verified_facts()
+        self.assertEqual(len(facts), total)
+        for f in facts:
+            self.assertTrue(f["claim_ceiling"].strip())
+            self.assertNotEqual(f["claim_ceiling"], ev.DEFAULT_CLAIM_CEILING)
+        again = ev.ingest_cards(self.store, [self.CARDS], strict=True)
+        self.assertEqual(again["duplicates"], total)
+
+    def test_cli_strict_ingest_and_recall_shows_ceiling(self):
+        db = str(self.dir / "cli_bc.db")
+        out = subprocess.run([sys.executable, str(HERE / "evolve_codex.py"), "--db", db, "--ingest-cards",
+                              str(self.CARDS), "--strict-ceiling"], capture_output=True, text=True, cwd=str(HERE))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        s = json.loads(out.stdout)
+        self.assertEqual(s["quarantined"], 0)
+        self.assertEqual(s["promoted"], s["cards"])
+        store = ev.MemoryStore(db)
+        try:
+            ctx, _, _ = ev.build_context(store, "Navier-Stokes QSAM Test 1 UC threshold vorticity")
+            self.assertIn("claim ceiling:", ctx)
+            self.assertIn("Millennium", ctx)
+        finally:
+            store.close()
+
+    def test_plain_ingest_skips_card_files(self):
+        s = ev.ingest_paths(self.store, [HERE / "knowledge"])
+        self.assertGreaterEqual(s["skipped_card_files"], 1)
+        self.assertTrue(ev.is_card_file(HERE / "knowledge" / "nexus-systems-cards.json"))
+        self.assertGreater(s["promoted"], 0)
+        self.assertTrue(ev.is_card_file(self.CARDS))
+        self.assertFalse(ev.is_card_file(self.SUMMARY))
+
+    def test_no_forbidden_branding_or_secrets_in_knowledge(self):
+        for path in (self.CARDS, self.SUMMARY):
+            text = path.read_text(encoding="utf-8")
+            low = text.lower()
+            for brand in self.BRANDS:
+                self.assertNotIn(brand, low, f"{brand} in {path.name}")
+            self.assertFalse(ev.looks_secret(text), path.name)
+            self.assertNotRegex(text, r"https?://\S*(Signature|X-Amz|Policy=)")
+
+    def test_build_scripts_ingest_cards_strictly(self):
+        for name in ("build-qai2-codex.sh", "build-qai2-codex.ps1"):
+            text = (HERE / name).read_text(encoding="utf-8")
+            self.assertIn("breakthrough_codex_cards.json", text, name)
+            self.assertIn("--strict-ceiling", text, name)
+
+
+class WebMemorySyncTests(unittest.TestCase):
+    """--sync-web-memory / --sync-wp-codex against a local mock memory bank (no network)."""
+    WP = HERE / "wordpress-memory"
+    CARDS = HERE / "knowledge" / "breakthrough_codex_cards.json"
+
+    @classmethod
+    def setUpClass(cls):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        manifest = json.loads((cls.WP / "manifest.json").read_text(encoding="utf-8"))
+        pages = {}
+        for slug in ["codex-memory-bank"] + [s["slug"] for s in manifest["shards"]]:
+            body = (cls.WP / f"{slug}.html").read_text(encoding="utf-8")
+            # WordPress.com renders block comments away and escapes JSON text inside <pre>.
+            body = re.sub(r"<!-- /?wp:[^>]*-->\n?", "", body)
+            pages[f"/{slug}/"] = body.replace("https://13thchamberllc.com/", "{BASE}/")
+        base_placeholder = None
+        cls.pages = pages
+        cls.hits = []
+        hits = cls.hits
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                if self.path in pages:
+                    data = pages[self.path].encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                else:
+                    data = b"not found"
+                    self.send_response(404)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        for k in list(pages):
+            pages[k] = pages[k].replace("{BASE}", cls.base)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.store = ev.MemoryStore(str(self.dir / "web.db"))
+        self.total = len(json.loads(self.CARDS.read_text(encoding="utf-8"))["cards"])
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def test_wordpress_source_backup_matches_cards(self):
+        manifest = json.loads((self.WP / "manifest.json").read_text(encoding="utf-8"))
+        src = {c["id"]: c for c in json.loads(self.CARDS.read_text(encoding="utf-8"))["cards"]}
+        self.assertEqual(manifest["index"]["slug"], "codex-memory-bank")
+        self.assertEqual(len(manifest["shards"]), 5)
+        seen = []
+        for shard in manifest["shards"]:
+            text = (self.WP / f"{shard['slug']}.html").read_text(encoding="utf-8")
+            _, cards, _, errors = ev.parse_codex_page(text)
+            self.assertEqual(errors, [])
+            self.assertEqual([c["id"] for c in cards], shard["card_ids"])
+            for c in cards:
+                self.assertEqual({k: v for k, v in c.items() if k != "shard"}, src[c["id"]])
+                self.assertIn(f"Claim ceiling (", text)
+            seen += [c["id"] for c in cards]
+        self.assertEqual(sorted(seen), sorted(src))
+        self.assertEqual(len(seen), self.total)
+        idx_urls, idx_cards, _, errors = ev.parse_codex_page((self.WP / "codex-memory-bank.html").read_text(encoding="utf-8"))
+        self.assertEqual(errors, [])
+        self.assertEqual(idx_cards, [])
+        self.assertEqual(idx_urls, [s["url"] for s in manifest["shards"]])
+        self.assertIn("qai2-codex-index", (self.WP / "codex-memory-bank.html").read_text(encoding="utf-8"))
+
+    def test_wordpress_source_backup_has_no_branding_or_secrets(self):
+        for path in sorted(self.WP.glob("*")):
+            text = path.read_text(encoding="utf-8")
+            low = text.lower()
+            low = low.replace("codex-memory-perplexity-archive", "codex-memory-research-archive")  # requested shard slug
+            for brand in ("puter", "tavus", "chatterbox", "hugging face", "huggingface", "perplexity"):
+                self.assertNotIn(brand, low, f"{brand} in {path.name}")
+            self.assertFalse(ev.looks_secret(text), path.name)
+
+    def test_sync_index_follows_shards_and_gates_cards(self):
+        s = ev.sync_web_memory(self.store, self.base + "/codex-memory-bank/", strict=True)
+        self.assertEqual(s["errors"], [])
+        self.assertEqual(s["pages_fetched"], 6)
+        self.assertEqual(s["cards_found"], self.total)
+        self.assertEqual(s["promoted"], self.total)
+        self.assertEqual(s["quarantined"], 0)
+        self.assertEqual(s["rejected"], 0)
+        facts = self.store.verified_facts()
+        self.assertEqual(len(facts), self.total)
+        for f in facts:
+            self.assertTrue(f["claim_ceiling"].strip())
+            self.assertNotEqual(f["claim_ceiling"], ev.DEFAULT_CLAIM_CEILING)
+        again = ev.sync_web_memory(self.store, self.base + "/codex-memory-bank", strict=True)
+        self.assertEqual(again["promoted"], 0)
+        self.assertEqual(again["duplicates"], self.total)
+        self.assertEqual(len(self.store.verified_facts()), self.total)
+
+    def test_sync_single_shard_page(self):
+        s = ev.sync_web_memory(self.store, self.base + "/codex-memory-muon-navier-stokes/", strict=True)
+        self.assertEqual(s["errors"], [])
+        self.assertEqual(s["pages"][0]["cards"], 5)
+        # shard pages link back to the index, so the rest of the bank is reached too
+        self.assertEqual(s["pages_fetched"], 6)
+        self.assertEqual(s["promoted"], self.total)
+        self.assertEqual(s["cards_found"], self.total)
+
+    def test_off_origin_links_are_not_followed(self):
+        fetched = []
+        pages = {
+            "https://memory.example/codex-memory-bank/": (
+                '<pre id="qai2-codex-index" class="qai2-codex-index">{"shards":[{"url":"https://memory.example/codex-memory-a/"},'
+                '{"url":"https://evil.example/codex-memory-b/"}]}</pre>'
+                '<a href="https://evil.example/codex-memory-c/">x</a><a href="/about/">about</a>'),
+            "https://memory.example/codex-memory-a/": (
+                '<pre class="qai2-codex-cards qai2-codex-cards-json">{&quot;cards&quot;:[{&quot;id&quot;:&quot;t-1&quot;,'
+                '&quot;title&quot;:&quot;Alpha&quot;,&quot;topic&quot;:&quot;alpha&quot;,&quot;insight&quot;:&quot;Alpha insight text for testing.&quot;,'
+                '&quot;claim_ceiling&quot;:&quot;Proposal only.&quot;,&quot;source&quot;:&quot;fixture&quot;}]}</pre>'),
+        }
+
+        def fetcher(url):
+            fetched.append(url)
+            if url not in pages:
+                raise OSError("404")
+            return pages[url]
+
+        s = ev.sync_web_memory(self.store, "https://memory.example/codex-memory-bank/", strict=True, fetcher=fetcher)
+        self.assertEqual(sorted(fetched), ["https://memory.example/codex-memory-a/", "https://memory.example/codex-memory-bank/"])
+        self.assertEqual(s["promoted"], 1)
+        self.assertEqual(s["errors"], [])
+
+    def test_script_blocks_and_missing_ceiling(self):
+        page = ('<script type="application/json" class="qai2-codex-cards">[{"id":"s-1","title":"Good","topic":"t",'
+                '"insight":"Good card insight text.","claim_ceiling":"Reported only.","source":"fixture"},'
+                '{"id":"s-2","title":"No ceiling","topic":"t","insight":"Card without a ceiling.","source":"fixture"}]</script>')
+        s = ev.sync_web_memory(self.store, "https://memory.example/codex-memory-s/", fetcher=lambda u: page)
+        self.assertEqual(s["cards_found"], 2)
+        self.assertEqual(s["promoted"], 1)
+        self.assertEqual(s["quarantined"], 1)
+        self.assertEqual(len(self.store.quarantined_entries()), 1)
+        store2 = ev.MemoryStore(str(self.dir / "strict.db"))
+        try:
+            with self.assertRaises(ValueError):
+                ev.sync_web_memory(store2, "https://memory.example/codex-memory-s/", strict=True, fetcher=lambda u: page)
+            self.assertEqual(store2.verified_facts(), [])  # strict mode writes nothing when any card lacks a ceiling
+        finally:
+            store2.close()
+
+    def test_invalid_json_block_reported(self):
+        s = ev.sync_web_memory(self.store, "https://memory.example/codex-memory-x/",
+                               fetcher=lambda u: '<pre class="qai2-codex-cards">{not json</pre>')
+        self.assertEqual(s["cards_found"], 0)
+        self.assertEqual(len(s["errors"]), 1)
+
+    def test_cli_sync_web_memory_and_default_flag(self):
+        db = str(self.dir / "cli_web.db")
+        out = subprocess.run([sys.executable, str(HERE / "evolve_codex.py"), "--db", db, "--sync-web-memory",
+                              self.base + "/codex-memory-bank/", "--strict-ceiling"], capture_output=True, text=True, cwd=str(HERE))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        s = json.loads(out.stdout)
+        self.assertEqual(s["promoted"], self.total)
+        self.assertEqual(s["quarantined"], 0)
+        self.assertEqual(ev.WP_CODEX_MEMORY_URL, "https://13thchamberllc.com/codex-memory-bank/")
+        helptext = subprocess.run([sys.executable, str(HERE / "evolve_codex.py"), "--help"], capture_output=True, text=True).stdout
+        self.assertIn("--sync-wp-codex", helptext)
+        self.assertIn("--sync-web-memory", helptext)
 
 
 if __name__ == "__main__":

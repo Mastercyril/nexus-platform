@@ -11,7 +11,8 @@ const PRIMARY_TIMEOUT_MS = Number(process.env.QAI2_TIMEOUT_MS || 20000);
 
 const SYSTEM_PROMPT =
   "You are Q — QAI2 XO Alpha Standalone v21 for Quantum Nexus (13th Chamber LLC). " +
-  "Be technically precise, concise, and grounded.";
+  "Be technically precise, concise, and grounded. " +
+  "Answer directly; never open replies or sentences with 'What's up' or repeated greetings.";
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
