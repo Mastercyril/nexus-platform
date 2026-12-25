@@ -11,6 +11,7 @@
 import cardsFile from "../../qai2-codex-evolve/knowledge/breakthrough_codex_cards.json" with { type: "json" };
 import systemsFile from "../../qai2-codex-evolve/knowledge/nexus-systems-cards.json" with { type: "json" };
 import { isClaimCeilingPresent, sha256Id } from "./claim-ceiling-memory.mjs";
+import { isCasualChatPrompt } from "./reply-style.mjs";
 
 export const WP_CODEX_MEMORY_URL = "https://13thchamberllc.com/codex-memory-bank/";
 export const CODEX_RECALL_THRESHOLD = 2.4;
@@ -185,7 +186,7 @@ export function recallCodexForPrompt(prompt, { threshold = CODEX_RECALL_THRESHOL
   const tokens = tokenize(prompt);
   const joined = " " + tokens.join(" ") + " ";
   const empty = { triggered: false, cards: [], block: "", threshold, quarantined: loadCodexCards().quarantined };
-  if (!tokens.length) return empty;
+  if (isCasualChatPrompt(prompt) || !tokens.length) return empty;
   const ranked = cards
     .map((card) => ({ card, ...scoreCard(card, tokens, joined) }))
     .filter((r) => r.score >= threshold && r.distinctive >= 1)

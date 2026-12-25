@@ -9,6 +9,7 @@ import {
 import { assistSteps } from "./deep-assist-pick.ts";
 import { attachmentText, validateAttachments, type ChatAttachment } from "./chat-attachments.ts";
 import { CHAMBER_SYS } from "./prompts.ts";
+import { isCasualChatPrompt } from "./reply-style.ts";
 // Server-only chamber engine. Credentials never leave this module.
 if (typeof window !== "undefined") {
   throw new Error("Chamber engine is server-only");
@@ -397,7 +398,7 @@ export async function chamberChat(input: {
   try {
     const { recallCodexForPrompt, scheduleCodexSync } = await import("./codex/recall.server.ts");
     scheduleCodexSync();
-    const recall = recallCodexForPrompt(userTextEarly);
+    const recall = isCasualChatPrompt(userTextEarly) ? { triggered: false, block: "" } : recallCodexForPrompt(userTextEarly);
     if (recall.triggered) knowledge = recall.block;
   } catch {
     knowledge = "";

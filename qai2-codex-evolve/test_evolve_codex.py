@@ -49,6 +49,12 @@ class ModelfileTests(unittest.TestCase):
         self.assertEqual(froms, ["FROM josephdougherty483/qai2"])
         self.assertIn('SYSTEM """', text)
         self.assertEqual(text.count('"""'), 2)
+        self.assertIn("simple everyday conversation", text)
+        self.assertIn("No greeting is necessary", text)
+        self.assertIn("Symbols: h e l l o", text)
+        self.assertIn('MESSAGE user Hello', text)
+        self.assertIn("MESSAGE user How are you?", text)
+        self.assertIn("MESSAGE user 17 * 23", text)
 
     def test_formulas_present(self):
         text = MODELFILE.read_text(encoding="utf-8")
