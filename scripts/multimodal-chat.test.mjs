@@ -46,7 +46,7 @@ test.afterEach(() => { globalThis.fetch = realFetch; });
 
 test("health reports multimodal + bundled evolution generations without leaking providers", async () => {
   const res = mkRes();
-  health({}, res);
+  await health({}, res);
   assert.equal(res.code, 200);
   assert.equal(res.body.multimodal_supported, true);
   assert.deepEqual(res.body.evolution_generations_bundled, [22, 23, 24]);

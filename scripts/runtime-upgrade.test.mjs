@@ -394,7 +394,7 @@ test("chat: dead primary opens the circuit after 2 failures, then is skipped ins
   assert.ok(before >= 0);
 
   const h = mkRes();
-  health({}, h);
+  await health({}, h);
   assert.equal(h.body.runtime.circuit_breakers.engines.primary.state, "open");
   assert.ok(h.body.runtime.circuit_breakers.engines.primary.failures >= 2);
 });
@@ -422,7 +422,7 @@ test("chat: errors and 400s keep their old shape", async () => {
   mockFetch(() => json({}, 503));
   res = await call({ prompt: "hello" });
   assert.equal(res.code, 503);
-  assert.equal(res.body.version, "21.0.0");
+  assert.equal(res.body.version, "21.3.0");
   assert.equal("claim_check" in res.body, false);
 });
 
@@ -430,7 +430,7 @@ test("health: existing fields unchanged, runtime telemetry present and redacted"
   mockFetch((u) => (isGem(u) ? gemOk("backup reply") : qaiOk("primary reply")));
   await call({ prompt: "hello" });
   const h = mkRes();
-  health({}, h);
+  await health({}, h);
   assert.equal(h.code, 200);
   assert.equal(h.body.ok, true);
   assert.equal(h.body.version, "21.3.0");

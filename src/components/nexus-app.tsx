@@ -1042,10 +1042,10 @@ export function NexusApp() {
 
       <div className="relative z-40 px-3 pt-2">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => void runTurn(text || "What's up.", [], { lane: "house", label: "Q", mode: "fast" })}>
+          <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => { if (text.trim()) void runTurn(text, [], { lane: "house", label: "Q", mode: "fast" }); }}>
             Q
           </button>
-          <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => void runTurn(text || "What's up. Work this as my NEXUS agent.", [], { lane: "house", label: "grok-bot", mode: "grok", extra: MODE_HINT.grok })}>
+          <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => { if (text.trim()) void runTurn(text, [], { lane: "house", label: "grok-bot", mode: "grok", extra: MODE_HINT.grok }); }}>
             NEXUS Agent
           </button>
           <button type="button" className="rounded-lg border border-line px-3 py-2 text-[12px] font-bold" onClick={() => { setSchedulesOpen(true); void loadSchedules().catch((e) => setSchedNote(e instanceof Error ? e.message : "Schedules did not load")); }}>

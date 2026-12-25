@@ -75,7 +75,7 @@ test("wordpress parser reads bundled shard HTML and sync stays on origin", async
     "https://13thchamberllc.com/codex-memory-muon-navier-stokes/": readFileSync(join(ROOT, "qai2-codex-evolve/wordpress-memory/codex-memory-muon-navier-stokes.html"), "utf8"),
     "https://13thchamberllc.com/codex-memory-ibm-hardware-qbinary/": readFileSync(join(ROOT, "qai2-codex-evolve/wordpress-memory/codex-memory-ibm-hardware-qbinary.html"), "utf8"),
     "https://13thchamberllc.com/codex-memory-protocols-boundaries/": readFileSync(join(ROOT, "qai2-codex-evolve/wordpress-memory/codex-memory-protocols-boundaries.html"), "utf8"),
-    "https://13thchamberllc.com/codex-memory-perplexity-archive/": readFileSync(join(ROOT, "qai2-codex-evolve/wordpress-memory/codex-memory-perplexity-archive.html"), "utf8"),
+    "https://13thchamberllc.com/codex-memory-research-archive/": readFileSync(join(ROOT, "qai2-codex-evolve/wordpress-memory/codex-memory-research-archive.html"), "utf8"),
   };
   const summary = await syncCodexMemoryBank({
     url: "https://13thchamberllc.com/codex-memory-bank/",

@@ -1,6 +1,7 @@
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
+import {
+  recallCodexForPrompt as recallFromBank,
+  scheduleCodexSync as scheduleBankSync,
+} from "../../../api/_lib/codex-recall.mjs";
 
 type CodexRecall = {
   triggered: boolean;
@@ -8,17 +9,10 @@ type CodexRecall = {
   cards: Array<{ id: string; title: string; claim_ceiling: string; score: number }>;
 };
 
-function load() {
-  return require("../../../api/_lib/codex-recall.mjs") as {
-    recallCodexForPrompt: (prompt: string) => CodexRecall;
-    scheduleCodexSync: () => void;
-  };
-}
-
 export function recallCodexForPrompt(prompt: string): CodexRecall {
-  return load().recallCodexForPrompt(prompt);
+  return recallFromBank(prompt) as CodexRecall;
 }
 
 export function scheduleCodexSync() {
-  load().scheduleCodexSync();
+  scheduleBankSync();
 }

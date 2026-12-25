@@ -122,7 +122,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p><strong>Claim ceiling (Proposal / conjecture):</strong> <mark style="background-color:#fde68a;color:#111827" class="has-inline-color">Stated constant with an asserted derivation. The listed expression mixes the fine-structure constant alpha with the Compton-wavelength to Bohr-radius ratio, and the source does not show that it equals 3.76e-5 or follows from the Jones polynomial; treat UC as an unverified fitted or asserted parameter.</mark></p>
+<p><strong>Claim ceiling (Proposal / conjecture):</strong> <mark style="background-color:#fde68a;color:#111827" class="has-inline-color">Stated constant with an asserted derivation. Recomputation with CODATA 2022 values gives phi^2/pi^3 * alpha * lambda_C/r_Bohr = 2.825 x 10^-5 using the Compton wavelength lambda_C = 2.4263 x 10^-12 m, or 4.496 x 10^-6 using the reduced Compton wavelength; neither equals 3.76 x 10^-5. The source does not show a derivation from the Jones polynomial. Treat UC = 3.76 x 10^-5 as an unverified fitted or asserted parameter, distinct from the topological coupling U_c = 2.268 x 10^-4 (see px-12).</mark></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
@@ -152,11 +152,11 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p><strong>Claim ceiling (Proposal / conjecture):</strong> <mark style="background-color:#fde68a;color:#111827" class="has-inline-color">Claimed numerical identity. It has not been independently recomputed in this package, the sum over Fibonacci numbers needs a convergence convention, and a numerical coincidence would not by itself imply a physical law.</mark></p>
+<p><strong>Claim ceiling (Proposal / conjecture):</strong> <mark style="background-color:#fde68a;color:#111827" class="has-inline-color">Claimed numerical identity that fails recomputation. The figure-eight Jones polynomial V(q) = q^-2 - q^-1 + 1 - q + q^2 is reciprocal, hence real for |q| = 1; at q = e^(i*pi/phi) it equals +0.250012, so Im[ln V] = 0 and the right-hand side is about 1 x 10^-14, not pi (sum_{k&gt;=1} F_k 10^-k = 1/8.9 = 0.11235955). The identity as written is false; treat it as a transcription error or an unsupported claim, not a verified relation.</mark></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p><strong>Insight (read only within the claim ceiling above):</strong> The Trinity Identity states phi = lim F_(n+1)/F_n and claims pi = Im[ln(V_fig-8(e^(i*pi/phi)))] * phi^2 / (sum_k F_k/10^k) to 8 significant figures.</p>
+<p><strong>Insight (read only within the claim ceiling above):</strong> The Trinity Identity states phi = lim F_(n+1)/F_n (correct) and claims pi = Im[ln(V_fig-8(e^(i*pi/phi)))] * phi^2 / (sum_k F_k/10^k) to 8 significant figures.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
@@ -269,7 +269,7 @@
     &quot;calibration parameter&quot;
    ],
    &quot;insight&quot;: &quot;The patent spec uses the Codex Constant UC = 3.76 x 10^-5 as a universal calibration parameter and gives UC = phi^2/pi^3 * alpha * lambda_C/r_Bohr, describing it as derived from the figure-eight knot Jones polynomial at q = e^(2i*pi/phi).&quot;,
-   &quot;claim_ceiling&quot;: &quot;Stated constant with an asserted derivation. The listed expression mixes the fine-structure constant alpha with the Compton-wavelength to Bohr-radius ratio, and the source does not show that it equals 3.76e-5 or follows from the Jones polynomial; treat UC as an unverified fitted or asserted parameter.&quot;,
+   &quot;claim_ceiling&quot;: &quot;Stated constant with an asserted derivation. Recomputation with CODATA 2022 values gives phi^2/pi^3 * alpha * lambda_C/r_Bohr = 2.825 x 10^-5 using the Compton wavelength lambda_C = 2.4263 x 10^-12 m, or 4.496 x 10^-6 using the reduced Compton wavelength; neither equals 3.76 x 10^-5. The source does not show a derivation from the Jones polynomial. Treat UC = 3.76 x 10^-5 as an unverified fitted or asserted parameter, distinct from the topological coupling U_c = 2.268 x 10^-4 (see px-12).&quot;,
    &quot;source&quot;: &quot;Notion: Patent Spec Sections 17-19 (33e9201c-682d-8185-8c08-c36ef759e0cb), sections 18.1-18.2; Drive: Muon_g2_and_Fermilab_Paper.pdf&quot;,
    &quot;shard&quot;: &quot;codex-memory-core-framework&quot;
   },
@@ -283,8 +283,8 @@
     &quot;fibonacci&quot;,
     &quot;golden ratio&quot;
    ],
-   &quot;insight&quot;: &quot;The Trinity Identity states phi = lim F_(n+1)/F_n and claims pi = Im[ln(V_fig-8(e^(i*pi/phi)))] * phi^2 / (sum_k F_k/10^k) to 8 significant figures.&quot;,
-   &quot;claim_ceiling&quot;: &quot;Claimed numerical identity. It has not been independently recomputed in this package, the sum over Fibonacci numbers needs a convergence convention, and a numerical coincidence would not by itself imply a physical law.&quot;,
+   &quot;insight&quot;: &quot;The Trinity Identity states phi = lim F_(n+1)/F_n (correct) and claims pi = Im[ln(V_fig-8(e^(i*pi/phi)))] * phi^2 / (sum_k F_k/10^k) to 8 significant figures.&quot;,
+   &quot;claim_ceiling&quot;: &quot;Claimed numerical identity that fails recomputation. The figure-eight Jones polynomial V(q) = q^-2 - q^-1 + 1 - q + q^2 is reciprocal, hence real for |q| = 1; at q = e^(i*pi/phi) it equals +0.250012, so Im[ln V] = 0 and the right-hand side is about 1 x 10^-14, not pi (sum_{k\u003e=1} F_k 10^-k = 1/8.9 = 0.11235955). The identity as written is false; treat it as a transcription error or an unsupported claim, not a verified relation.&quot;,
    &quot;source&quot;: &quot;Notion: Patent Spec Sections 17-19, section 18.2&quot;,
    &quot;shard&quot;: &quot;codex-memory-core-framework&quot;
   },

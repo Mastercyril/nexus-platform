@@ -9,7 +9,7 @@ Block-markup source of the public 13th Chamber Codex Memory Bank on 13thchamberl
 | codex-memory-muon-navier-stokes.html | https://13thchamberllc.com/codex-memory-muon-navier-stokes/ | 5 (bc-06..bc-09, bc-12) |
 | codex-memory-ibm-hardware-qbinary.html | https://13thchamberllc.com/codex-memory-ibm-hardware-qbinary/ | 9 (bc-10, bc-13..bc-17, bc-19, bc-20, bc-23) |
 | codex-memory-protocols-boundaries.html | https://13thchamberllc.com/codex-memory-protocols-boundaries/ | 8 (bc-11, bc-18, bc-21, bc-24..bc-28) |
-| codex-memory-perplexity-archive.html | https://13thchamberllc.com/codex-memory-perplexity-archive/ | 14 (px-01..px-14) |
+| codex-memory-research-archive.html | https://13thchamberllc.com/codex-memory-research-archive/ | 14 (px-01..px-14) |
 
 manifest.json lists the page slugs, titles, URLs, and card IDs. The pages are generated from ../knowledge/breakthrough_codex_cards.json by build_wordpress_memory.py in this folder.
 

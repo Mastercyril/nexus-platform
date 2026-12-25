@@ -1,6 +1,6 @@
 import { publicHealth, redactPublic } from "./_lib/public-surface.mjs";
 import { evolutionRecallStats } from "./_lib/evolution-recall.mjs";
-import { codexRecallStats, scheduleCodexSync } from "./_lib/codex-recall.mjs";
+import { codexRecallStats, refreshCodexFromWordPress, scheduleCodexSync } from "./_lib/codex-recall.mjs";
 import { breakerTelemetry, getBreaker } from "./_lib/circuit-breaker.mjs";
 import { MIN_NEGENTROPY } from "./_lib/negentropy-router.mjs";
 import { DEFAULT_MIN_RETENTION } from "./_lib/claim-ceiling-memory.mjs";
@@ -43,7 +43,17 @@ function runtimeTelemetry() {
   });
 }
 
-export default function handler(_req, res) {
+export default async function handler(_req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
+  if (!process.env.NODE_TEST_CONTEXT && process.env.CODEX_MEMORY_SYNC !== "0") {
+    try {
+      await Promise.race([
+        refreshCodexFromWordPress(),
+        new Promise((resolve) => setTimeout(resolve, 8000)),
+      ]);
+    } catch {
+      /* bundled cards remain available */
+    }
+  }
   res.status(200).json({ ...publicHealth(process.env), runtime: runtimeTelemetry() });
 }
