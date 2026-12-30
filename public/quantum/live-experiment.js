@@ -99,7 +99,7 @@ function rows(s) {
     gap("triplet", "Energy to the triplet state");
     gap("singlet", "Energy to the light-absorbing state");
     out.push(["Gap between the two", `${s.splitting.measured_ev.toFixed(2)} ± ${s.splitting.standard_error.toFixed(2)} eV`, "must be above 0", s.splitting.pass]);
-    out.push(["Entangled electrons", `at least ${(100 * Math.min(s.entanglement.triplet_fidelity_at_least, s.entanglement.singlet_fidelity_at_least)).toFixed(1)}%`, "must beat 50%", s.entanglement.pass]);
+    out.push(["Quality of the entangled states", `fidelity at least ${(100 * Math.min(s.entanglement.triplet_fidelity_at_least, s.entanglement.singlet_fidelity_at_least)).toFixed(1)}%`, "must beat 50%", s.entanglement.pass]);
     out.push(["Resting energy", `${g.measured_hartree.toFixed(4)} ± ${g.standard_error.toFixed(4)}`, `${g.exact_model_hartree.toFixed(4)} exact model`, null]);
     out.push(["Real caffeine in the lab", `${s.laboratory.absorption_ev.toFixed(2)} eV (${s.laboratory.absorption_nm} nm)`, "model is too simple to match", null]);
   } else {
