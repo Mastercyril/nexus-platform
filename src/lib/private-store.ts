@@ -179,7 +179,87 @@ async function blobPutRaw(pathname: string, record: PrivateRecord) {
   }
 }
 
+function supabaseUrl() {
+  return (process.env.SUPABASE_URL || "").trim().replace(/\/$/, "");
+}
+
+function supabaseKey() {
+  return (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "").trim();
+}
+
+function memoryAccessToken() {
+  return (process.env.NEXUS_MEMORY_TOKEN || "").trim();
+}
+
+function supabaseConfigured() {
+  return Boolean(supabaseUrl() && supabaseKey() && memoryAccessToken());
+}
+
+async function supabaseRpc(fn: string, body: Record<string, unknown>): Promise<Response> {
+  return fetch(`${supabaseUrl()}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: {
+      apikey: supabaseKey(),
+      Authorization: `Bearer ${supabaseKey()}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+}
+
+async function supabaseGetRaw(pathname: string): Promise<PrivateRecord | null> {
+  let res: Response;
+  try {
+    res = await supabaseRpc("nexus_memory_get", { p_path: pathname, p_token: memoryAccessToken() });
+  } catch (err) {
+    throw reason(err, "storage read failed");
+  }
+  if (!res.ok) throw new StoreUnavailable(`storage read failed (HTTP ${res.status})`);
+  const text = await res.text();
+  if (!text || text === "null") return null;
+  try {
+    const parsed = JSON.parse(text) as PrivateRecord | null;
+    return parsed;
+  } catch {
+    throw new StoreUnavailable("stored record is unreadable");
+  }
+}
+
+async function supabasePutRaw(pathname: string, record: PrivateRecord) {
+  let res: Response;
+  try {
+    res = await supabaseRpc("nexus_memory_put", {
+      p_path: pathname,
+      p_record: record,
+      p_token: memoryAccessToken(),
+    });
+  } catch (err) {
+    throw reason(err, "storage refused the write");
+  }
+  if (!res.ok) throw new StoreUnavailable(`storage refused the write (HTTP ${res.status})`);
+}
+
+async function withBlobFallback<T>(primary: () => Promise<T>, fallback: () => Promise<T>): Promise<T> {
+  try {
+    return await primary();
+  } catch (err) {
+    if (!blobToken()) throw err;
+    try {
+      return await fallback();
+    } catch {
+      throw err;
+    }
+  }
+}
+
 export function blobStore(): StoreIO {
+  if (!sdkOverride && supabaseConfigured()) {
+    return {
+      get: (path) => withBlobFallback(() => supabaseGetRaw(path), () => blobGetRaw(path)),
+      put: (path, record) => withBlobFallback(() => supabasePutRaw(path, record), () => blobPutRaw(path, record)),
+    };
+  }
   return {
     get: (path) => blobGetRaw(path),
     put: (path, record) => blobPutRaw(path, record),
