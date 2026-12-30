@@ -741,19 +741,14 @@ export async function probeConnector(id: string, key: string, extra: string) {
       return { ok: true as const, detail: "n8n connected" };
     }
     if (id === "ibm") {
-      const login = await fetch("https://auth.quantum-computing.ibm.com/api/users/loginWithToken", {
+      const login = await fetch("https://iam.cloud.ibm.com/identity/token", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiToken: secret }),
-        signal: AbortSignal.timeout(60000),
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: new URLSearchParams({ grant_type: "urn:ibm:params:oauth:grant-type:apikey", apikey: secret }),
+        signal: AbortSignal.timeout(20000),
       });
-      if (login.ok) return { ok: true as const, detail: "IBM Quantum token accepted" };
-      const me = await fetch("https://quantum.cloud.ibm.com/api/users/me", {
-        headers: { Authorization: `Bearer ${secret}` },
-        signal: AbortSignal.timeout(60000),
-      });
-      if (me.ok) return { ok: true as const, detail: "IBM Quantum token accepted" };
-      return { ok: false as const, error: "IBM did not accept that token. Make a new one on your IBM account." };
+      if (login.ok) return { ok: true as const, detail: "IBM accepted this key" };
+      return { ok: false as const, error: "IBM did not accept that key. Create a new one at quantum.cloud.ibm.com." };
     }
     if (id === "huggingface") {
       const { res, data } = await getJson("https://huggingface.co/api/whoami-v2", { Authorization: `Bearer ${secret}` });

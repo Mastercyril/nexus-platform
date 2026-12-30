@@ -23,7 +23,7 @@ import { recallForPrompt, recallMeta, refreshEvolutionCardsFromDisk } from "./_l
 import { recallCodexForPrompt, codexRecallMeta, scheduleCodexSync } from "./_lib/codex-recall.mjs";
 import { encodePromptContext } from "./_lib/bit-encode.mjs";
 import { qlangTool } from "./_lib/qlang/index.mjs";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { ownerApproved } from "./_lib/owner.mjs";
 import * as selfEdit from "./_lib/self-edit.mjs";
 import { checkClaims } from "./_lib/claim-check.mjs";
 import { checkedArithmetic } from "./_lib/arithmetic.mjs";
@@ -458,15 +458,6 @@ async function handleQLang(req, res) {
   } catch (e) {
     return res.status(400).json({ ok: false, error: e instanceof Error ? e.message : "QLang failed" });
   }
-}
-
-// Changing live prompts needs the owner's key. With no key configured, changes stay locked.
-function ownerApproved(req) {
-  const expected = String(process.env.NEXUS_OWNER_KEY || "");
-  const given = String(req.headers?.["x-nexus-owner-key"] || "");
-  if (expected.length < 32 || !given) return false;
-  const digest = (v) => createHash("sha256").update(v).digest();
-  return timingSafeEqual(digest(expected), digest(given));
 }
 
 async function handleSelfEdit(req, res) {

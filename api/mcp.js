@@ -12,7 +12,7 @@ const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,Accept,Mcp-Protocol-Version,Mcp-Session-Id,X-IBM-API-Key,X-IBM-CRN");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,Accept,Mcp-Protocol-Version,Mcp-Session-Id,X-IBM-API-Key,X-IBM-CRN,X-Nexus-Owner-Key");
 }
 
 const TOOLS = [
@@ -34,7 +34,7 @@ const TOOLS = [
   { name: "quantum_backends", description: "List IBM Quantum backends for the configured instance.", inputSchema: { type: "object", properties: {} } },
   { name: "quantum_submit", description: "Submit OpenQASM circuit to IBM Quantum (Sampler/Estimator).", inputSchema: { type: "object", properties: { qasm: { type: "string" }, backend: { type: "string" }, programId: { type: "string" }, shots: { type: "number" }, observable: { type: "string" } }, required: ["qasm"] } },
   { name: "quantum_job", description: "Get IBM Quantum job status or result.", inputSchema: { type: "object", properties: { jobId: { type: "string" }, mode: { type: "string" } }, required: ["jobId"] } },
-  { name: "quantum_experiment_start", description: "Nexus designs, compiles and submits its own real-hardware experiment on IBM Quantum: QSAM message in two encodings, CHSH entanglement test, six-qubit GHZ state. Uses free-plan time. Returns a jobId.", inputSchema: { type: "object", properties: { message: { type: "string", description: "1 to 4 ASCII characters" }, backend: { type: "string" }, shots: { type: "integer", minimum: 256, maximum: 4096 } } } },
+  { name: "quantum_experiment_start", description: "Nexus designs, compiles and submits its own real-hardware experiment on IBM Quantum: QSAM message in two encodings, CHSH entanglement test, six-qubit GHZ state. level=advanced runs a three-qubit Mermin test, a twelve-qubit GHZ state and teleportation instead of CHSH. level=caffeine measures the energies caffeine needs to absorb light. Uses free-plan time. Returns a jobId.", inputSchema: { type: "object", properties: { level: { type: "string", enum: ["standard", "advanced", "caffeine"] }, message: { type: "string", description: "1 to 4 ASCII characters" }, backend: { type: "string" }, shots: { type: "integer", minimum: 256, maximum: 4096 } } } },
   { name: "quantum_experiment_result", description: "Fetch a Nexus experiment job from IBM, decode it and score it against rules fixed before the run.", inputSchema: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"] } },
   { name: "tasks_list", description: "List scheduled NEXUS Grok-bot agents.", inputSchema: { type: "object", properties: { personCode: { type: "string" } } } },
   { name: "tasks_create", description: "Create a scheduled agent (once/hourly/daily/monthly/yearly).", inputSchema: { type: "object", properties: { task: { type: "string" }, schedule: { type: "string" }, connectors: { type: "string" }, personCode: { type: "string" } }, required: ["task"] } },
@@ -116,7 +116,7 @@ const QUANTUM_ARGS = {
   quantum_backends: [],
   quantum_submit: ["qasm", "backend", "programId", "shots", "observable"],
   quantum_job: ["jobId"],
-  quantum_experiment_start: ["message", "backend", "shots"],
+  quantum_experiment_start: ["level", "message", "backend", "shots"],
   quantum_experiment_result: ["jobId"],
 };
 const CREDENTIAL_ARGS = ["apiKey", "token", "crn", "instanceCrn"];
@@ -194,7 +194,7 @@ async function callTool(name, args, req) {
       throw new Error("Do not send IBM credentials as tool arguments. Send them as X-IBM-API-Key and X-IBM-CRN request headers.");
     }
     const headers = { "Content-Type": "application/json" };
-    for (const h of ["x-ibm-api-key", "x-ibm-crn"]) if (req.headers[h]) headers[h] = req.headers[h];
+    for (const h of ["x-ibm-api-key", "x-ibm-crn", "x-nexus-owner-key"]) if (req.headers[h]) headers[h] = req.headers[h];
     const fields = Object.fromEntries(QUANTUM_ARGS[name].filter((k) => args[k] !== undefined).map((k) => [k, args[k]]));
     const res = await fetch(`${origin}/api/quantum`, {
       method: "POST",

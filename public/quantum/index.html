@@ -37,6 +37,24 @@
   .drop{border:1px dashed var(--line);border-radius:12px;padding:12px;margin:8px 0;background:#0b0f14}
   .drop.over{border-color:var(--accent)}
   .drop input{margin-top:8px}
+  #live-steps{list-style:none;margin:14px 0;padding:0;display:grid;gap:6px}
+  #live-steps li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:10px;align-items:baseline;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;color:var(--muted)}
+  #live-steps li b{font-weight:600}
+  #live-steps li span{font-size:13px;overflow-wrap:anywhere}
+  #live-steps li[data-state=busy]{border-color:var(--warn);color:var(--text)}
+  #live-steps li[data-state=busy] span{color:var(--warn)}
+  #live-steps li[data-state=done]{border-color:#2a6b55;color:var(--text)}
+  #live-steps li[data-state=done] span{color:var(--accent)}
+  #live-steps li[data-state=failed]{border-color:#c9665f}
+  #live h3{font-size:14px;margin:14px 0 6px}
+  #live table{width:100%;border-collapse:collapse;font-size:13px}
+  #live th,#live td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  #live th{color:var(--muted);font-weight:500}
+  #live .good{color:var(--accent)} #live .bad,#live-error{color:#f09a92}
+  #live blockquote{margin:0;padding:12px 14px;background:#0b0f14;border:1px solid var(--line);border-radius:8px;font-size:15px;line-height:1.5;white-space:pre-wrap}
+  #live svg{display:block;width:100%;height:auto}
+  #live .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+  #live button:disabled{opacity:.5;cursor:wait}
 </style>
 </head>
 <body>
@@ -49,6 +67,27 @@
   </div>
 </header>
 <main>
+  <section class="card" style="grid-column:1/-1" id="live">
+    <h2>Nexus live experiment on IBM Quantum</h2>
+    <p class="muted">Nexus builds the circuits, sends them to a real IBM machine, waits, scores the counts with rules set beforehand, and QAI2 reads the result. This uses your IBM time.</p>
+    <div class="fields">
+      <div><label for="live-level">Experiment</label><select id="live-level"><option value="caffeine">Caffeine and light</option><option value="standard">Entanglement test</option><option value="advanced">Teleportation and Mermin</option></select></div>
+      <div><label for="live-message">QSAM message</label><input id="live-message" maxlength="4" value="CAFF"/></div>
+      <div><label for="live-shots">Shots per circuit</label><select id="live-shots"><option>1024</option><option selected>2048</option><option>4096</option></select></div>
+    </div>
+    <div class="row"><button type="button" id="live-run">Run on IBM</button></div>
+    <ol id="live-steps"></ol>
+    <p id="live-error" role="alert"></p>
+    <div id="live-chart"></div>
+    <div id="live-table"></div>
+    <div id="live-read" aria-live="polite"></div>
+    <details><summary class="muted">Open a saved job, or use the key stored on the server</summary>
+      <label for="live-job">Job ID</label><input id="live-job"/>
+      <div class="row"><button type="button" class="secondary" id="live-open">Open this job</button></div>
+      <label for="live-owner">Nexus owner key</label><input id="live-owner" type="password" autocomplete="off"/>
+      <p class="muted">To use your own IBM key instead, enter it in the IBM Quantum Runtime box on this page.</p>
+    </details>
+  </section>
   <section class="card">
     <h2>Local Codex engine (no IBM key required)</h2>
     <p class="muted">θᵢ = bitᵢ × π/2 + grav × π/8 · Encode text/tokens to qbits, OpenQASM, fingerprints. IBM Runtime is optional below.</p>
@@ -1103,5 +1142,6 @@ function run() {
 $("cn-run").addEventListener("click", run);
 run();
 </script>
+<script type="module" src="./live-experiment.js"></script>
 </body>
 </html>

@@ -8,6 +8,8 @@ import {
   qsamOffset,
   scoreExperiment,
 } from "../api/_lib/quantum-experiment.mjs";
+import { buildAdvanced, chooseAdvanced, scoreAdvanced } from "../api/_lib/quantum-experiment-advanced.mjs";
+import { MODEL, buildCaffeine, chooseCaffeine, scoreCaffeine } from "../api/_lib/quantum-experiment-caffeine.mjs";
 
 function rng(seed) {
   let a = seed;
@@ -174,4 +176,76 @@ test("start and result talk to IBM and find the instance from the key", async (t
   assert.equal(done.qsam_scaled.text, "Q");
   assert.equal(done.chsh.pass, true);
   assert.equal(done.ghz.pass, true);
+});
+
+test("advanced experiment: ideal hardware passes, noise fails", () => {
+  const bits = messageBits("13CH");
+  const q = chooseAdvanced({ coupling_map: line }, calibrated, bits.length);
+  assert.equal(q.line.length, 12);
+  const random = rng(5);
+  const ideal = scoreAdvanced(
+    buildAdvanced({ bits, ...q }).map((c) => simulate(c, 1024, random)),
+    bits,
+  );
+  assert.equal(ideal.qsam_scaled.text, "13CH");
+  assert.equal(ideal.mermin.M, 4);
+  assert.ok(ideal.ghz.fidelity_at_least > 0.99);
+  assert.deepEqual(new Set(Object.values(ideal.teleportation.by_state)), new Set([1]));
+  const noise = [32, 3, 3, 3, 3, 12, 12, 3, 3, 3, 3, 3, 3].map((w) => ({
+    data: { c: { samples: Array.from({ length: 1024 }, () => "0x" + Math.floor(random() * 2 ** w).toString(16)) } },
+  }));
+  const bad = scoreAdvanced(noise, bits);
+  for (const k of ["mermin", "ghz", "teleportation"]) assert.equal(bad[k].pass, false);
+});
+
+test("the stored IBM key works only with the owner key", async (t) => {
+  const names = ["IBM_QUANTUM_API_KEY", "IBM_QUANTUM_CRN", "NEXUS_OWNER_KEY"];
+  const saved = names.map((k) => process.env[k]);
+  t.after(() => names.forEach((k, i) => (saved[i] === undefined ? delete process.env[k] : (process.env[k] = saved[i]))));
+  process.env.IBM_QUANTUM_API_KEY = "stored-key";
+  process.env.IBM_QUANTUM_CRN = "stored-crn";
+  const network = t.mock.method(globalThis, "fetch", async (url) =>
+    Response.json(String(url).includes("iam.cloud") ? { access_token: "t" } : { devices: [] }),
+  );
+  const call = async (headers) => {
+    const res = { setHeader() {}, end() {} };
+    await quantum({ method: "POST", url: "/api/quantum", headers, body: { op: "backends" } }, res);
+    return res.statusCode;
+  };
+  const owner = "o".repeat(40);
+  delete process.env.NEXUS_OWNER_KEY;
+  assert.equal(await call({}), 401);
+  assert.equal(await call({ "x-nexus-owner-key": owner }), 401);
+  process.env.NEXUS_OWNER_KEY = owner;
+  assert.equal(await call({}), 401);
+  assert.equal(await call({ "x-nexus-owner-key": "wrong" }), 401);
+  assert.equal(network.mock.callCount(), 0);
+  assert.equal(await call({ "x-nexus-owner-key": owner }), 200);
+});
+
+test("caffeine experiment: ideal hardware matches the exact chemistry, readout error is corrected, noise fails", () => {
+  const bits = messageBits("CAFF");
+  const q = chooseCaffeine({ coupling_map: line }, calibrated, bits.length);
+  assert.equal(q.pair.length, 2);
+  const random = rng(9);
+  const clean = buildCaffeine({ bits, ...q }).map((c) => simulate(c, 4096, random));
+  const flipped = clean.map((r) => ({
+    data: { c: { samples: r.data.c.samples.map((v) => {
+      let x = BigInt(v);
+      for (let i = 0; i < r.data.c.num_bits; i++) if (random() < 0.03) x ^= 1n << BigInt(i);
+      return "0x" + x.toString(16);
+    }) } },
+  }));
+  for (const results of [clean, flipped]) {
+    const s = scoreCaffeine(results, bits);
+    assert.equal(s.qsam_scaled.text, "CAFF");
+    assert.ok(Math.abs(s.ground_state.measured_hartree - MODEL.ground) < 5 * s.ground_state.standard_error);
+    for (const k of ["triplet", "singlet", "splitting", "entanglement"]) assert.equal(s[k].pass, true, k);
+  }
+  const noise = [32, ...Array(32).fill(2)].map((w) => ({
+    data: { c: { samples: Array.from({ length: 1024 }, () => "0x" + Math.floor(random() * 2 ** w).toString(16)) } },
+  }));
+  const bad = scoreCaffeine([...noise, ...clean.slice(33)], bits);
+  for (const k of ["triplet", "singlet", "entanglement"]) assert.equal(bad[k].pass, false, k);
+  assert.throws(() => scoreCaffeine(clean.slice(1), bits));
 });

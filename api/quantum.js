@@ -16,7 +16,7 @@
  * Auth (in order of preference):
  *   1. Body: { apiKey, crn }
  *   2. Headers: X-IBM-API-Key, X-IBM-CRN
- *   3. Env: IBM_QUANTUM_API_KEY, IBM_QUANTUM_CRN
+ *   3. Env: IBM_QUANTUM_API_KEY, IBM_QUANTUM_CRN — only with the owner header X-Nexus-Owner-Key
  *
  * Never logs the raw API key. Bearer tokens are short-lived (~1h).
  */
@@ -26,15 +26,23 @@ import { runQudit } from "./_lib/qudit.mjs";
 import {
   bitsFromTags, buildExperiment, chooseQubits, experimentTags, messageBits, scoreExperiment,
 } from "./_lib/quantum-experiment.mjs";
+import { ADVANCED_TAG, buildAdvanced, chooseAdvanced, scoreAdvanced } from "./_lib/quantum-experiment-advanced.mjs";
+import { CAFFEINE_TAG, buildCaffeine, chooseCaffeine, scoreCaffeine } from "./_lib/quantum-experiment-caffeine.mjs";
+import { ownerApproved } from "./_lib/owner.mjs";
 
 const IAM_URL = "https://iam.cloud.ibm.com/identity/token";
 const Q_BASE = (process.env.IBM_QUANTUM_BASE || "https://quantum.cloud.ibm.com/api/v1").replace(/\/$/, "");
+const LEVELS = {
+  standard: { tag: undefined, choose: chooseQubits, build: buildExperiment, score: scoreExperiment },
+  advanced: { tag: ADVANCED_TAG, choose: chooseAdvanced, build: buildAdvanced, score: scoreAdvanced },
+  caffeine: { tag: CAFFEINE_TAG, choose: chooseCaffeine, build: buildCaffeine, score: scoreCaffeine },
+};
 const API_VERSION = process.env.IBM_API_VERSION || "2026-04-15";
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-IBM-API-Key,X-IBM-CRN,X-Person-Code");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-IBM-API-Key,X-IBM-CRN,X-Nexus-Owner-Key,X-Person-Code");
 }
 
 function send(res, status, data) {
@@ -45,17 +53,19 @@ function send(res, status, data) {
 }
 
 function pickCreds(req, body) {
+  // The stored key belongs to the owner. Everyone else brings their own.
+  const stored = ownerApproved(req) ? process.env : {};
   const apiKey =
     body.apiKey ||
     body.token ||
     req.headers["x-ibm-api-key"] ||
-    process.env.IBM_QUANTUM_API_KEY ||
+    stored.IBM_QUANTUM_API_KEY ||
     "";
   const crn =
     body.crn ||
     body.instanceCrn ||
     req.headers["x-ibm-crn"] ||
-    process.env.IBM_QUANTUM_CRN ||
+    stored.IBM_QUANTUM_CRN ||
     "";
   return { apiKey: String(apiKey).trim(), crn: String(crn).trim() };
 }
@@ -160,6 +170,9 @@ async function pickBackend(bearer, crn, wanted) {
 }
 
 async function startExperiment(bearer, crn, opts) {
+  const level = String(opts.level || "standard");
+  if (!Object.hasOwn(LEVELS, level)) throw new RangeError("level must be standard, advanced or caffeine");
+  const plan = LEVELS[level];
   const bits = messageBits(opts.message);
   const shots = Number(opts.shots ?? 4096);
   if (!Number.isInteger(shots) || shots < 256 || shots > 4096) throw new RangeError("shots must be 256 to 4096");
@@ -169,15 +182,15 @@ async function startExperiment(bearer, crn, opts) {
     getJson(`${base}/configuration`, bearer, crn, "configuration"),
     getJson(`${base}/properties`, bearer, crn, "properties").catch(() => null),
   ]);
-  const qubits = chooseQubits(configuration, properties, bits.length);
-  const circuits = buildExperiment({ bits, ...qubits });
+  const qubits = plan.choose(configuration, properties, bits.length);
+  const circuits = plan.build({ bits, ...qubits });
   const job = await postJob(bearer, crn, {
     program_id: "sampler",
     backend,
-    tags: experimentTags(bits),
+    tags: experimentTags(bits, plan.tag),
     params: { pubs: circuits.map((c) => [c, null, shots]), options: {}, version: 2, support_qiskit: false },
   });
-  return { ok: true, jobId: job.id, backend, shots_per_circuit: shots, circuits: circuits.length, sent_bits: bits, ...qubits };
+  return { ok: true, jobId: job.id, level, backend, calibrated: Boolean(properties), shots_per_circuit: shots, circuits: circuits.length, sent_bits: bits, ...qubits };
 }
 
 async function experimentResult(bearer, crn, jobId) {
@@ -188,8 +201,9 @@ async function experimentResult(bearer, crn, jobId) {
   const bits = bitsFromTags(job.tags);
   if (!bits) throw new Error("This job is not a Nexus experiment");
   if (!/^completed$/i.test(status)) return { ok: true, jobId, backend: job.backend, status, reason: job.state?.reason || undefined };
+  const plan = Object.values(LEVELS).find((l) => l.tag && job.tags.includes(l.tag)) || LEVELS.standard;
   const data = await getJson(`${path}/results`, bearer, crn, "result");
-  return { ok: true, jobId, backend: job.backend, status, usage: job.usage, ...scoreExperiment(data.results, bits) };
+  return { ok: true, jobId, backend: job.backend, status, usage: job.usage, ...plan.score(data.results, bits) };
 }
 
 async function postJob(bearer, crn, body) {
@@ -298,14 +312,14 @@ export default async function handler(req, res) {
         ok: true,
         expires_in: tok.expires_in,
         token_type: tok.token_type,
-        hint: "Bearer obtained. Pass apiKey on each call or set IBM_QUANTUM_API_KEY on the server.",
+        hint: "Bearer obtained. Send X-IBM-API-Key on each call.",
       });
     }
 
     if (!apiKey) {
       return send(res, 401, {
         ok: false,
-        error: "IBM Quantum API key required (body.apiKey, X-IBM-API-Key, or IBM_QUANTUM_API_KEY env)",
+        error: "IBM Quantum API key required. Send X-IBM-API-Key, or X-Nexus-Owner-Key to use the key stored on the server.",
       });
     }
 
