@@ -1,5 +1,5 @@
 import { publicHealth, redactPublic } from "./_lib/public-surface.mjs";
-import { evolutionRecallStats } from "./_lib/evolution-recall.mjs";
+import { evolutionRecallStats, refreshEvolutionCardsFromStore } from "./_lib/evolution-recall.mjs";
 import { codexRecallStats, refreshCodexFromWordPress, scheduleCodexSync } from "./_lib/codex-recall.mjs";
 import { breakerTelemetry, getBreaker } from "./_lib/circuit-breaker.mjs";
 import { MIN_NEGENTROPY } from "./_lib/negentropy-router.mjs";
@@ -54,6 +54,14 @@ export default async function handler(_req, res) {
     } catch {
       /* bundled cards remain available */
     }
+  }
+  try {
+    await Promise.race([
+      refreshEvolutionCardsFromStore(),
+      new Promise((resolve) => setTimeout(resolve, 800)),
+    ]);
+  } catch {
+    /* bundled cards remain available */
   }
   res.status(200).json({ ...publicHealth(process.env), runtime: runtimeTelemetry() });
 }

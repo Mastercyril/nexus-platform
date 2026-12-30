@@ -211,11 +211,25 @@ export function loadEvolutionCards() {
 }
 
 /** Merge any card files present on disk (best effort, e.g. future generations). */
+let storedRaw = [];
+
 export async function refreshEvolutionCardsFromDisk() {
   const disk = await diskRaw();
   const base = loadEvolutionCards();
-  if (disk) cache = buildCache([...bundledRaw(), ...disk], base.weights);
+  if (disk || storedRaw.length) cache = buildCache([...bundledRaw(), ...(disk || []), ...storedRaw], base.weights);
   return cache;
+}
+
+/** Add durable evolution cards without dropping bundled or disk cards. */
+export async function refreshEvolutionCardsFromStore() {
+  try {
+    const { listEvolutionCards } = await import("./durable-features.mjs");
+    const cards = await listEvolutionCards();
+    if (Array.isArray(cards) && cards.length) storedRaw = [["durable", cards]];
+  } catch {
+    /* keep bundled cards */
+  }
+  return refreshEvolutionCardsFromDisk();
 }
 
 /** Test helper: rebuild the cache, optionally with custom card sets / weights. */
