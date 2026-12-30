@@ -194,7 +194,7 @@ async function callTool(name, args, req) {
       throw new Error("Do not send IBM credentials as tool arguments. Send them as X-IBM-API-Key and X-IBM-CRN request headers.");
     }
     const headers = { "Content-Type": "application/json" };
-    for (const h of ["x-ibm-api-key", "x-ibm-crn", "x-nexus-owner-key"]) if (req.headers[h]) headers[h] = req.headers[h];
+    for (const h of ["x-ibm-api-key", "x-ibm-crn", "x-nexus-owner-key", "authorization"]) if (req.headers[h]) headers[h] = req.headers[h];
     const fields = Object.fromEntries(QUANTUM_ARGS[name].filter((k) => args[k] !== undefined).map((k) => [k, args[k]]));
     const res = await fetch(`${origin}/api/quantum`, {
       method: "POST",
