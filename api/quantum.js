@@ -28,7 +28,7 @@ import {
 } from "./_lib/quantum-experiment.mjs";
 import { ADVANCED_TAG, buildAdvanced, chooseAdvanced, scoreAdvanced } from "./_lib/quantum-experiment-advanced.mjs";
 import { CAFFEINE_TAG, buildCaffeine, chooseCaffeine, scoreCaffeine } from "./_lib/quantum-experiment-caffeine.mjs";
-import { ownerApproved } from "./_lib/owner.mjs";
+import { ownerApproved, ownerProblem } from "./_lib/owner.mjs";
 
 const IAM_URL = "https://iam.cloud.ibm.com/identity/token";
 const Q_BASE = (process.env.IBM_QUANTUM_BASE || "https://quantum.cloud.ibm.com/api/v1").replace(/\/$/, "");
@@ -319,7 +319,7 @@ export default async function handler(req, res) {
     if (!apiKey) {
       return send(res, 401, {
         ok: false,
-        error: "IBM Quantum API key required. Send X-IBM-API-Key, or X-Nexus-Owner-Key to use the key stored on the server.",
+        error: ownerProblem(req) || "IBM Quantum API key required. Send X-IBM-API-Key, or X-Nexus-Owner-Key to use the key stored on the server.",
       });
     }
 

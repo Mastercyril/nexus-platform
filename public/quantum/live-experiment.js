@@ -114,8 +114,9 @@ function rows(s) {
 async function readIt(s, list) {
   const facts = list.map(([a, b, c, p]) => `- ${a}: ${b}; ${c}; ${p == null ? "information only" : p ? "PASS" : "MISS"}`).join("\n");
   const message = `You ran a real experiment on ${s.backend}, an IBM quantum computer. Job ${s.jobId}. Topic: ${NAMES[s.experiment] || NAMES.standard}.\nMeasured results:\n${facts}\nLimits: ${s.limits.join("; ")}.\nIn four short sentences, tell Joseph what you ran, what came back, what it means, and one limit. Use only these numbers. Do not claim a speedup or a medical result.`;
-  let answer = await ask(message);
-  if (!answer) answer = await ask(message);
+  // Waking QAI2 can take over a minute, longer than one request may last.
+  let answer = null;
+  for (let i = 0; i < 4 && !answer; i++) answer = await ask(message);
   if (!answer) throw new Error("QAI2 did not answer. The measured result above is still valid.");
   return answer;
 }

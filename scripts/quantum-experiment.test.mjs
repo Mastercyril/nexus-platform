@@ -221,6 +221,10 @@ test("the stored IBM key works only with the owner key", async (t) => {
   assert.equal(await call({ "x-nexus-owner-key": "wrong" }), 401);
   assert.equal(network.mock.callCount(), 0);
   assert.equal(await call({ "x-nexus-owner-key": owner }), 200);
+  process.env.NEXUS_OWNER_KEY = owner + "\n";
+  assert.equal(await call({ "x-nexus-owner-key": owner }), 200);
+  process.env.NEXUS_OWNER_KEY = "short";
+  assert.equal(await call({ "x-nexus-owner-key": "short" }), 401);
 });
 
 test("caffeine experiment: ideal hardware matches the exact chemistry, readout error is corrected, noise fails", () => {
