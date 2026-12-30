@@ -3,6 +3,7 @@
  */
 import { handlePrivateRecord } from "./_lib/memory-api.mjs";
 import { blobStore } from "./_lib/private-store.mjs";
+import { recordEvolutionAudit } from "./_lib/durable-features.mjs";
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -18,6 +19,13 @@ export default async function handler(req, res) {
   const secret = String(req.headers["x-nexus-secret"] || "");
   try {
     const result = await handlePrivateRecord(req.method, code, secret, body, blobStore(), "evolve");
+    if (req.method === "POST" && result.status === 200 && result.body?.saved) {
+      try {
+        await recordEvolutionAudit("evolve bank updated", { saved: true, count: result.body.count ?? null });
+      } catch {
+        /* audit must not change the evolve response */
+      }
+    }
     return res.status(result.status).json(result.body);
   } catch {
     return res.status(500).json({ ok: false });
