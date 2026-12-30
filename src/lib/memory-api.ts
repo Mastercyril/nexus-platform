@@ -117,6 +117,11 @@ function applyAction(record: PrivateRecord, body: PrivateBody, kind: "memory" | 
     if (Array.isArray(body.data.entries)) record.entries = body.data.entries.slice(-400);
     if (Array.isArray(body.data.episodes)) record.episodes = body.data.episodes.slice(-200);
   } else if (action === "clear") {
+    delete record.threads;
+    delete record.policy;
+    delete record.factMeta;
+    record.evolve = [];
+    record.qlinkNotes = [];
     record.facts = [];
     record.entries = [];
     record.episodes = [];

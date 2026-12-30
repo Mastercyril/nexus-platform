@@ -31,6 +31,7 @@ let identityGetter: () => Identity | null = () => null;
 const ttsCache = new Map<string, ArrayBuffer>();
 let audioCtx: AudioContext | null = null;
 let activeSource: AudioBufferSourceNode | null = null;
+let speechGeneration = 0;
 let mouthTarget: { shape: MouthShape; weight: number } = { shape: "closed", weight: 0 };
 
 export function setQVoicePreference(name: string) {
@@ -38,6 +39,7 @@ export function setQVoicePreference(name: string) {
 }
 
 export function setQSpokenVoice(next: "joseph" | "fast") {
+  if (spokenVoice() !== next) stopQ();
   setSpokenVoice(next);
 }
 
@@ -167,26 +169,30 @@ function browserSpeak(line: string): Promise<void> {
 export function speakAsQ(text: string): Promise<void> {
   const chunks = speechChunks(text);
   if (!chunks.length) return Promise.resolve();
+  const generation = ++speechGeneration;
   stopListening();
   setQSpeaking(true);
   return (async () => {
     let ttsOk = true;
     const wantJoseph = spokenVoice() === "joseph";
-    let josephMisses = 0;
     try {
       for (const chunk of chunks) {
-        // Stay in Joseph's voice. One slow line does not switch the whole reply.
-        if (wantJoseph && josephMisses < 2) {
+        if (generation !== speechGeneration) return;
+        if (wantJoseph) {
           try {
-            await playBuffer(await josephLine(chunk));
-            josephMisses = 0;
+            const line = await josephLine(chunk);
+            if (generation !== speechGeneration) return;
+            await playBuffer(line);
             continue;
           } catch {
-            josephMisses += 1;
+            if (generation !== speechGeneration) return;
+            window.dispatchEvent(new Event("nexus:joseph-unavailable"));
+            return;
           }
         }
         if (ttsOk) {
           const audio = await fetchTts(chunk);
+          if (generation !== speechGeneration) return;
           if (audio) {
             try {
               await playBuffer(audio);
@@ -199,13 +205,16 @@ export function speakAsQ(text: string): Promise<void> {
         await browserSpeak(chunk);
       }
     } finally {
-      setQSpeaking(false);
-      mouthTarget = { shape: "closed", weight: 0 };
+      if (generation === speechGeneration) {
+        setQSpeaking(false);
+        mouthTarget = { shape: "closed", weight: 0 };
+      }
     }
   })();
 }
 
 export function stopQ() {
+  speechGeneration++;
   try {
     activeSource?.stop();
   } catch {

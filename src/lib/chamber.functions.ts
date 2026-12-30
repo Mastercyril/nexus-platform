@@ -89,7 +89,7 @@ export const askChamber = createServerFn({ method: "POST" })
           })
         : [],
       mode,
-      qlink: input?.qlink !== false,
+      qlink: input?.qlink === true,
       nexusCode: typeof input?.nexusCode === "string" ? input.nexusCode.slice(0, 80) : "",
       nexusSecret: typeof input?.nexusSecret === "string" ? input.nexusSecret.slice(0, 128) : "",
     };

@@ -20,6 +20,7 @@
  */
 
 import { readQuantumFile } from "./_lib/quantum-read.mjs";
+import { runQudit } from "./_lib/qudit.mjs";
 
 const IAM_URL = "https://iam.cloud.ibm.com/identity/token";
 const Q_BASE = (process.env.IBM_QUANTUM_BASE || "https://quantum.cloud.ibm.com/api/v1").replace(/\/$/, "");
@@ -211,6 +212,14 @@ export default async function handler(req, res) {
   const op = (body.op || url.searchParams.get("op") || "backends").toLowerCase();
 
   try {
+    if (op === "qudit") {
+      if (req.method !== "POST") return send(res,405,{ok:false,error:"POST required"});
+      try {
+        return send(res,200,{ok:true,...runQudit(body)});
+      } catch (error) {
+        return send(res,400,{ok:false,error:error instanceof RangeError ? error.message : "Invalid qudit input"});
+      }
+    }
     if (op === "read") {
       return send(res, 200, await readQuantumFile(body));
     }

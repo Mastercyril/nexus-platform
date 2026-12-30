@@ -46,7 +46,7 @@ async function upload(lane, origin, signal) {
 }
 
 function completeUrl(sse) {
-  for (const block of sse.split("\n\n")) {
+  for (const block of sse.replace(/\r\n/g, "\n").split("\n\n")) {
     if (block.includes("event: error")) throw new Error("voice busy");
     if (!block.includes("event: complete")) continue;
     const line = block.split("\n").find((r) => r.startsWith("data:"));
@@ -71,10 +71,12 @@ async function once(lane, line, origin, signal) {
   if (!start.ok || !started.event_id) throw new Error("voice start");
   const stream = await fetch(`${lane.base}/gradio_api/call/${lane.endpoint}/${started.event_id}`, { headers: auth(), signal });
   const url = completeUrl(await stream.text());
+  if (new URL(url).origin !== lane.base) throw new Error("voice origin");
   const audio = await fetch(url, { headers: auth(), signal });
   if (!audio.ok) throw new Error("voice fetch");
   const bytes = Buffer.from(await audio.arrayBuffer());
-  if (bytes.length < 44) throw new Error("voice empty");
+  if (bytes.length <= 44 || bytes.toString("ascii",0,4) !== "RIFF" ||
+      bytes.toString("ascii",8,12) !== "WAVE") throw new Error("voice format");
   return bytes;
 }
 
@@ -83,9 +85,10 @@ export async function josephVoice(text, origin, timeoutMs = 40000) {
   if (!line) throw new Error("empty");
   const signal = AbortSignal.timeout(timeoutMs);
   let lastErr = new Error("voice busy");
-  for (const lane of LANES) {
+  for (const [i,lane] of LANES.entries()) {
     try {
-      return await once(lane, line, origin, signal);
+      const deadline = i === 0 ? AbortSignal.any([signal, AbortSignal.timeout(Math.ceil(timeoutMs * 0.55))]) : signal;
+      return await once(lane, line, origin, deadline);
     } catch (err) {
       uploaded.delete(lane.base);
       lastErr = err;

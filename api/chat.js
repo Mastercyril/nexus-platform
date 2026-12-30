@@ -1,6 +1,6 @@
 /**
  * Vercel Serverless Function: /api/chat
- * QAI2 gets about 20s, then Gemini races it. The handler stays under 55s.
+ * Only start the backup after QAI2 failure or an aborted primary deadline.
  * Gemini walks an ordered model list and skips retired or busy models.
  */
 
@@ -14,6 +14,7 @@ import {
 } from "../lib/gemini-models.js";
 import { recallGraphFor, memoryPreamble, learnFrom } from "./_lib/recall.mjs";
 import { chooseRoute } from "./_lib/negentropy-router.mjs";
+import { escort, grade } from "./_lib/evolution.mjs";
 import { qgenesisRoute, qgenesisPreamble, auditReply } from "./_lib/qgenesis-skills.mjs";
 import { searchKnowledge, knowledgePreamble } from "./_lib/knowledge.mjs";
 import { noteGap } from "./_lib/gaps.mjs";
@@ -24,6 +25,7 @@ import { encodePromptContext } from "./_lib/bit-encode.mjs";
 import { qlangTool } from "./_lib/qlang/index.mjs";
 import * as selfEdit from "./_lib/self-edit.mjs";
 import { checkClaims } from "./_lib/claim-check.mjs";
+import { checkedArithmetic } from "./_lib/arithmetic.mjs";
 import { getBreaker } from "./_lib/circuit-breaker.mjs";
 import { isCasualChatPrompt, REPLY_STYLE_RULE, SAFETY_INVARIANT_RULE } from "./_lib/reply-style.mjs";
 
@@ -32,7 +34,7 @@ const CHAT_VERSION = "21.3.0";
 const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const RACE_MS = 52000;
-const HEAD_MS = 20000;
+const PRIMARY_MS = 35000;
 const QAI2_DEFAULT = "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run";
 
 export const config = { maxDuration: 60 };
@@ -160,23 +162,6 @@ function linkSignals(signals) {
   return child;
 }
 
-function firstSuccess(racers) {
-  return new Promise((resolve, reject) => {
-    let left = racers.length;
-    const errors = [];
-    if (!left) {
-      reject(new Error("No attempts"));
-      return;
-    }
-    for (const racer of racers) {
-      Promise.resolve(racer).then(resolve, (err) => {
-        errors.push(err instanceof Error ? err.message : String(err));
-        left -= 1;
-        if (left === 0) reject(new Error(errors.filter(Boolean).slice(-2).join("; ") || "did not answer"));
-      });
-    }
-  });
-}
 
 function extractQai2Reply(data) {
   const reply = data?.reply || data?.message?.content || data?.choices?.[0]?.message?.content;
@@ -207,46 +192,16 @@ async function callPrimary(prompt, history, model, signal, sysExtra = "") {
       { url: `${base}/api/chat`, body: { prompt, history, backend: "qai2" } },
     );
   }
-  const controllers = attempts.map(() => new AbortController());
-  const stop = () => controllers.forEach((c) => c.abort());
-  if (signal) {
-    if (signal.aborted) stop();
-    else signal.addEventListener("abort", stop, { once: true });
+  for (const attempt of attempts) {
+    signal.throwIfAborted();
+    try {
+      const resp = await fetch(attempt.url, {method:"POST",headers,signal,body:JSON.stringify(attempt.body)});
+      if (!resp.ok) continue;
+      const reply = extractQai2Reply(await resp.json());
+      if (reply) return {reply,engine:"qai2-v21",model,fallback_used:false,version:CHAT_VERSION};
+    } catch { signal.throwIfAborted(); }
   }
-  try {
-    return await firstSuccess(
-      attempts.map(async (attempt, index) => {
-        const resp = await fetch(attempt.url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(attempt.body),
-          signal: controllers[index].signal,
-        });
-        const raw = await resp.text();
-        let data = {};
-        try {
-          data = raw ? JSON.parse(raw) : {};
-        } catch {
-          data = {};
-        }
-        if (!resp.ok) throw new Error(resp.status === 404 ? "QAI2 path is not on that host" : readableUpstreamError(resp.status, "QAI2"));
-        const reply = extractQai2Reply(data);
-        if (!reply) throw new Error("QAI2 returned an empty reply");
-        controllers.forEach((c, j) => {
-          if (j !== index) c.abort();
-        });
-        return {
-          reply,
-          engine: "qai2-v21",
-          model,
-          fallback_used: false,
-          version: CHAT_VERSION,
-        };
-      }),
-    );
-  } finally {
-    signal?.removeEventListener("abort", stop);
-  }
+  throw new Error("QAI2 did not answer");
 }
 
 async function callGeminiFallback(prompt, history, signal, sysExtra = "") {
@@ -419,6 +374,9 @@ async function callMultimodal(prompt, history, media, sysExtra = "") {
 }
 
 async function handleQLink(req, res) {
+  if (process.env.QLINK_EXTERNAL_REVIEW !== "1") {
+    return res.status(200).json({ok:true,skipped:true,consulted:false,text:String(req.body?.draft || "")});
+  }
   if (req.method !== "POST") return res.status(401).json({ ok: false });
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
   const code = String(req.headers["x-nexus-code"] || "");
@@ -481,6 +439,7 @@ async function handleQLinkMesh(req, res) {
     const { qlinkInterconnect } = await import("./_lib/qlink-mesh.mjs");
     const out = await qlinkInterconnect(prompt, {
       models: Array.isArray(body.models) ? body.models : undefined,
+      identity: body.memory === false ? undefined : {code:req.headers["x-nexus-code"],secret:req.headers["x-nexus-secret"]},
       synthesize: body.synthesize !== false,
     });
     return res.status(out.ok ? 200 : 503).json(out);
@@ -574,9 +533,6 @@ export default async function handler(req, res) {
   if (mm?.multimodal) {
     if (mm.error) return res.status(400).json({ error: mm.error, multimodal: true });
     const mmPrompt = mm.prompt || "";
-    const mmCode = String(req.headers["x-nexus-code"] || "");
-    const mmSecret = String(req.headers["x-nexus-secret"] || "");
-    const mmIdentity = Boolean(mmCode && mmSecret);
     const route = qgenesisRoute(mmPrompt || "attachment");
     const qgMeta = { entity: route.entity, job: route.job, skills: route.skills, phaseMean: route.phaseMean };
     let knowledge = "";
@@ -585,29 +541,10 @@ export default async function handler(req, res) {
     } catch {
       knowledge = "";
     }
-    let visitor = "";
-    if (mmIdentity && mmPrompt) {
-      try {
-        const graph = await recallGraphFor(mmCode, mmSecret, mmPrompt);
-        visitor = memoryPreamble(graph.facts, graph.linkedThreads, {
-          uncertain: graph.uncertain,
-          negentropy: graph.negentropy,
-        });
-      } catch {
-        visitor = "";
-      }
-    }
     const errors = [];
     try {
-      const out = await callMultimodal(mmPrompt, mm.history, mm.media, qgenesisPreamble(route) + knowledge + visitor);
+      const out = await callMultimodal(mmPrompt, mm.history, mm.media, qgenesisPreamble(route) + knowledge);
       const audit = auditReply(out.reply || "");
-      if (mmIdentity && mmPrompt) {
-        try {
-          await learnFrom(mmCode, mmSecret, mmPrompt, { ...out, qgenesis: qgMeta });
-        } catch {
-          /* memory is best effort */
-        }
-      }
       const mediaRoute = chooseRoute([1], { hasMedia: true });
       return res.status(200).json({
         ...out,
@@ -616,7 +553,7 @@ export default async function handler(req, res) {
         qgenesis: qgMeta,
         audit,
         errors,
-        memory: mmIdentity,
+        memory: false,
         memory_route: mediaRoute,
       });
     } catch (err) {
@@ -657,7 +594,7 @@ export default async function handler(req, res) {
   const model = pickChatModel(body);
   const nxCode = String(req.headers["x-nexus-code"] || "");
   const nxSecret = String(req.headers["x-nexus-secret"] || "");
-  const hasIdentity = Boolean(nxCode && nxSecret);
+  const hasIdentity = body.memory !== false && Boolean(nxCode && nxSecret);
   // Two separate sources, kept apart: shared published knowledge (same for everyone, read-only)
   // and this visitor's own private memory (only with a valid code and secret).
   let knowledge = "";
@@ -678,7 +615,8 @@ export default async function handler(req, res) {
     negentropy: graph.negentropy,
   }) : "";
   const casual = isCasualChatPrompt(prompt);
-  const sysExtra = (casual ? "" : qgenesisPreamble(route)) + knowledge + visitor;
+  const plan = escort(prompt, graph.policy);
+  const sysExtra = (casual ? "" : qgenesisPreamble(route) + "\n" + plan.hint) + knowledge;
   // Topic-triggered selective evolution recall: only strongly relevant cards are added.
   await diskRefresh;
   scheduleCodexSync();
@@ -688,98 +626,35 @@ export default async function handler(req, res) {
   const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "") + (codex.triggered ? codex.block : "") + (encoded.triggered ? encoded.block : "");
   body.__prompt = prompt;
 
-  const budget = linkSignals([AbortSignal.timeout(RACE_MS)]);
+  const budget = AbortSignal.timeout(RACE_MS);
+  const deadline = body.fallback === false ? budget : AbortSignal.any([budget, AbortSignal.timeout(PRIMARY_MS)]);
   const errors = [];
-  // Circuit breaker: an open primary circuit skips immediately instead of waiting on a dead upstream.
-  let primarySkipped = false;
-  let primary;
-  if (!primaryBreaker.allow()) {
-    primarySkipped = true;
-    errors.push("qai2: skipped while primary circuit is open");
-    // Never settles: nothing is requested from the primary, and no rejection can leak.
-    primary = new Promise(() => {});
-  } else {
-    const t0 = Date.now();
-    primary = callPrimary(prompt, history, model, budget.signal, sysWithRecall).then(
-      (value) => {
-        primaryBreaker.recordSuccess(Date.now() - t0);
-        return value;
-      },
-      (err) => {
-        // A budget abort after the backup already won is not the primary's fault.
-        if (!budget.signal.aborted) primaryBreaker.recordFailure(Date.now() - t0, Date.now() - t0 >= HEAD_MS);
-        throw err;
-      },
-    );
-  }
-  primary = primary.catch((err) => {
-    if (!primarySkipped) errors.push(`qai2: ${err instanceof Error ? err.message : "request failed"}`);
-    throw err;
-  });
-
-  let primaryFailed = primarySkipped;
-  let headTimer;
-  const early = primarySkipped
-    ? { kind: "fail" }
-    : await Promise.race([
-        primary.then((value) => ({ kind: "qai", value })).catch(() => {
-          primaryFailed = true;
-          return { kind: "fail" };
-        }),
-        new Promise((resolve) => {
-          headTimer = setTimeout(() => resolve({ kind: "head" }), HEAD_MS);
-        }),
-      ]);
-  if (headTimer) clearTimeout(headTimer);
-  if (early.kind === "head" && !primarySkipped) {
-    // Primary still silent after the head window: count it as slow so repeated stalls open the circuit.
-    primaryBreaker.recordFailure(HEAD_MS, true);
-  }
-
+  let out;
   try {
-    if (early.kind === "qai") {
-      budget.abort();
-      const audit = auditReply(early.value.reply || early.value.text || "");
-      if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...early.value, qgenesis: qgMeta });
-      return res.status(200).json({ ...withRuntimeMeta(early.value, recall, body), qgenesis: qgMeta, audit, errors, memory: hasIdentity });
+    out = await primaryBreaker.exec(() => callPrimary(prompt, history, model, deadline, sysWithRecall + visitor));
+  } catch (err) {
+    errors.push(err?.name === "CircuitOpenError" ? "qai2: primary circuit is open" :
+      deadline.aborted ? "qai2: timed out" : "qai2: unavailable");
+    if (body.fallback === false || budget.aborted) {
+      return res.status(503).json({error:"QAI2 unavailable; no backup attempted", version:CHAT_VERSION, errors});
     }
-    const gem = (backupBreaker.allow()
-      ? (() => {
-          const tb = Date.now();
-          return callGeminiFallback(prompt, history, budget.signal, sysWithRecall).then(
-            (v) => {
-              backupBreaker.recordSuccess(Date.now() - tb);
-              return v;
-            },
-            (err) => {
-              if (!budget.signal.aborted) backupBreaker.recordFailure(Date.now() - tb);
-              throw err;
-            },
-          );
-        })()
-      : Promise.reject(new Error("backup circuit open"))
-    ).catch((err) => {
-      errors.push(`gemini-fallback: ${err instanceof Error ? err.message : "request failed"}`);
-      throw err;
-    });
-    if (primaryFailed) {
-      const out = await gem;
-      budget.abort();
-      const audit = auditReply(out.reply || out.text || "");
-      if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...out, qgenesis: qgMeta });
-      return res.status(200).json({ ...withRuntimeMeta(out, recall, body), qgenesis: qgMeta, audit, errors, memory: hasIdentity });
+    try {
+      // Only shared knowledge accompanies the prompt to the text fallback.
+      out = await backupBreaker.exec(() => callGeminiFallback(prompt, history, budget, sysWithRecall));
+    } catch {
+      errors.push("gemini-fallback: unavailable");
+      return res.status(503).json({error:"QAI2 and backup unavailable", version:CHAT_VERSION, errors});
     }
-    const winner = await firstSuccess([primary, gem]);
-    budget.abort();
-    const audit = auditReply(winner.reply || winner.text || "");
-    if (hasIdentity) await learnFrom(nxCode, nxSecret, prompt, { ...winner, qgenesis: qgMeta });
-    return res.status(200).json({ ...withRuntimeMeta(winner, recall, body), qgenesis: qgMeta, audit, errors, memory: hasIdentity });
-  } catch {
-    budget.abort();
-    return res.status(503).json({
-      error: "QAI2 did not answer, and the Gemini backup could not take over.",
-      version: "21.3.0",
-      errors: errors.map((item) => String(item).replace(/\b(401|402|403|429|500|502|503|504)\b/g, "").replace(/\s+/g, " ").trim()),
-    });
   }
+  const math = checkedArithmetic(prompt);
+  if (math) out = {...out, reply:String(math.value), arithmetic_check:math};
+  const audit = auditReply(out.reply);
+  const enriched = withRuntimeMeta(out, recall, body);
+  const score = grade(prompt, out.reply, audit.ok && enriched.claim_check.checked &&
+    !enriched.claim_check.flags.some(f => f.severity === "high"));
+  const saved = hasIdentity && !out.fallback_used ? await learnFrom(nxCode,nxSecret,prompt,{
+    ...out,qgenesis:qgMeta,strategy:plan.strategy,score,recalledIds:graph.ids,
+  }) : {saved:false};
+  return res.status(200).json({...enriched,qgenesis:qgMeta,audit,errors,memory:saved.saved,
+    escort:plan.strategy,score,policyAction:saved.action});
 }

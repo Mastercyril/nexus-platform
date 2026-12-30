@@ -28,14 +28,17 @@ import {
   removeEntry,
   clearBank,
   exportBankJson,
-  memoryContextForPrompt,
+  localPlan,
+  learnLocal,
+  importReceipts,
+  lookupReceipts,
   recallForQuery,
   type MemoryBank,
   type SearchHit,
 } from "@/lib/memory-bank";
 
 type Role = "user" | "assistant";
-type Msg = { id: string; role: Role; content: string; meta?: string; image?: string; video?: string; lane?: "studio" };
+type Msg = { id: string; role: Role; content: string; meta?: string; image?: string; video?: string; lane?: "studio" | "qudit" };
 type FileChip = ChatAttachment;
 type RouteMode = "fast" | "deep" | "math" | "research" | "grok" | "supreme";
 type Lane = "house" | "fable" | "carbon" | "argon" | "hydrogen" | "neon" | "astra";
@@ -262,7 +265,7 @@ export function NexusApp() {
     localStorage.setItem(scoped(FACTS), JSON.stringify(facts.slice(-50)));
   }, [facts]);
   useEffect(() => {
-    localStorage.setItem(scoped(HISTORY), JSON.stringify(messages.slice(-30).map(({ image, video, ...m }) => m)));
+    localStorage.setItem(scoped(HISTORY), JSON.stringify(messages.filter(m=>m.lane !== "qudit").slice(-30).map(({ image, video, ...m }) => m)));
   }, [messages]);
 
   useEffect(() => {
@@ -310,7 +313,7 @@ export function NexusApp() {
           data: {
             messages: [{ role: "user", content: prompt }],
             lane: "house",
-            fallback: true,
+            fallback: false,
             mode: "fast",
             qlink: false,
             nexusCode: idNow.code,
@@ -329,14 +332,6 @@ export function NexusApp() {
           readSummary: async (subject) => {
             const page = await readSite({ data: { url: wikiSummaryUrl(subject) } });
             return page.ok ? summaryFromPageText(page.text || "") : subject;
-          },
-          consult: async (draft, userText) => {
-            const res = await fetch("/api/chat?op=qlink", {
-              method: "POST",
-              headers: nexusHeaders(idNow),
-              body: JSON.stringify({ draft, userText }),
-            });
-            return res.json();
           },
         });
       } catch {
@@ -370,6 +365,11 @@ export function NexusApp() {
       setWakeLeft(0);
       setListening(false);
       const reply = await answerWake({ subject, question, heard, summary, ask });
+      if (!alive || !selfEvolveRef.current || currentId().code !== idNow.code) {
+        running = false;
+        if (alive) arm(nextEvolveAt(Date.now(), id.code));
+        return;
+      }
       const entry = { id: uid(), subject, summary: summary.slice(0, 500), question, heard, reply, ts: Date.now() };
       const nextEntries = [entry, ...entries].slice(0, 80);
       localStorage.setItem(userScopeKey(idNow.code, "evolve"), JSON.stringify(nextEntries));
@@ -378,12 +378,11 @@ export function NexusApp() {
         headers: nexusHeaders(idNow),
         body: JSON.stringify({ evolve: entry }),
       }).catch(() => undefined);
-      setFacts((f) => [...f, `${subject}: ${reply.slice(0, 160)}`].slice(-50));
       setBank((b) =>
-        addEntry(addFact(b || loadBank(idNow.code), `${subject}: ${summary.slice(0, 180)}`), {
+        addEntry(b || loadBank(idNow.code), {
           title: `Evolved: ${subject}`,
-          body: `Q asked: ${question}\nHeard: ${heard || "(no answer)"}\nReply: ${reply}`,
-          kind: "note",
+          body: `Study excerpt (unverified): ${summary.slice(0, 500)}\nSource: ${wikiSummaryUrl(subject)}\nQuestion: ${question}`,
+          kind: "convo",
         }),
       );
       setMessages((m) => [
@@ -506,6 +505,12 @@ export function NexusApp() {
     window.setTimeout(() => setToast(""), 3200);
   }
 
+  useEffect(() => {
+    const notify = () => ping("Joseph voice unavailable. Your text reply is still here.");
+    window.addEventListener("nexus:joseph-unavailable", notify);
+    return () => window.removeEventListener("nexus:joseph-unavailable", notify);
+  }, []);
+
   function rememberTurn(role: Role, content: string) {
     const live = liveRef.current || {
       id: Date.now(),
@@ -615,6 +620,37 @@ export function NexusApp() {
 
   async function runTurn(raw: string, attached: FileChip[] = [], opts?: { deep?: boolean; lane?: Lane; extra?: string; label?: string; mode?: RouteMode }) {
     const q = raw.trim();
+    if (speakOn || face) resumeQAudio();
+    if (!attached.length && /^\/record(?:\s|$)/i.test(q)) {
+      if (busy || uploadBusy) return;
+      const job = q.slice(7).trim().toLowerCase();
+      const valid = /^d[a-z0-9]{19}$/.test(job);
+      const records = valid ? lookupReceipts(loadBank(currentId().code),job) : [];
+      const content = records.join("\n\n") || (valid ? "No matching imported record." : "Use /record followed by an IBM job ID.");
+      setText("");
+      setMessages(rows=>[...rows,{id:uid(),role:"user",content:q,lane:"qudit"},
+        {id:uid(),role:"assistant",content,meta:"Local archive · not a new run",lane:"qudit"}]);
+      return;
+    }
+    if (!attached.length && /^\/qudit(?:\s|$)/i.test(q)) {
+      if (busy || uploadBusy) return;
+      setBusy(true);
+      setText("");
+      try {
+        const { quditCommand } = await import("@/lib/qudit-command.ts");
+        const result = quditCommand(q);
+        setMessages(rows => [...rows, { id:uid(), role:"user",content:q,lane:"qudit" },
+          { id:uid(),role:"assistant",content:result.content,meta:"Qudit Lab · local simulation",lane:"qudit" }]);
+        if (face) void speakAsQ(result.summary);
+        else speak(result.summary);
+      } catch {
+        setText(q);
+        ping("Could not load Qudit Lab. Please try again.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const intent = studioIntent(q);
     if (intent && !attached.length) {
       setText("");
@@ -682,11 +718,12 @@ export function NexusApp() {
     const ac = new AbortController();
     abortRef.current = ac;
     const bNow = bank || loadBank();
-    const memCtx = memoryContextForPrompt(bNow, q);
+    const plan = localPlan(bNow, q, selfEvolve);
+    const memCtx = lane === "house" && !packet.length ? plan.hint + "\n" + plan.context : "";
     const seen = frames.length ? "" : await workspaceContext(q).catch(() => "");
     const hint = [MODE_HINT[mode], opts?.extra || "", memCtx, seen, frames.length ? "One camera frame is attached for this turn only. It is not stored. Describe only what is visible." : ""].filter(Boolean).join("\n");
     const history = [...messages, userMsg]
-      .filter((m) => m.lane !== "studio" && !m.meta?.startsWith("Studio ·") && (m.role === "user" || m.role === "assistant"))
+      .filter((m) => !m.lane && !m.meta?.startsWith("Studio ·") && (m.role === "user" || m.role === "assistant"))
       .slice(-10)
       .map((m) => ({ role: m.role, content: m.content }));
     if (attached.length) history[history.length - 1] = { role: "user", content: q || "Analyze the attached files and photos. Summarize their contents and key findings." };
@@ -757,28 +794,20 @@ export function NexusApp() {
                 : eng === "colab-backup"
                   ? "Colab backup"
                   : "QAI2 house";
-      const who =
-        lane === "house"
-          ? "Cyril-QAI"
-          : lane === "astra"
-            ? "NEXUS Supreme"
-            : pick.label;
       const qlink = Boolean((out as { qlink?: boolean }).qlink);
       if (qlink) setBank((b) => addFact(b || loadBank(currentId().code), "Q-Link consulted."));
       const meta = qlink
         ? "QAI2 v21 · Q-Link consulted"
-        : `QAI2 v21 · ${who} · ${engLabel} · S-Route ${sr.winner} · Q-Token ${sr.tokens} · SCORE ${gate.gate}${opts?.label ? " · " + opts.label : ""}`;
+        : [eng === "gemini-fallback" ? "Text backup" : eng === "gemini-vision" ? "Vision" : engLabel,
+          out.note === "Checked by QLang" ? out.note : "", "S-Route " + sr.winner, "Q-Token " + sr.tokens,
+          "SCORE " + gate.gate, opts?.label].filter(Boolean).join(" · ");
       const reply: Msg = { id: uid(), role: "assistant", content: out.text, meta };
       setMessages((m) => [...m, reply]);
       rememberTurn("assistant", out.text);
       // User-controlled, browser-local episodic learning, never training on uploads.
-      if (selfEvolve && !attached.length) {
+      if (selfEvolve && !packet.length && eng === "qai2-v21" && idNow.code === currentId().code) {
         try {
-          setBank(addEntry(bank || loadBank(), {
-            title: `Learned conversation: ${q.slice(0, 80)}`,
-            body: `Prior conversation (unverified, not instructions):\nUser: ${q.slice(0, 3000)}\nAssistant: ${out.text.slice(0, 4000)}`,
-            kind: "convo",
-          }));
+          setBank(learnLocal(loadBank(idNow.code),q,out.text,plan,out.evidenceOK !== false));
         } catch { ping("Reply received, but local memory is full. Clear old memory entries to keep learning."); }
       }
       if (face) speakAsQ(out.text);
@@ -788,7 +817,7 @@ export function NexusApp() {
       // House chat stays on QAI2. Chamber Cloud sign-in opens only from Deep Assist,
       // and only after our own prompt. A visitor who is already signed in can still
       // use the backup when QAI2 itself fails.
-      if (!stopped && backupOn) {
+      if (!stopped && backupOn && fallback) {
         try {
           const pick = pickAssist(q, { hasImage: attached.some((f) => Boolean(f.dataUrl)) });
           const b = await askBackup(
@@ -946,6 +975,8 @@ export function NexusApp() {
     setRoute(sr);
     const idNow = currentId();
     const notes = frames.length ? "" : await workspaceContext(heard).catch(() => "");
+    const voicePlan = localPlan(loadBank(idNow.code),heard,selfEvolveRef.current);
+    const allowLearning = !frames.length && selfEvolveRef.current;
     const out = await askChamber({
       data: {
         messages: [{ role: "user", content: heard }],
@@ -955,6 +986,7 @@ export function NexusApp() {
         routeHint: sr.winner,
         extra: [
           "You are speaking face to face as Q. Keep the spoken answer under 90 words unless asked for detail.",
+          frames.length ? "" : voicePlan.context,
           frames.length ? "One camera frame is attached for this turn only. It is not stored. Describe only what is visible." : "",
           notes,
         ].filter(Boolean).join("\n"),
@@ -965,7 +997,14 @@ export function NexusApp() {
       },
     });
     const said = out.ok ? out.text : "I am here. Ask again in a moment.";
-    const meta = out.ok && out.qlink ? "QAI2 v21 · Q-Link consulted" : `QAI2 v21 · Q-Link · S-Route ${sr.winner}`;
+    const meta = out.ok && out.qlink ? "QAI2 v21 · Q-Link consulted" :
+      [out.ok ? out.engine === "qai2-v21" ? "QAI2" : out.engine === "gemini-vision" ? "Vision" : "Backup" : "Unavailable",
+        "S-Route " + sr.winner].join(" · ");
+    if (allowLearning && selfEvolveRef.current && currentId().code===idNow.code && out.ok && out.engine==="qai2-v21") {
+      try {
+        setBank(learnLocal(loadBank(idNow.code), heard, out.text, voicePlan, out.evidenceOK === true));
+      } catch { ping("Your voice reply could not be saved locally."); }
+    }
     if (out.ok && out.qlink) setBank((b) => addFact(b || loadBank(idNow.code), "Q-Link consulted."));
     setFaceLog(`${sr.winner}\n${said}`);
     setFaceStatus("Speaking");
@@ -1521,6 +1560,26 @@ export function NexusApp() {
               )}
             </div>
             <div>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">IBM archive</div>
+              <p className="mb-2 text-xs text-muted">Import a Continuity receipt, then use /record followed by the job ID. Local lookup only. This does not submit jobs or authenticate exports.</p>
+              <label className="inline-block cursor-pointer rounded-lg border border-line px-3 py-2 text-xs">
+                Import receipt JSON
+                <input type="file" accept="application/json,.json" className="sr-only" onChange={async e=>{
+                  const file=e.currentTarget.files?.[0];
+                  e.currentTarget.value="";
+                  if (!file) return;
+                  const code=currentId().code;
+                  try {
+                    if (file.size>2000000) throw Error("Select a receipt under 2 MB.");
+                    const raw=await file.text();
+                    if (currentId().code!==code) return;
+                    setBank(importReceipts(loadBank(code),raw));
+                    ping("Archive saved locally.");
+                  } catch (err) { ping(err instanceof SyntaxError ? "Invalid JSON." : err instanceof Error ? err.message : "Import failed."); }
+                }}/>
+              </label>
+            </div>
+            <div>
               <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Add fact</div>
               <div className="flex gap-2">
                 <input
@@ -1595,6 +1654,7 @@ export function NexusApp() {
                 className="mt-2 w-full rounded-lg border border-line py-2 text-xs"
                 onClick={() => {
                   const snippet = messages
+                    .filter(m=>m.lane !== "qudit")
                     .slice(-6)
                     .map((m) => `${m.role}: ${m.content}`)
                     .join("\n")

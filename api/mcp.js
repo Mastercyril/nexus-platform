@@ -4,7 +4,8 @@
  */
 import { redactPublic } from "./_lib/public-surface.mjs";
 import { QGENESIS_SKILLS, qgenesisRoute } from "./_lib/qgenesis-skills.mjs";
-import { qlinkInterconnect } from "./_lib/qlink-mesh.mjs";
+import { qlinkInterconnect, installedModels } from "./_lib/qlink-mesh.mjs";
+import { runQudit } from "./_lib/qudit.mjs";
 const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
 
@@ -15,6 +16,15 @@ function cors(res) {
 }
 
 const TOOLS = [
+  { name: "qudit_simulate", description: "Local d=3..9 simulation and Gray-coded OpenQASM 3 export. No hardware submission. Target 0 is least significant. SUM adds the other register. R uses a,b,theta,phi (radians).",
+    inputSchema: { type:"object",required:["d"],properties:{
+      d:{type:"integer",minimum:3,maximum:9},registers:{type:"integer",enum:[1,2]},
+      initial:{type:"array",maxItems:2,items:{type:"integer",minimum:0,maximum:8}},
+      gates:{type:"array",maxItems:64,items:{type:"object",required:["op"],properties:{
+        op:{type:"string",enum:["X","Z","F","R","SUM"]},target:{type:"integer",enum:[0,1]},
+        a:{type:"integer"},b:{type:"integer"},theta:{type:"number"},phi:{type:"number"}
+      }}},counts:{type:"object",additionalProperties:{type:"integer",minimum:0}}
+    }} },
   { name: "nexus_chat", description: "Chat with QAI2 v21 foundation model.", inputSchema: { type: "object", properties: { prompt: { type: "string" }, system: { type: "string" } }, required: ["prompt"] } },
   { name: "nexus_agent", description: "Multi-step Grok-bot style agent on QAI2 with optional web search and timer.", inputSchema: { type: "object", properties: { task: { type: "string" }, search: { type: "boolean" }, maxSteps: { type: "number" }, personCode: { type: "string" } }, required: ["task"] } },
   { name: "nexus_memory_get", description: "Recall long-term memory for a person code / slot.", inputSchema: { type: "object", properties: { personCode: { type: "string" }, slot: { type: "number" } } } },
@@ -99,11 +109,15 @@ async function foundationRag(origin, op, query, limit = 6) {
 
 
 async function callTool(name, args, req) {
+  if (name === "qudit_simulate") return runQudit(args);
   const host = req.headers.host;
   const origin = `https://${host}`;
   if (name === "list_models") {
+    const installed = (await installedModels()).map(name => name.replace(/:latest$/, ""));
     return {
-      models: ["QAI2", "qai2-qtransform"],
+      models: [installed.includes(QAI2_MODEL.replace(/:latest$/, "")) && "QAI2",
+        installed.includes("josephdougherty483/qai2-qtransform") && "qai2-qtransform"].filter(Boolean),
+      inventory_verified: installed.length > 0,
       primary: "QAI2",
       qlink_mesh: true,
       backup_configured: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),

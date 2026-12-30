@@ -1,5 +1,8 @@
 # qai2-codex-evolve
 
+For a separate local model tag with automatic source refresh, scoped recall
+and offline hardware-record checks, see [QAI2 Continuity](CONTINUITY.md).
+
 A free ($0), local Ollama model tag that merges Joseph's `josephdougherty483/qai2` with the 13th Chamber Universal Codex, QLink / Q-Token messaging, and a verified learning loop.
 
 Ollama weights do not change during chat. "Evolving" here means:

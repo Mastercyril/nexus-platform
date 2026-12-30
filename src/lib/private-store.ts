@@ -14,6 +14,9 @@ export type PrivateRecord = {
   entries: unknown[];
   episodes: unknown[];
   evolve: unknown[];
+  threads?: unknown[];
+  policy?: Record<string, unknown>;
+  factMeta?: Record<string, unknown>;
   qlinkNotes: { ts: number; note: string }[];
   qlinkUsage: QLinkUsage;
   updatedAt: number;

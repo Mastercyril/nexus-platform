@@ -51,6 +51,7 @@ do does did done can could should would will shall may might must not no yes so 
 please tell explain show give say said there here also just very more most some any all each""".split())
 
 SECRET_PATTERNS = [
+    re.compile(r"\b(?:xai-|hf_)[A-Za-z0-9_-]{16,}"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"\b(sk|pk|rk)-[A-Za-z0-9_\-]{16,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
@@ -208,7 +209,7 @@ class MemoryStore:
             "missing_claim_ceiling": q("SELECT COUNT(*) FROM facts WHERE TRIM(COALESCE(claim_ceiling,'')) = ''"),
         }
 
-    def recall(self, query: str, k: int = 4, min_coverage: float = 0.34):
+    def recall(self, query: str, k: int = 4, min_coverage: float = 0.34, *, track=True):
         """Topic-triggered recall: at most k verified facts relevant to the query.
 
         Relevance requires matched keywords to cover at least ``min_coverage`` of
@@ -247,8 +248,9 @@ class MemoryStore:
         scored.sort(key=lambda x: (-x[0], x[1]["id"]))
         top = scored[:k]
         hit_topic = " ".join(qk[:3])
-        for _, row, _, _, _ in top:
-            self.record_hit(row["id"], hit_topic)
+        if track:
+            for _, row, _, _, _ in top:
+                self.record_hit(row["id"], hit_topic)
         return [{
             "id": row["id"], "fact": row["fact"], "topic": row["topic"], "source": row["source"],
             "score": round(score, 4), "matched": matched, "relevance": round(relevance, 4),

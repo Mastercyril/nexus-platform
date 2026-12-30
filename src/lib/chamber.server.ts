@@ -7,6 +7,9 @@ import {
   userEndedContents,
 } from "../../lib/gemini-models.js";
 import { assistSteps } from "./deep-assist-pick.ts";
+import { auditReply } from "../../api/_lib/qgenesis-skills.mjs";
+import { checkClaims } from "../../api/_lib/claim-check.mjs";
+import { checkedArithmetic } from "../../api/_lib/arithmetic.mjs";
 import { attachmentText, validateAttachments, type ChatAttachment } from "./chat-attachments.ts";
 import { CHAMBER_SYS } from "./prompts.ts";
 import { isCasualChatPrompt } from "./reply-style.ts";
@@ -18,7 +21,7 @@ if (typeof window !== "undefined") {
 const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const RACE_MS = 52000;
-const HEAD_MS = 20000;
+const PRIMARY_MS = 35000;
 
 export { CHAMBER_SYS };
 
@@ -81,27 +84,6 @@ function linkSignals(signals: AbortSignal[]) {
   return child;
 }
 
-function firstSuccess<T>(racers: Promise<T>[]): Promise<T> {
-  return new Promise((resolve, reject) => {
-    let left = racers.length;
-    const errors: string[] = [];
-    if (!left) {
-      reject(new Error("No attempts"));
-      return;
-    }
-    for (const racer of racers) {
-      racer.then(resolve, (e) => {
-        if (e instanceof Error && e.name === "AbortError") {
-          errors.push("aborted");
-        } else {
-          errors.push(e instanceof Error ? e.message : String(e));
-        }
-        left -= 1;
-        if (left === 0) reject(new Error(errors.filter((x) => x && x !== "aborted").slice(-2).join("; ") || "did not answer"));
-      });
-    }
-  });
-}
 
 type GeminiAnswer = { text: string; model: string };
 
@@ -247,49 +229,32 @@ async function callQai2(messages: ChatMsg[], modelOverride?: string, signal?: Ab
     { url: `${QAI2_BASE}/api/chat`, body: { model, stream: false, messages } },
     { url: `${QAI2_BASE}/v1/chat/completions`, body: { model, stream: false, messages } },
   ];
-  const controllers = attempts.map(() => new AbortController());
-  const stopAll = () => controllers.forEach((c) => c.abort());
-  if (signal) {
-    if (signal.aborted) stopAll();
-    else signal.addEventListener("abort", stopAll, { once: true });
+  for (const attempt of attempts) {
+    signal?.throwIfAborted();
+    try {
+      const res = await fetch(attempt.url, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(attempt.body), signal,
+      });
+      if (!res.ok) continue;
+      const text = extractText(await res.json()).trim();
+      if (text) return text;
+    } catch { signal?.throwIfAborted(); }
   }
-  try {
-    return await firstSuccess(
-      attempts.map(async (attempt, index) => {
-        const res = await fetch(attempt.url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(attempt.body),
-          signal: controllers[index].signal,
-        });
-        const data = (await res.json().catch(() => ({}))) as { error?: string | { message?: string } };
-        if (!res.ok) {
-          throw new Error(res.status === 404 ? "QAI2 path is not on that host" : readableUpstreamError(res.status, "QAI2"));
-        }
-        const text = extractText(data).trim();
-        if (!text) throw new Error("QAI2 returned an empty reply");
-        controllers.forEach((c, j) => {
-          if (j !== index) c.abort();
-        });
-        return text;
-      }),
-    );
-  } finally {
-    signal?.removeEventListener("abort", stopAll);
-  }
+  throw new Error("QAI2 did not answer");
 }
 
 type ModelAnswer = { text: string; engine: Engine; model: string };
 
 export type ChamberReply =
-  | { ok: true; text: string; lane: string; engine: string; model: string; note?: string; qlink?: boolean }
+  | { ok: true; text: string; lane: string; engine: string; model: string; note?: string; qlink?: boolean; evidenceOK?: boolean }
   | { ok: false; error: string };
 
 function geminiReady() {
   return Boolean(providerKeys().gemini || process.env.AI_GATEWAY_API_KEY?.trim() || process.env.CHAMBER_TOKEN?.trim());
 }
 
-/** QAI2 gets a 20s head start, then Gemini races it. The whole call stays under 55s. */
+/** Finish or abort QAI2 before starting a backup. */
 async function callModel(
   messages: ChatMsg[],
   maxTokens: number,
@@ -300,43 +265,20 @@ async function callModel(
   const budget = linkSignals([AbortSignal.timeout(RACE_MS), ...(signal ? [signal] : [])]);
   const started = Date.now();
   const model = modelOverride || QAI2_MODEL;
-  const qai = callQai2(messages, model, budget.signal).then((text) => ({ text, engine: "qai2-v21" as const, model }));
-  let qaiFailed = false;
-  let headTimer: ReturnType<typeof setTimeout> | undefined;
-  const early = await Promise.race([
-    qai.then((value) => ({ kind: "qai" as const, value })).catch(() => {
-      qaiFailed = true;
-      return { kind: "fail" as const };
-    }),
-    new Promise<{ kind: "head" }>((resolve) => {
-      headTimer = setTimeout(() => resolve({ kind: "head" }), HEAD_MS);
-    }),
-  ]);
-  if (headTimer) clearTimeout(headTimer);
-  if (early.kind === "qai") {
-    budget.abort();
-    return early.value;
-  }
-
-  const canGemini = allowGemini && geminiReady();
-  if (!canGemini) {
-    if (qaiFailed) throw new Error(allowGemini ? "Gemini fallback is off until GEMINI_API_KEY is set" : "QAI2 did not answer");
-    try {
-      return await qai;
-    } finally {
-      budget.abort();
-    }
-  }
-
-  const gem = callGemini(messages, maxTokens, [], budget.signal).then((hit) => ({
-    text: hit.text,
-    engine: "gemini-fallback" as const,
-    model: hit.model,
-  }));
   try {
-    const winner = await firstSuccess<ModelAnswer>([qai, gem]);
+    const deadline = allowGemini && geminiReady()
+      ? AbortSignal.any([budget.signal,AbortSignal.timeout(PRIMARY_MS)]) : budget.signal;
+    const text = await callQai2(messages,model,deadline);
     budget.abort();
-    return winner;
+    return {text,engine:"qai2-v21",model};
+  } catch (error) {
+    if (!allowGemini || !geminiReady() || budget.signal.aborted) throw error;
+  }
+  try {
+    const backupMessages = messages.map(m => m.role === "system" ? {...m,content:CHAMBER_SYS} : m);
+    const hit = await callGemini(backupMessages,maxTokens,[],budget.signal);
+    budget.abort();
+    return {text:hit.text,engine:"gemini-fallback",model:hit.model};
   } catch (e) {
     const left = RACE_MS - (Date.now() - started);
     if (left > 4000) {
@@ -434,7 +376,12 @@ export async function chamberChat(input: {
   const messages: ChatMsg[] = [{ role: "system", content: sys }, ...history];
   const userText = [...history].reverse().find((m) => m.role === "user")?.content || "";
   const seal = async (reply: ChamberReply): Promise<ChamberReply> => {
-    if (!reply.ok || input.qlink === false) return reply;
+    const math = !input.attachments?.length && checkedArithmetic(userText);
+    if (reply.ok && math) return {...reply, text:String(math.value), note:"Checked by QLang", evidenceOK:true};
+    const canLearn = (text:string) => auditReply(text).ok &&
+      !checkClaims(text, {prompt:userText}).flags.some(f => f.severity === "high");
+    if (reply.ok) reply = {...reply, evidenceOK:canLearn(reply.text)};
+    if (!reply.ok || input.qlink !== true || process.env.QLINK_EXTERNAL_REVIEW !== "1") return reply;
     if (reply.engine !== "qai2-v21" && reply.engine !== "qai2-deep" && reply.engine !== "grok-bot-qai2") return reply;
     const code = String(input.nexus?.code || "");
     const secret = String(input.nexus?.secret || "");
@@ -443,7 +390,7 @@ export async function chamberChat(input: {
       const { consultQLink } = await import("./qlink/bridge.server.ts");
       const linked = await consultQLink({ draft: reply.text, userText, identity: { code, secret } });
       if (!linked.consulted || !linked.text) return reply;
-      return { ...reply, text: linked.text, qlink: true, note: "QAI2 v21 · Q-Link consulted" };
+      return { ...reply, text: linked.text, evidenceOK:canLearn(linked.text), qlink: true, note: "QAI2 v21 · Q-Link consulted" };
     } catch {
       return reply;
     }
