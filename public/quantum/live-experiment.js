@@ -123,7 +123,7 @@ async function readIt(s, list) {
   const out = j.result?.structuredContent || {};
   const reply = out.reply || out.text;
   if (j.error || j.result?.isError || !reply) throw new Error("QAI2 did not answer. The measured result above is still valid.");
-  return { reply, engine: out.engine || "unknown", fallback: out.fallback_used };
+  return { reply, model: out.model || "QAI2" };
 }
 
 let busy = false;
@@ -172,7 +172,7 @@ async function run(jobId) {
     at = 4;
     step(4, "busy", "Sending the numbers to QAI2");
     const a = await readIt(s, list);
-    step(4, "done", `Answered by ${a.engine}${a.fallback === false ? ", no fallback" : a.fallback ? ", fallback model" : ""}`);
+    step(4, "done", `Answered by ${a.model} at ${clock()}`);
     $("live-read").replaceChildren(el("h3", "QAI2's own words"), el("blockquote", a.reply), el("p", "QAI2 is a language model and can misread. The table is the measured record.", "muted"));
   } catch (e) {
     step(at, "failed", "Stopped");
