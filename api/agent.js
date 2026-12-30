@@ -124,7 +124,7 @@ export default async function handler(req, res) {
     steps.push({ step: "execute", ok: true, preview: result.slice(0, 200) });
 
     // Optional memory write-back
-    if (/^[a-f0-9]{32}$/i.test(personCode) && /^[a-f0-9]{64}$/i.test(personSecret) && process.env.BLOB_READ_WRITE_TOKEN) {
+    if (/^[a-f0-9]{32}$/i.test(personCode) && /^[a-f0-9]{64}$/i.test(personSecret) && (process.env.BLOB_READ_WRITE_TOKEN || (process.env.SUPABASE_URL && process.env.NEXUS_MEMORY_TOKEN && (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY)))) {
       try {
         const origin = `https://${req.headers.host}`;
         await fetch(`${origin}/api/memory`, {
