@@ -12,7 +12,7 @@ const QAI2_MODEL = process.env.QAI2_MODEL || "josephdougherty483/qai2";
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,Accept,Mcp-Protocol-Version,Mcp-Session-Id,X-IBM-API-Key,X-IBM-CRN");
 }
 
 const TOOLS = [
@@ -31,9 +31,9 @@ const TOOLS = [
   { name: "nexus_memory_add", description: "Add a fact to long-term memory.", inputSchema: { type: "object", properties: { personCode: { type: "string" }, fact: { type: "string" } }, required: ["fact"] } },
   { name: "nexus_search", description: "Lightweight web search.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
   { name: "nexus_evolve", description: "Run evolve step: record episode and bump route priors.", inputSchema: { type: "object", properties: { entity: { type: "string" }, prompt: { type: "string" } } } },
-  { name: "quantum_backends", description: "List IBM Quantum backends for the configured instance.", inputSchema: { type: "object", properties: { apiKey: { type: "string" }, crn: { type: "string" } } } },
-  { name: "quantum_submit", description: "Submit OpenQASM circuit to IBM Quantum (Sampler/Estimator).", inputSchema: { type: "object", properties: { apiKey: { type: "string" }, crn: { type: "string" }, qasm: { type: "string" }, backend: { type: "string" }, programId: { type: "string" }, shots: { type: "number" }, observable: { type: "string" } }, required: ["qasm"] } },
-  { name: "quantum_job", description: "Get IBM Quantum job status or result.", inputSchema: { type: "object", properties: { apiKey: { type: "string" }, crn: { type: "string" }, jobId: { type: "string" }, mode: { type: "string" } }, required: ["jobId"] } },
+  { name: "quantum_backends", description: "List IBM Quantum backends for the configured instance.", inputSchema: { type: "object", properties: {} } },
+  { name: "quantum_submit", description: "Submit OpenQASM circuit to IBM Quantum (Sampler/Estimator).", inputSchema: { type: "object", properties: { qasm: { type: "string" }, backend: { type: "string" }, programId: { type: "string" }, shots: { type: "number" }, observable: { type: "string" } }, required: ["qasm"] } },
+  { name: "quantum_job", description: "Get IBM Quantum job status or result.", inputSchema: { type: "object", properties: { jobId: { type: "string" }, mode: { type: "string" } }, required: ["jobId"] } },
   { name: "tasks_list", description: "List scheduled NEXUS Grok-bot agents.", inputSchema: { type: "object", properties: { personCode: { type: "string" } } } },
   { name: "tasks_create", description: "Create a scheduled agent (once/hourly/daily/monthly/yearly).", inputSchema: { type: "object", properties: { task: { type: "string" }, schedule: { type: "string" }, connectors: { type: "string" }, personCode: { type: "string" } }, required: ["task"] } },
   { name: "tasks_run", description: "Run due scheduled agents now (cron).", inputSchema: { type: "object", properties: { id: { type: "string" }, secret: { type: "string" } } } },
@@ -108,6 +108,15 @@ async function foundationRag(origin, op, query, limit = 6) {
 }
 
 
+// Circuit fields only. Credentials never travel as tool arguments: they come from the
+// server env, or from the caller's own X-IBM-API-Key / X-IBM-CRN request headers.
+const QUANTUM_ARGS = {
+  quantum_backends: [],
+  quantum_submit: ["qasm", "backend", "programId", "shots", "observable"],
+  quantum_job: ["jobId"],
+};
+const CREDENTIAL_ARGS = ["apiKey", "token", "crn", "instanceCrn"];
+
 async function callTool(name, args, req) {
   if (name === "qudit_simulate") return runQudit(args);
   const host = req.headers.host;
@@ -177,10 +186,16 @@ async function callTool(name, args, req) {
 
   if (name === "quantum_backends" || name === "quantum_submit" || name === "quantum_job") {
     const op = name === "quantum_backends" ? "backends" : name === "quantum_submit" ? "submit" : (args.mode === "result" ? "result" : "status");
+    if (CREDENTIAL_ARGS.some((k) => args[k] !== undefined)) {
+      throw new Error("Do not send IBM credentials as tool arguments. Send them as X-IBM-API-Key and X-IBM-CRN request headers.");
+    }
+    const headers = { "Content-Type": "application/json" };
+    for (const h of ["x-ibm-api-key", "x-ibm-crn"]) if (req.headers[h]) headers[h] = req.headers[h];
+    const fields = Object.fromEntries(QUANTUM_ARGS[name].filter((k) => args[k] !== undefined).map((k) => [k, args[k]]));
     const res = await fetch(`${origin}/api/quantum`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op, ...args }),
+      headers,
+      body: JSON.stringify({ op, ...fields }),
       signal: AbortSignal.timeout(60000),
     });
     return await res.json();
@@ -217,9 +232,14 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST JSON-RPC" });
 
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  // JSON-RPC notifications (e.g. notifications/initialized) must not get a JSON-RPC reply.
+  if (body.id === undefined && String(body.method || "").startsWith("notifications/")) {
+    return res.status(202).end();
+  }
   const id = body.id ?? 1;
 
   try {
+    if (body.method === "ping") return res.status(200).json({ jsonrpc: "2.0", id, result: {} });
     if (body.method === "tools/list" || body.method === "list_tools") {
       return res.status(200).json({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
     }

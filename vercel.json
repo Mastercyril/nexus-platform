@@ -4,7 +4,8 @@
   "rewrites": [
     { "source": "/api/qlink", "destination": "/api/chat?op=qlink" },
     { "source": "/api/qlink/", "destination": "/api/chat?op=qlink" },
-    { "source": "/api/qlink/tts", "destination": "/api/chat?op=tts" }
+    { "source": "/api/qlink/tts", "destination": "/api/chat?op=tts" },
+    { "source": "/mcp", "destination": "/api/mcp" }
   ],
   "redirects": [
     {
@@ -70,11 +71,6 @@
     {
       "source": "/memory/",
       "destination": "/?panel=memory",
-      "permanent": false
-    },
-    {
-      "source": "/mcp",
-      "destination": "/api/mcp",
       "permanent": false
     },
     {
