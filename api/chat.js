@@ -23,6 +23,7 @@ import { recallForPrompt, recallMeta, refreshEvolutionCardsFromDisk } from "./_l
 import { recallCodexForPrompt, codexRecallMeta, scheduleCodexSync } from "./_lib/codex-recall.mjs";
 import { encodePromptContext } from "./_lib/bit-encode.mjs";
 import { qlangTool } from "./_lib/qlang/index.mjs";
+import { createHash, timingSafeEqual } from "node:crypto";
 import * as selfEdit from "./_lib/self-edit.mjs";
 import { checkClaims } from "./_lib/claim-check.mjs";
 import { checkedArithmetic } from "./_lib/arithmetic.mjs";
@@ -459,6 +460,15 @@ async function handleQLang(req, res) {
   }
 }
 
+// Changing live prompts needs the owner's key. With no key configured, changes stay locked.
+function ownerApproved(req) {
+  const expected = String(process.env.NEXUS_OWNER_KEY || "");
+  const given = String(req.headers?.["x-nexus-owner-key"] || "");
+  if (expected.length < 32 || !given) return false;
+  const digest = (v) => createHash("sha256").update(v).digest();
+  return timingSafeEqual(digest(expected), digest(given));
+}
+
 async function handleSelfEdit(req, res) {
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "POST required" });
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
@@ -466,6 +476,9 @@ async function handleSelfEdit(req, res) {
   try {
     if (op === "stats") return res.status(200).json({ ok: true, ...selfEdit.selfEditStats() });
     if (op === "log") return res.status(200).json({ ok: true, audit: selfEdit.auditLog() });
+    if ((op === "apply" || op === "rollback") && !ownerApproved(req)) {
+      return res.status(403).json({ ok: false, error: "Owner approval required" });
+    }
     if (op === "rollback") return res.status(200).json(selfEdit.rollbackPatch());
     if (op === "propose") return res.status(200).json(selfEdit.proposePatch(body));
     if (op === "apply") {
