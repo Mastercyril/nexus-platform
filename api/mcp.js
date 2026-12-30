@@ -34,6 +34,8 @@ const TOOLS = [
   { name: "quantum_backends", description: "List IBM Quantum backends for the configured instance.", inputSchema: { type: "object", properties: {} } },
   { name: "quantum_submit", description: "Submit OpenQASM circuit to IBM Quantum (Sampler/Estimator).", inputSchema: { type: "object", properties: { qasm: { type: "string" }, backend: { type: "string" }, programId: { type: "string" }, shots: { type: "number" }, observable: { type: "string" } }, required: ["qasm"] } },
   { name: "quantum_job", description: "Get IBM Quantum job status or result.", inputSchema: { type: "object", properties: { jobId: { type: "string" }, mode: { type: "string" } }, required: ["jobId"] } },
+  { name: "quantum_experiment_start", description: "Nexus designs, compiles and submits its own real-hardware experiment on IBM Quantum: QSAM message in two encodings, CHSH entanglement test, six-qubit GHZ state. Uses free-plan time. Returns a jobId.", inputSchema: { type: "object", properties: { message: { type: "string", description: "1 to 4 ASCII characters" }, backend: { type: "string" }, shots: { type: "integer", minimum: 256, maximum: 4096 } } } },
+  { name: "quantum_experiment_result", description: "Fetch a Nexus experiment job from IBM, decode it and score it against rules fixed before the run.", inputSchema: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"] } },
   { name: "tasks_list", description: "List scheduled NEXUS Grok-bot agents.", inputSchema: { type: "object", properties: { personCode: { type: "string" } } } },
   { name: "tasks_create", description: "Create a scheduled agent (once/hourly/daily/monthly/yearly).", inputSchema: { type: "object", properties: { task: { type: "string" }, schedule: { type: "string" }, connectors: { type: "string" }, personCode: { type: "string" } }, required: ["task"] } },
   { name: "tasks_run", description: "Run due scheduled agents now (cron).", inputSchema: { type: "object", properties: { id: { type: "string" }, secret: { type: "string" } } } },
@@ -114,6 +116,8 @@ const QUANTUM_ARGS = {
   quantum_backends: [],
   quantum_submit: ["qasm", "backend", "programId", "shots", "observable"],
   quantum_job: ["jobId"],
+  quantum_experiment_start: ["message", "backend", "shots"],
+  quantum_experiment_result: ["jobId"],
 };
 const CREDENTIAL_ARGS = ["apiKey", "token", "crn", "instanceCrn"];
 
@@ -184,8 +188,8 @@ async function callTool(name, args, req) {
     return { query: args.query, results: bits.slice(0, 10) };
   }
 
-  if (name === "quantum_backends" || name === "quantum_submit" || name === "quantum_job") {
-    const op = name === "quantum_backends" ? "backends" : name === "quantum_submit" ? "submit" : (args.mode === "result" ? "result" : "status");
+  if (Object.hasOwn(QUANTUM_ARGS, name)) {
+    const op = name === "quantum_backends" ? "backends" : name === "quantum_submit" ? "submit" : name === "quantum_experiment_start" ? "experiment-start" : name === "quantum_experiment_result" ? "experiment-result" : (args.mode === "result" ? "result" : "status");
     if (CREDENTIAL_ARGS.some((k) => args[k] !== undefined)) {
       throw new Error("Do not send IBM credentials as tool arguments. Send them as X-IBM-API-Key and X-IBM-CRN request headers.");
     }

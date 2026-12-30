@@ -9,6 +9,8 @@
  *   status     – job status by id
  *   result     – job result by id
  *   usage      – instance usage (optional)
+ *   experiment-start  – build, compile and submit the Nexus hardware experiment
+ *   experiment-result – fetch that job and score it
  *   read       – explain an uploaded file; no IBM key, always a clean JSON body
  *
  * Auth (in order of preference):
@@ -21,6 +23,9 @@
 
 import { readQuantumFile } from "./_lib/quantum-read.mjs";
 import { runQudit } from "./_lib/qudit.mjs";
+import {
+  bitsFromTags, buildExperiment, chooseQubits, experimentTags, messageBits, scoreExperiment,
+} from "./_lib/quantum-experiment.mjs";
 
 const IAM_URL = "https://iam.cloud.ibm.com/identity/token";
 const Q_BASE = (process.env.IBM_QUANTUM_BASE || "https://quantum.cloud.ibm.com/api/v1").replace(/\/$/, "");
@@ -112,30 +117,82 @@ async function listBackends(bearer, crn) {
   };
 }
 
-async function submitJob(bearer, crn, opts) {
-  const programId = opts.programId || opts.program_id || "sampler";
-  const backend = opts.backend || "ibm_brisbane";
-  const qasm = String(opts.qasm || opts.circuit || "").trim();
-  if (!qasm) throw new Error("qasm (OpenQASM 2 or 3 string) required");
-  if (!crn) throw new Error("Service-CRN (instance CRN) required to submit jobs");
+async function getJson(path, bearer, crn, label) {
+  const res = await fetch(`${Q_BASE}${path}`, { headers: headers(bearer, crn), signal: AbortSignal.timeout(25000) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.error || data.errors?.[0]?.message || `${label} ${res.status}`);
+  return data;
+}
 
-  // Sampler PUB: [circuit, optional params]
-  // Estimator PUB: [circuit, observable, optional params]
-  let pubs;
-  if (programId === "estimator") {
-    const observable = opts.observable || "Z";
-    pubs = [[qasm, observable, null]];
-  } else {
-    pubs = [[qasm, null]];
+/** The API key can list its own instances, so the caller does not have to supply a CRN. */
+async function resolveCrn(bearer, crn) {
+  if (crn) return crn;
+  const res = await fetch("https://resource-controller.cloud.ibm.com/v2/resource_instances?type=service_instance&limit=100", {
+    headers: { Accept: "application/json", Authorization: `Bearer ${bearer}` },
+    signal: AbortSignal.timeout(20000),
+  });
+  const data = await res.json().catch(() => ({}));
+  const found = (data.resources || [])
+    .filter((r) => r.state === "active")
+    .map((r) => String(r.crn || r.id || ""))
+    .filter((id) => id.startsWith("crn:v1:bluemix:public:quantum-computing:us-east:"));
+  if (found.length === 1) return found[0];
+  throw new Error(found.length ? "Several IBM Quantum instances found. Send X-IBM-CRN to choose one." : "Service-CRN (instance CRN) required");
+}
+
+async function pickBackend(bearer, crn, wanted) {
+  if (wanted) {
+    if (!/^[a-z0-9_]{3,40}$/i.test(wanted)) throw new Error("A valid backend name is required");
+    return wanted;
   }
+  const data = await getJson("/backends", bearer, crn, "backends");
+  const list = Array.isArray(data) ? data : data.backends || data.devices || [];
+  const usable = list
+    .map((b) => (typeof b === "string" ? { name: b } : b))
+    .filter((b) => {
+      const state = String(b.status?.name || b.status?.status || b.status || b.state || "online");
+      return !b.simulator && /^(online|active|available)$/i.test(state);
+    })
+    .sort((a, b) => (a.queue_length ?? a.pending_jobs ?? 0) - (b.queue_length ?? b.pending_jobs ?? 0));
+  const name = usable[0]?.name || usable[0]?.backend_name || usable[0]?.id;
+  if (!name) throw new Error("No IBM backend is online for this instance");
+  return name;
+}
 
-  const body = {
-    program_id: programId,
+async function startExperiment(bearer, crn, opts) {
+  const bits = messageBits(opts.message);
+  const shots = Number(opts.shots ?? 4096);
+  if (!Number.isInteger(shots) || shots < 256 || shots > 4096) throw new RangeError("shots must be 256 to 4096");
+  const backend = await pickBackend(bearer, crn, opts.backend);
+  const base = `/backends/${encodeURIComponent(backend)}`;
+  const [configuration, properties] = await Promise.all([
+    getJson(`${base}/configuration`, bearer, crn, "configuration"),
+    getJson(`${base}/properties`, bearer, crn, "properties").catch(() => null),
+  ]);
+  const qubits = chooseQubits(configuration, properties, bits.length);
+  const circuits = buildExperiment({ bits, ...qubits });
+  const job = await postJob(bearer, crn, {
+    program_id: "sampler",
     backend,
-    params: { pubs },
-  };
-  if (opts.shots) body.params.shots = Number(opts.shots);
+    tags: experimentTags(bits),
+    params: { pubs: circuits.map((c) => [c, null, shots]), options: {}, version: 2, support_qiskit: false },
+  });
+  return { ok: true, jobId: job.id, backend, shots_per_circuit: shots, circuits: circuits.length, sent_bits: bits, ...qubits };
+}
 
+async function experimentResult(bearer, crn, jobId) {
+  if (!jobId) throw new Error("jobId required");
+  const path = `/jobs/${encodeURIComponent(jobId)}`;
+  const job = await getJson(path, bearer, crn, "status");
+  const status = String(job.state?.status || job.status || "unknown");
+  const bits = bitsFromTags(job.tags);
+  if (!bits) throw new Error("This job is not a Nexus experiment");
+  if (!/^completed$/i.test(status)) return { ok: true, jobId, backend: job.backend, status, reason: job.state?.reason || undefined };
+  const data = await getJson(`${path}/results`, bearer, crn, "result");
+  return { ok: true, jobId, backend: job.backend, status, usage: job.usage, ...scoreExperiment(data.results, bits) };
+}
+
+async function postJob(bearer, crn, body) {
   const res = await fetch(`${Q_BASE}/jobs`, {
     method: "POST",
     headers: { ...headers(bearer, crn), "Content-Type": "application/json" },
@@ -143,16 +200,24 @@ async function submitJob(bearer, crn, opts) {
     signal: AbortSignal.timeout(30000),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.message || data.error || data.errors?.[0]?.message || `submit ${res.status}`);
-  }
-  return {
-    ok: true,
-    jobId: data.id || data.job_id,
+  if (!res.ok) throw new Error(data.message || data.error || data.errors?.[0]?.message || `submit ${res.status}`);
+  if (!data.id) throw new Error("IBM did not return a job id");
+  return data;
+}
+
+async function submitJob(bearer, crn, opts) {
+  const programId = opts.programId || opts.program_id || "sampler";
+  const qasm = String(opts.qasm || opts.circuit || "").trim();
+  if (!qasm) throw new Error("qasm (OpenQASM 3 string in the backend's native gates) required");
+  const backend = await pickBackend(bearer, crn, opts.backend);
+  const shots = opts.shots ? Number(opts.shots) : null;
+  const pub = programId === "estimator" ? [qasm, opts.observable || "Z", null] : [qasm, null, shots];
+  const data = await postJob(bearer, crn, {
+    program_id: programId,
     backend,
-    programId,
-    raw: { id: data.id, status: data.status || data.state },
-  };
+    params: { pubs: [pub], options: {}, version: 2 },
+  });
+  return { ok: true, jobId: data.id, backend, programId, raw: { id: data.id, status: data.status || data.state } };
 }
 
 async function jobStatus(bearer, crn, jobId) {
@@ -224,7 +289,7 @@ export default async function handler(req, res) {
       return send(res, 200, await readQuantumFile(body));
     }
 
-    const { apiKey, crn } = pickCreds(req, body);
+    const { apiKey, crn: givenCrn } = pickCreds(req, body);
 
     if (op === "token" || op === "auth") {
       const tok = await getBearer(apiKey);
@@ -246,7 +311,15 @@ export default async function handler(req, res) {
 
     const tok = await getBearer(apiKey);
     const bearer = tok.access_token;
+    const crn = await resolveCrn(bearer, givenCrn);
 
+    if (op === "experiment-start") {
+      if (req.method !== "POST") return send(res, 405, { ok: false, error: "POST required" });
+      return send(res, 200, await startExperiment(bearer, crn, body));
+    }
+    if (op === "experiment-result") {
+      return send(res, 200, await experimentResult(bearer, crn, body.jobId || url.searchParams.get("id")));
+    }
     if (op === "backends" || op === "list") {
       const out = await listBackends(bearer, crn);
       return send(res, 200, out);
@@ -270,11 +343,11 @@ export default async function handler(req, res) {
 
     return send(res, 400, {
       ok: false,
-      error: "Unknown op. Use: token | backends | submit | status | result | usage",
+      error: "Unknown op. Use: token | backends | submit | status | result | usage | experiment-start | experiment-result",
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    const code = /required|API key|CRN/i.test(msg) ? 400 : /IAM|401|unauthorized/i.test(msg) ? 401 : 502;
+    const code = e instanceof RangeError || /required|API key|CRN/i.test(msg) ? 400 : /IAM|401|unauthorized/i.test(msg) ? 401 : 502;
     return send(res, code, { ok: false, error: msg });
   }
 }

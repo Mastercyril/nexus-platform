@@ -50,7 +50,7 @@ test("quantum tools advertise no credential arguments and refuse them", async (t
   });
   const { tools } = (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" })).value.result;
   const quantum = tools.filter((x) => x.name.startsWith("quantum_"));
-  assert.equal(quantum.length, 3);
+  assert.equal(quantum.length, 5);
   for (const tool of quantum)
     for (const k of ["apiKey", "token", "crn", "instanceCrn"]) {
       assert.ok(!(k in tool.inputSchema.properties));

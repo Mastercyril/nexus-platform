@@ -149,7 +149,7 @@
     <label>CRN (instance)</label>
     <input id="ibm-crn" placeholder="crn:v1:bluemix:public:quantum-computing:..."/>
     <label>Backend</label>
-    <input id="ibm-backend" value="ibm_brisbane"/>
+    <input id="ibm-backend" placeholder="blank = least busy machine"/>
     <div class="row">
       <button type="button" id="btn-backends">List backends</button>
       <button type="button" id="btn-submit">Submit current QASM</button>
@@ -667,7 +667,7 @@ document.getElementById('btn-backends').onclick = ()=>ibm('backends');
 document.getElementById('btn-submit').onclick = async ()=>{
   if(!lastQasm && window.lastQasm) lastQasm = window.lastQasm;
   if(!lastQasm) runLocal();
-  const j = await ibm('submit', { qasm: lastQasm, backend: document.getElementById('ibm-backend').value.trim()||'ibm_brisbane' });
+  const j = await ibm('submit', { qasm: lastQasm, backend: document.getElementById('ibm-backend').value.trim()||undefined });
   if(j && (j.jobId||j.id||j.job_id)) document.getElementById('job-id').value = j.jobId||j.id||j.job_id;
 };
 document.getElementById('btn-job').onclick = ()=>{
