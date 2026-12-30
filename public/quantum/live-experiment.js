@@ -114,16 +114,24 @@ function rows(s) {
 async function readIt(s, list) {
   const facts = list.map(([a, b, c, p]) => `- ${a}: ${b}; ${c}; ${p == null ? "information only" : p ? "PASS" : "MISS"}`).join("\n");
   const message = `You ran a real experiment on ${s.backend}, an IBM quantum computer. Job ${s.jobId}. Topic: ${NAMES[s.experiment] || NAMES.standard}.\nMeasured results:\n${facts}\nLimits: ${s.limits.join("; ")}.\nIn four short sentences, tell Joseph what you ran, what came back, what it means, and one limit. Use only these numbers. Do not claim a speedup or a medical result.`;
-  const r = await fetch("/mcp", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nexus_chat", arguments: { prompt: message } } }),
-  });
-  const j = await r.json();
-  const out = j.result?.structuredContent || {};
-  const reply = out.reply || out.text;
-  if (j.error || j.result?.isError || !reply) throw new Error("QAI2 did not answer. The measured result above is still valid.");
-  return { reply, model: out.model || "QAI2" };
+  let answer = await ask(message);
+  if (!answer) answer = await ask(message);
+  if (!answer) throw new Error("QAI2 did not answer. The measured result above is still valid.");
+  return answer;
+}
+
+async function ask(prompt) {
+  try {
+    const r = await fetch("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nexus_chat", arguments: { prompt } } }),
+    });
+    const out = (await r.json()).result?.structuredContent;
+    return out?.text ? { reply: out.text, model: out.model || "QAI2" } : null;
+  } catch {
+    return null;
+  }
 }
 
 let busy = false;
@@ -133,6 +141,7 @@ async function run(jobId) {
   $("live-run").disabled = $("live-open").disabled = true;
   $("live-error").textContent = "";
   reset();
+  ask("Say ready."); // QAI2 sleeps when idle; wake it while IBM works.
   let at = 0;
   try {
     let job = { jobId };
