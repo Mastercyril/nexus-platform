@@ -142,7 +142,7 @@ const SYSTEM_PROMPT =
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Nexus-Code,X-Nexus-Secret");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Nexus-Code,X-Nexus-Secret,X-Nexus-Owner-Key");
 }
 
 function requestOp(req) {
@@ -659,7 +659,15 @@ export default async function handler(req, res) {
   const plan = escort(prompt, graph.policy);
   const sysExtra = (casual ? "" : qgenesisPreamble(route) + "\n" + plan.hint) + knowledge;
   // Additive cloud-pull recall from the 13th Chamber knowledge store (Drive + Notion), bounded & fallback-safe.
-  const cloudRecallPromise = casual ? Promise.resolve([]) : recallKnowledgeHits(prompt, 3).catch(() => []);
+  // Owner-only: private Drive/Notion notes are recalled only when the request carries the owner key
+  // (checked server-side against NEXUS_OWNER_KEY). Everyone else gets no cloud recall.
+  let ownerRequest = false;
+  try {
+    ownerRequest = ownerApproved(req);
+  } catch {
+    ownerRequest = false;
+  }
+  const cloudRecallPromise = casual || !ownerRequest ? Promise.resolve([]) : recallKnowledgeHits(prompt, 3).catch(() => []);
   // Topic-triggered selective evolution recall: only strongly relevant cards are added.
   await diskRefresh;
   scheduleCodexSync();
