@@ -29,7 +29,8 @@ import { ownerApproved } from "./_lib/owner.mjs";
 import * as selfEdit from "./_lib/self-edit.mjs";
 import { checkClaims } from "./_lib/claim-check.mjs";
 import { checkedArithmetic } from "./_lib/arithmetic.mjs";
-import { getBreaker } from "./_lib/circuit-breaker.mjs";
+import { getBreaker, PRIMARY_BREAKER_OPTS } from "./_lib/circuit-breaker.mjs";
+import { qai2Bases, warmupQai2 } from "./_lib/qai2-warmup.mjs";
 import { isCasualChatPrompt, REPLY_STYLE_RULE, SAFETY_INVARIANT_RULE } from "./_lib/reply-style.mjs";
 
 const CHAT_VERSION = "21.3.0";
@@ -38,12 +39,12 @@ const DEFAULT_OLLAMA_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL 
 const DEEP_OLLAMA_MODEL = process.env.QAI2_DEEP_MODEL || process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const RACE_MS = 52000;
 const PRIMARY_MS = 35000;
-const QAI2_DEFAULT = "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run";
+const QAI2_DEFAULT = "https://emprrac1--qai-service-ollamamultiserver-serve.us-east.modal.run";
 
 export const config = { maxDuration: 60 };
 
 // Runtime upgrade: per-engine circuit breakers (generic labels only).
-const primaryBreaker = getBreaker("primary");
+const primaryBreaker = getBreaker("primary", PRIMARY_BREAKER_OPTS);
 const backupBreaker = getBreaker("backup");
 const diskRefresh = refreshEvolutionCardsFromStore().catch(() => null);
 
@@ -141,7 +142,7 @@ const SYSTEM_PROMPT =
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Nexus-Code,X-Nexus-Secret,X-Nexus-Owner-Key");
 }
 
@@ -172,11 +173,7 @@ function extractQai2Reply(data) {
 }
 
 async function callPrimary(prompt, history, model, signal, sysExtra = "") {
-  const bases = [];
-  const api = (process.env.QAI2_API_URL || process.env.QAI2_BASE || "").replace(/\/$/, "");
-  const ollama = (process.env.OLLAMA_HOST || "").replace(/\/$/, "");
-  if (api) bases.push(api);
-  if (ollama && ollama !== api) bases.push(ollama);
+  const bases = qai2Bases();
   if (!bases.length) bases.push(QAI2_DEFAULT);
 
   const messages = [
@@ -202,7 +199,10 @@ async function callPrimary(prompt, history, model, signal, sysExtra = "") {
       if (!resp.ok) continue;
       const reply = extractQai2Reply(await resp.json());
       if (reply) return {reply,engine:"qai2-v21",model,fallback_used:false,version:CHAT_VERSION};
-    } catch { signal.throwIfAborted(); }
+    } catch (err) {
+      signal.throwIfAborted();
+      if (err?.name === "AbortError" || err?.name === "TimeoutError") throw err;
+    }
   }
   throw new Error("QAI2 did not answer");
 }
@@ -537,6 +537,11 @@ export default async function handler(req, res) {
   if (op === "qlang") return handleQLang(req, res);
   if (op === "self-edit") return handleSelfEdit(req, res);
   if (op === "codex-memory") return handleCodexMemory(req, res);
+  if (op === "warmup") {
+    if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+    const warm = await warmupQai2({ timeoutMs: 40000 });
+    return res.status(200).json({ ok: true, warm: Boolean(warm.ok), version: CHAT_VERSION });
+  }
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   let body;
@@ -683,11 +688,17 @@ export default async function handler(req, res) {
   const deadline = body.fallback === false ? budget : AbortSignal.any([budget, AbortSignal.timeout(PRIMARY_MS)]);
   const errors = [];
   let out;
+  // Wake scale-to-zero QAI2 in parallel; do not block the reply on the ping.
+  void warmupQai2({ timeoutMs: 40000 });
   try {
-    out = await primaryBreaker.exec(() => callPrimary(prompt, history, model, deadline, sysWithRecall + visitor));
+    out = await primaryBreaker.exec(() => callPrimary(prompt, history, model, deadline, sysWithRecall + visitor), {
+      timeoutMs: PRIMARY_MS,
+      isTimeout: (err) => deadline.aborted || err?.name === "AbortError" || err?.name === "TimeoutError",
+    });
   } catch (err) {
     errors.push(err?.name === "CircuitOpenError" ? "qai2: primary circuit is open" :
       deadline.aborted ? "qai2: timed out" : "qai2: unavailable");
+    void warmupQai2({ timeoutMs: 40000 });
     if (body.fallback === false || budget.aborted) {
       return res.status(503).json({error:"QAI2 unavailable; no backup attempted", version:CHAT_VERSION, errors});
     }

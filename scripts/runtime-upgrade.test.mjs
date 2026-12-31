@@ -13,7 +13,8 @@ import {
   _setEvolutionCardsForTest,
 } from "../api/_lib/evolution-recall.mjs";
 import { checkClaims, TSIRELSON } from "../api/_lib/claim-check.mjs";
-import { createBreaker, getBreaker, resetBreakers, CircuitOpenError } from "../api/_lib/circuit-breaker.mjs";
+import { createBreaker, getBreaker, resetBreakers, CircuitOpenError, PRIMARY_BREAKER_OPTS } from "../api/_lib/circuit-breaker.mjs";
+import { resetWarmupForTest } from "../api/_lib/qai2-warmup.mjs";
 import chat from "../api/chat.js";
 import health from "../api/health.js";
 import { leaksPrivateSurface } from "../api/_lib/public-surface.mjs";
@@ -273,6 +274,30 @@ test("timeouts count as failures", async () => {
   assert.equal(b.stats().timeouts, 1);
 });
 
+test("primary cold-start timeouts do not open the circuit", async () => {
+  const b = createBreaker("t-cold", { ...PRIMARY_BREAKER_OPTS });
+  await assert.rejects(b.exec(async () => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); }));
+  await assert.rejects(b.exec(async () => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); }));
+  assert.equal(b.stats().state, "closed");
+  assert.equal(b.stats().timeouts, 2);
+  assert.equal(await b.exec(async () => "warm"), "warm");
+  assert.equal(b.stats().state, "closed");
+});
+
+test("primary hard failures still open, then half-open after the short cooldown", async () => {
+  let t = 0;
+  const b = createBreaker("t-hard", { ...PRIMARY_BREAKER_OPTS, now: () => t });
+  b.recordFailure();
+  b.recordFailure();
+  assert.equal(b.stats().state, "open");
+  t = 7999;
+  assert.equal(b.stats().state, "open");
+  t = 8000;
+  assert.equal(b.stats().state, "half-open");
+  assert.equal(await b.exec(async () => "ok"), "ok");
+  assert.equal(b.stats().state, "closed");
+});
+
 // ---------------------------------------------------------------- integration
 function mkRes() {
   const r = { code: 0, body: null, headers: {} };
@@ -314,6 +339,7 @@ test.beforeEach(() => {
   delete process.env.QAI2_BASE;
   delete process.env.OLLAMA_HOST;
   resetBreakers();
+  resetWarmupForTest();
 });
 test.afterEach(() => { globalThis.fetch = realFetch; });
 
@@ -386,7 +412,7 @@ test("chat: dead primary opens the circuit after 2 failures, then is skipped ins
   assert.equal(res.body.reply, "backup reply");
   assert.ok(dt < 1000, "open-circuit request took " + dt + "ms");
   const duringOpen = seen.slice(before);
-  assert.equal(duringOpen.filter((s) => !isGem(s.url)).length, 0, "primary must not be called while open");
+  assert.equal(duringOpen.filter((s) => !isGem(s.url) && !s.url.includes("/healthz")).length, 0, "primary chat must not be called while open");
   assert.ok(duringOpen.some((s) => isGem(s.url)), "backup answered while primary circuit was open");
   assert.ok(dt < 50, "open-circuit request should be fast, took " + dt + "ms");
   assert.ok(getBreaker("primary").stats().short_circuits >= 1, "open circuit recorded a short-circuit");
@@ -397,6 +423,43 @@ test("chat: dead primary opens the circuit after 2 failures, then is skipped ins
   await health({}, h);
   assert.equal(h.body.runtime.circuit_breakers.engines.primary.state, "open");
   assert.ok(h.body.runtime.circuit_breakers.engines.primary.failures >= 2);
+});
+
+test("chat: a primary timeout falls back once, then the next request still tries QAI2", async () => {
+  let primaryCalls = 0;
+  mockFetch((u) => {
+    if (u.includes("/healthz")) return json({ ok: true });
+    if (isGem(u)) return gemOk("backup reply");
+    primaryCalls += 1;
+    if (primaryCalls === 1) {
+      const err = new Error("aborted");
+      err.name = "AbortError";
+      throw err;
+    }
+    return qaiOk("primary reply");
+  });
+  const first = await call({ prompt: "cold start" });
+  assert.equal(first.code, 200);
+  assert.equal(first.body.fallback_used, true);
+  assert.equal(getBreaker("primary").stats().state, "closed");
+  const second = await call({ prompt: "now warm" });
+  assert.equal(second.code, 200);
+  assert.equal(second.body.engine, "qai2-v21");
+  assert.equal(second.body.fallback_used, false);
+  assert.equal(second.body.reply, "primary reply");
+  assert.equal(getBreaker("primary").stats().state, "closed");
+  assert.equal(second.body.errors.some((e) => /circuit is open/.test(e)), false);
+});
+
+test("chat: warmup op pings healthz and does not leak the upstream host", async () => {
+  mockFetch((u) => (u.includes("/healthz") ? json({ ok: true }) : json({}, 503)));
+  const res = mkRes();
+  await chat({ method: "GET", headers: {}, query: { op: "warmup" }, url: "/api/chat?op=warmup", body: {} }, res);
+  assert.equal(res.code, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.warm, true);
+  assert.equal(leaksPrivateSurface(res.body), false);
+  assert.ok(seen.some((s) => s.url.includes("/healthz")));
 });
 
 test("chat: after cooldown the primary is probed again and closes on success", async () => {

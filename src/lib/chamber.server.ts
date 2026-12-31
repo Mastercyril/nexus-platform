@@ -18,7 +18,7 @@ if (typeof window !== "undefined") {
   throw new Error("Chamber engine is server-only");
 }
 
-const QAI2_BASE = (process.env.QAI2_BASE || "https://mastercyril--qai-service-ollamamultiserver-serve.modal.run").replace(/\/$/, "");
+const QAI2_BASE = (process.env.QAI2_BASE || process.env.QAI2_API_URL || "https://emprrac1--qai-service-ollamamultiserver-serve.us-east.modal.run").replace(/\/$/, "");
 const QAI2_MODEL = process.env.QAI2_MODEL || process.env.OLLAMA_MODEL || "josephdougherty483/qai2";
 const RACE_MS = 52000;
 const PRIMARY_MS = 35000;
