@@ -10,7 +10,14 @@
  * dead upstream. Latency stats: EWMA, p50, p95 over a sliding window, counts.
  */
 
-export const DEFAULTS = Object.freeze({ failureThreshold: 2, cooldownMs: 30000, window: 50, ewmaAlpha: 0.3 });
+export const DEFAULTS = Object.freeze({ failureThreshold: 2, cooldownMs: 30000, window: 50, ewmaAlpha: 0.3, timeoutOpens: true });
+
+/** Primary QAI2: cold-start timeouts must not pin the circuit open. Hard failures still trip it, then recover quickly. */
+export const PRIMARY_BREAKER_OPTS = Object.freeze({
+  failureThreshold: 2,
+  cooldownMs: 8000,
+  timeoutOpens: false,
+});
 
 const registry = new Map();
 
@@ -78,10 +85,18 @@ export function createBreaker(name, opts = {}) {
   function onFailure(ms, err, timedOut) {
     s.failures += 1;
     if (timedOut) s.timeouts += 1;
-    s.consecutiveFailures += 1;
     s.lastFailureAt = now();
     s.lastError = timedOut ? "timeout" : "error";
     recordLatency(ms);
+    // A scale-to-zero cold start can exceed the primary deadline. Count it, but
+    // do not open (or re-open) the circuit: the next request should try QAI2 again.
+    const timeoutHoldsClosed = Boolean(timedOut) && cfg.timeoutOpens === false;
+    if (timeoutHoldsClosed) {
+      if (s.state === "half-open") s.state = "closed";
+      s.probeInFlight = false;
+      return;
+    }
+    s.consecutiveFailures += 1;
     if (s.state === "half-open" || s.consecutiveFailures >= cfg.failureThreshold) {
       s.state = "open";
       s.openedAt = now();
@@ -157,6 +172,8 @@ export function createBreaker(name, opts = {}) {
         samples: s.samples.length,
         retry_in_ms: s.state === "open" ? Math.max(0, Math.round(cfg.cooldownMs - (now() - s.openedAt))) : 0,
         last_error: s.lastError,
+        cooldown_ms: cfg.cooldownMs,
+        timeout_opens: cfg.timeoutOpens !== false,
       };
     },
     reset() {

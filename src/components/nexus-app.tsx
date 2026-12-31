@@ -198,6 +198,10 @@ export function NexusApp() {
   }
 
   useEffect(() => {
+    void fetch("/api/chat?op=warmup").catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     const p = load(scoped(PREFS), { speak: false, fallback: true, voice: "", spoken: "joseph" as "joseph" | "fast", lang: "en-US", assist: false, selfEvolve: true, mode: "fast" as RouteMode });
     setSelfEvolve(p.selfEvolve !== false);
     setSpeakOn(!!p.speak);

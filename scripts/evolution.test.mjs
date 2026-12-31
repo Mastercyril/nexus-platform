@@ -157,10 +157,11 @@ test("website and public chat each need one primary request on success, no backu
   await chat({ method: "POST", headers: {}, body: input }, res);
   assert.equal(res.data.escort, "technical");
   assert.equal(res.data.fallback_used, false);
-  assert.equal(calls.length, 2);
+  const primaryCalls = () => calls.filter((url) => /\/(api\/chat|v1\/chat\/completions)$/.test(url));
+  assert.equal(primaryCalls().length, 2);
   offline = true;
   await chat({ method: "POST", headers: {}, body: { ...input, fallback: false } }, res);
   assert.equal(res.code, 503);
   assert.equal((await chamberChat({ ...input, fallback: false })).ok, false);
-  assert.ok(calls.every((url) => /\/(api\/chat|v1\/chat\/completions)$/.test(url)));
+  assert.ok(calls.every((url) => /\/(api\/chat|v1\/chat\/completions|healthz)$/.test(url)));
 });

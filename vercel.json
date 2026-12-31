@@ -14,6 +14,9 @@
     { "source": "/api/qlink", "destination": "/api/chat?op=qlink" },
     { "source": "/api/qlink/", "destination": "/api/chat?op=qlink" },
     { "source": "/api/qlink/tts", "destination": "/api/chat?op=tts" },
+    { "source": "/api/sync", "destination": "/api/memory?op=sync" },
+    { "source": "/api/sync/", "destination": "/api/memory?op=sync" },
+    { "source": "/api/warmup", "destination": "/api/chat?op=warmup" },
     { "source": "/mcp", "destination": "/api/mcp" }
   ],
   "redirects": [
