@@ -1070,6 +1070,9 @@ export function NexusApp() {
           <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href={QUANTUM} target="_blank" rel="noreferrer">
             Quantum
           </a>
+          <a className="rounded-full px-2.5 py-2 text-[13px] font-semibold text-accent hover:bg-white/5" href="/app">
+            Get the App
+          </a>
           <a className="rounded-full px-2.5 py-2 text-[13px] text-muted hover:bg-white/5 hover:text-accent" href="/download">
             Download
           </a>
@@ -1097,6 +1100,9 @@ export function NexusApp() {
           <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => setMenu((v) => !v)}>
             Options {menu ? "▴" : "▾"}
           </button>
+          <a className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" href="/app">
+            Get the App
+          </a>
         </div>
         <div className="text-xs text-muted" role="status">
           {studioBusy ? "A picture or clip is rendering. Chat stays available." : "Ask in the chat for a picture or a clip."}
@@ -1146,6 +1152,7 @@ export function NexusApp() {
               <MenuBtn onClick={() => { setMenu(false); listen("composer"); }}>Talk</MenuBtn>
             </Group>
             <Group title="INSTALL">
+              <a className="rounded-lg border border-accent/80 bg-accent/10 px-2.5 py-2 text-left text-xs font-semibold text-accent" href="/app">Get the App</a>
               <InstallNexusButton className="w-full rounded-lg border border-line px-2.5 py-2 text-left text-xs font-semibold" />
               <a className="rounded-lg border border-[#2e2e46] bg-white/5 px-2.5 py-2 text-left text-xs font-semibold text-[#cfcfe0]" href="/download">Download</a>
             </Group>
@@ -1214,6 +1221,12 @@ export function NexusApp() {
                   </button>
                 ))}
               </div>
+              <a
+                className="rounded-full border border-accent/60 bg-accent/10 px-3.5 py-2 text-[13px] font-semibold text-accent hover:bg-accent/15"
+                href="/app"
+              >
+                Get the App
+              </a>
               <p className="text-[13px] text-muted">
                 <a className="text-accent" href={QUANTUM} target="_blank" rel="noreferrer">
                   Quantum Calculator
