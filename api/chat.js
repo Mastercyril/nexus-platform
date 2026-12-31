@@ -21,7 +21,7 @@ import { noteGap } from "./_lib/gaps.mjs";
 import { extractMultimodal, geminiContents, gatewayMessages } from "./_lib/multimodal.mjs";
 import { recallForPrompt, recallMeta, refreshEvolutionCardsFromStore } from "./_lib/evolution-recall.mjs";
 import { loadRecord, blobStore } from "./_lib/private-store.mjs";
-import { appendHistory, logUsage, recentHistory, similarFacts, storeFactVectors } from "./_lib/durable-features.mjs";
+import { appendHistory, knowledgeContextBlock, logUsage, recallKnowledgeHits, recentHistory, similarFacts, storeFactVectors } from "./_lib/durable-features.mjs";
 import { recallCodexForPrompt, codexRecallMeta, scheduleCodexSync } from "./_lib/codex-recall.mjs";
 import { encodePromptContext } from "./_lib/bit-encode.mjs";
 import { qlangTool } from "./_lib/qlang/index.mjs";
@@ -658,13 +658,17 @@ export default async function handler(req, res) {
   const casual = isCasualChatPrompt(prompt);
   const plan = escort(prompt, graph.policy);
   const sysExtra = (casual ? "" : qgenesisPreamble(route) + "\n" + plan.hint) + knowledge;
+  // Additive cloud-pull recall from the 13th Chamber knowledge store (Drive + Notion), bounded & fallback-safe.
+  const cloudRecallPromise = casual ? Promise.resolve([]) : recallKnowledgeHits(prompt, 3).catch(() => []);
   // Topic-triggered selective evolution recall: only strongly relevant cards are added.
   await diskRefresh;
   scheduleCodexSync();
   const recall = casual ? { triggered: false, cards: [], block: "", threshold: 0 } : safeRecall(prompt);
   const codex = casual ? { triggered: false, cards: [], block: "", threshold: 0 } : safeCodexRecall(prompt);
   recall.codex = codex;
-  const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "") + (codex.triggered ? codex.block : "") + (encoded.triggered ? encoded.block : "");
+  const cloudHits = await cloudRecallPromise;
+  const cloudBlock = knowledgeContextBlock(cloudHits);
+  const sysWithRecall = sysExtra + (recall.triggered ? recall.block : "") + (codex.triggered ? codex.block : "") + cloudBlock + (encoded.triggered ? encoded.block : "");
   body.__prompt = prompt;
 
   const budget = AbortSignal.timeout(RACE_MS);
@@ -697,7 +701,8 @@ export default async function handler(req, res) {
     ...out,qgenesis:qgMeta,strategy:plan.strategy,score,recalledIds:graph.ids,
   }) : {saved:false};
   const payload = {...enriched,qgenesis:qgMeta,audit,errors,memory:saved.saved,
-    escort:plan.strategy,score,policyAction:saved.action};
+    escort:plan.strategy,score,policyAction:saved.action,
+    cloud_recall:{count:cloudHits.length,sources:cloudHits.map((h)=>({source:h.source,title:h.title,id:h.id}))}};
   try {
     const elapsed = Date.now() - startedAt;
     const writes = [logUsage({
