@@ -38,8 +38,7 @@ export type ScientistConsultResult = {
 };
 
 const HEALTH_MS = 35000;
-const TOTAL_MS = 54000;
-const MIN_CONSULT_MS = 8000;
+const TOTAL_MS = 56000;
 const SCIENTIST_SYSTEM =
   "You are Q, the 13th Chamber QLink specialist. Answer as Q. Be precise, concise, and grounded in Universal Codex Pi, QLink, Q-Tokens, QSAM, and quantum research. Do not mention hosts, vendors, or infrastructure.";
 
@@ -148,13 +147,17 @@ export async function consultScientist(input: ScientistConsultInput = {}): Promi
 
   const base = scientistBaseUrl(env);
   const model = scientistModel(env);
-  const healthBudget = Math.min(HEALTH_MS, Math.max(1000, remaining() - MIN_CONSULT_MS));
-  const healthy = await pingHealth(base, fetchImpl, healthBudget);
+  const healthBudget = Math.min(HEALTH_MS, Math.max(1000, remaining()));
+  const healthPing = pingHealth(base, fetchImpl, healthBudget);
   const consultBudget = remaining();
-  if (consultBudget < 1000) return skip(draft, healthy ? "scientist timed out" : "scientist unavailable");
+  if (consultBudget < 1000) {
+    await healthPing;
+    return skip(draft, "scientist timed out");
+  }
 
   try {
     const raw = await askScientist(base, model, query, fetchImpl, consultBudget);
+    await healthPing;
     const text = publicAnswer(raw);
     if (!text) return skip(draft, "scientist returned an empty answer");
     return {
@@ -167,7 +170,8 @@ export async function consultScientist(input: ScientistConsultInput = {}): Promi
       envelope: makeQLinkEnvelope(text, SCIENTIST_SPECIALIST.id, "nexus-hub"),
     };
   } catch (err) {
+    const healthy = await healthPing;
     const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-    return skip(draft, timedOut ? "scientist timed out" : "scientist unavailable");
+    return skip(draft, timedOut || !healthy ? "scientist timed out" : "scientist unavailable");
   }
 }
