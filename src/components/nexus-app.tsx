@@ -47,6 +47,7 @@ type Session = { id: number; title: string; turns: { role: Role; text: string }[
 const QUANTUM = "/quantum/";
 const GAMES = "/game-maker/";
 const BUILDER = "/game-builder/index.html";
+const APP_TEST = "https://play.google.com/apps/testing/com.aistudio.quantumnexus.qxchamber";
 const PREFS = "prefs";
 const FACTS = "facts";
 const HISTORY = "history";
@@ -1097,6 +1098,14 @@ export function NexusApp() {
           <button type="button" className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent" onClick={() => setMenu((v) => !v)}>
             Options {menu ? "▴" : "▾"}
           </button>
+          <a
+            className="rounded-lg border border-accent/80 bg-accent/10 px-3 py-2 text-[12px] font-bold text-accent hover:bg-accent/20"
+            href={APP_TEST}
+            target="_blank"
+            rel="noopener"
+          >
+            Get the App
+          </a>
         </div>
         <div className="text-xs text-muted" role="status">
           {studioBusy ? "A picture or clip is rendering. Chat stays available." : "Ask in the chat for a picture or a clip."}
@@ -1207,6 +1216,14 @@ export function NexusApp() {
             <div className="m-auto flex max-w-lg flex-col items-center gap-3 px-2 text-center">
               <h1 className="text-2xl font-semibold tracking-tight">What can I help with?</h1>
               <p className="text-[13px] text-muted">Nexus · QAI2 v21 · foundation chat</p>
+              <a
+                className="rounded-lg border border-accent/80 bg-accent/10 px-3.5 py-2 text-[13px] font-bold text-accent hover:bg-accent/20"
+                href={APP_TEST}
+                target="_blank"
+                rel="noopener"
+              >
+                Get the App
+              </a>
               <div className="flex flex-wrap justify-center gap-2">
                 {["encode ATGCCGTAA", "What is 13th Chamber?", "Write a Python function to reverse a string"].map((c) => (
                   <button key={c} type="button" className="rounded-full border border-line bg-surface px-3.5 py-2 text-[13px] hover:border-accent" onClick={() => void runTurn(c)}>
