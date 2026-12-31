@@ -377,29 +377,54 @@ async function callMultimodal(prompt, history, media, sysExtra = "") {
 }
 
 async function handleQLink(req, res) {
-  if (process.env.QLINK_EXTERNAL_REVIEW !== "1") {
-    return res.status(200).json({ok:true,skipped:true,consulted:false,text:String(req.body?.draft || "")});
+  const rawBody = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body || "{}"); } catch { return {}; } })() : (req.body || {});
+  const body = rawBody && typeof rawBody === "object" ? rawBody : {};
+  const draft = String(body.draft || "");
+  if (req.method !== "POST") {
+    return res.status(200).json({ ok: true, skipped: true, consulted: false, text: draft, reason: "POST required" });
   }
-  if (req.method !== "POST") return res.status(401).json({ ok: false });
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-  const code = String(req.headers["x-nexus-code"] || "");
-  const secret = String(req.headers["x-nexus-secret"] || "");
   try {
-    const { consultQLink } = await import("./_lib/qlink/bridge.server.mjs");
-    const result = await consultQLink({
-      draft: String(body.draft || ""),
-      userText: String(body.userText || ""),
-      identity: { code, secret },
-    });
+    const { consultScientist } = await import("./_lib/qlink/scientist.server.mjs");
+    const specialist = await consultScientist({ body, draft, env: process.env });
+    if (specialist.consulted) {
+      return res.status(200).json({
+        ok: true,
+        skipped: false,
+        consulted: true,
+        text: specialist.text,
+        label: specialist.label || "",
+        specialist: specialist.specialist,
+        envelope: specialist.envelope,
+      });
+    }
+    if (process.env.QLINK_EXTERNAL_REVIEW === "1") {
+      const code = String(req.headers["x-nexus-code"] || "");
+      const secret = String(req.headers["x-nexus-secret"] || "");
+      const { consultQLink } = await import("./_lib/qlink/bridge.server.mjs");
+      const result = await consultQLink({
+        draft,
+        userText: String(body.userText || body.prompt || body.message || ""),
+        identity: { code, secret },
+      });
+      if (result.consulted) {
+        return res.status(200).json({
+          ok: true,
+          skipped: Boolean(result.skipped),
+          consulted: result.consulted,
+          text: result.text,
+          label: result.label || "",
+        });
+      }
+    }
     return res.status(200).json({
       ok: true,
-      skipped: Boolean(result.skipped),
-      consulted: result.consulted,
-      text: result.text,
-      label: result.label || "",
+      skipped: true,
+      consulted: false,
+      text: specialist.text || draft,
+      reason: specialist.reason || "scientist unavailable",
     });
   } catch {
-    return res.status(200).json({ ok: true, skipped: true, consulted: false, text: String(body.draft || "") });
+    return res.status(200).json({ ok: true, skipped: true, consulted: false, text: draft, reason: "scientist unavailable" });
   }
 }
 

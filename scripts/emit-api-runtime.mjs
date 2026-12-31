@@ -25,7 +25,10 @@ const FILES = [
   ["src/lib/qlink/sanitize.ts", "api/_lib/qlink/sanitize.mjs"],
   ["src/lib/qlink/synthesize.ts", "api/_lib/qlink/synthesize.mjs"],
   ["src/lib/qlink/trigger.ts", "api/_lib/qlink/trigger.mjs"],
+  ["src/lib/qlink/specialists.ts", "api/_lib/qlink/specialists.mjs"],
+  ["src/lib/qlink/envelope.ts", "api/_lib/qlink/envelope.mjs"],
   ["src/lib/qlink/bridge.server.ts", "api/_lib/qlink/bridge.server.mjs"],
+  ["src/lib/qlink/scientist.server.ts", "api/_lib/qlink/scientist.server.mjs"],
   ["src/lib/qlink/tts.server.ts", "api/_lib/qlink/tts.server.mjs"],
 ];
 

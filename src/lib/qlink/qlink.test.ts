@@ -7,9 +7,12 @@ import { blobWriteHeaders, decideAccess, hashSecret, memoryMap, secretMatches } 
 import { leaksPrivateSurface, publicHealth, redactPublic } from "../public-surface.ts";
 import { addFact, loadBank } from "../memory-bank.ts";
 import { consultQLink } from "./bridge.server.ts";
+import { makeQLinkEnvelope, sha256Hex } from "./envelope.ts";
 import { geminiGenerateBody, mapModelId } from "./models.ts";
 import { sanitizeInbound, sanitizeOutbound } from "./sanitize.ts";
-import { shouldConsultQLink } from "./trigger.ts";
+import { consultScientist } from "./scientist.server.ts";
+import { SCIENTIST_SPECIALIST, scientistBaseUrl } from "./specialists.ts";
+import { qlinkQueryFromBody, shouldConsultQLink, shouldConsultScientist } from "./trigger.ts";
 import { EVOLVE_INTERVAL_MS, EVOLVE_JITTER_MS, evolveJitterMs, isEvolveDue, nextEvolveAt } from "./wake.ts";
 import { bandsFromBytes, mouthFromAnalyser, rankVoices, smoothMouth } from "./voice.ts";
 import { wpCreatePayload, wpMemoryEnabled } from "../engines/wp-memory.ts";
@@ -18,6 +21,16 @@ const codeA = "a".repeat(32);
 const codeB = "b".repeat(32);
 const secretA = "c".repeat(64);
 const secretB = "d".repeat(64);
+
+test("asking QLink or a scientist-domain question consults the specialist", () => {
+  assert.equal(shouldConsultScientist({ userText: "What is QLink?", draft: "", askedQLink: true }).consult, true);
+  assert.equal(shouldConsultScientist({ userText: "Explain Universal Codex Pi", draft: "" }).reason, "scientist domain");
+  assert.equal(shouldConsultScientist({ userText: "Please ask QLink about Q-Tokens", draft: "" }).reason, "asked qlink");
+  assert.equal(shouldConsultScientist({ userText: "", draft: "" }).reason, "no query");
+  assert.equal(qlinkQueryFromBody({ prompt: "What is QSAM?" }), "What is QSAM?");
+  assert.equal(scientistBaseUrl({}).includes("qai2-scientist"), true);
+  assert.equal(SCIENTIST_SPECIALIST.id, "scientist");
+});
 
 test("Q-Link consults for research, math, current facts, hedges, and check-online", () => {
   assert.equal(shouldConsultQLink({ userText: "Research the history of tides", draft: "Tides follow the moon." }).reason, "research");
@@ -58,6 +71,54 @@ test("Gemini 4 requests omit temperature and thinking_budget", () => {
   assert.equal(packed.includes("thinkingBudget"), false);
   assert.equal((hydrogen.generationConfig?.thinkingConfig as { thinkingLevel?: string }).thinkingLevel, "medium");
   assert.equal(carbon.generationConfig, undefined);
+});
+
+test("scientist consult wraps a live answer in the QLink envelope", async () => {
+  const seen: string[] = [];
+  const result = await consultScientist({
+    body: { prompt: "What is Universal Codex Pi and QLink?" },
+    env: { QLINK_SCIENTIST_URL: "https://scientist.example" },
+    fetchImpl: async (url) => {
+      seen.push(String(url));
+      if (String(url).endsWith("/healthz")) return Response.json({ ok: true });
+      return Response.json({
+        message: { content: "Universal Codex Pi maps bits to Q-Token angles for QLink." },
+      });
+    },
+  });
+  assert.equal(result.consulted, true);
+  assert.equal(result.skipped, false);
+  assert.equal(result.specialist?.id, "scientist");
+  assert.equal(result.specialist?.name, "Q — QLink Scientist");
+  assert.match(result.text, /Universal Codex Pi/);
+  assert.equal(result.envelope?.protocol, "qlink-qtoken");
+  assert.equal(result.envelope?.from, "scientist");
+  assert.equal(result.envelope?.payload_sha256, sha256Hex(result.text));
+  assert.equal(seen.some((url) => url.endsWith("/healthz")), true);
+  assert.equal(seen.some((url) => url.endsWith("/api/chat")), true);
+  assert.equal(JSON.stringify(result).includes("modal.run"), false);
+});
+
+test("scientist timeout falls back to the safe skip shape", async () => {
+  const result = await consultScientist({
+    body: { userText: "What is QLink?" },
+    env: { QLINK_SCIENTIST_URL: "https://scientist.example" },
+    fetchImpl: async () => {
+      throw Object.assign(new Error("timed out"), { name: "TimeoutError" });
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.consulted, false);
+  assert.equal(result.skipped, true);
+  assert.equal(result.reason, "scientist timed out");
+});
+
+test("Q-Token envelope hashes the specialist payload", () => {
+  const envelope = makeQLinkEnvelope("QLink answer", "scientist");
+  assert.equal(envelope.protocol, "qlink-qtoken");
+  assert.equal(envelope.payload, "QLink answer");
+  assert.equal(envelope.payload_sha256, sha256Hex("QLink answer"));
+  assert.ok(envelope.qtoken_words.length >= 1);
 });
 
 test("lane failure returns the QAI2 draft", async () => {
