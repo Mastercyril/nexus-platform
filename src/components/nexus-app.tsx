@@ -1155,6 +1155,9 @@ export function NexusApp() {
               <MenuBtn onClick={() => { setMenu(false); listen("composer"); }}>Talk</MenuBtn>
             </Group>
             <Group title="INSTALL">
+              <a data-testid="link-nexus-one" href="/download#nexus-one" className="flex items-center justify-between gap-2 rounded-lg border border-accent/60 px-2.5 py-2 text-left text-xs font-semibold text-accent hover:bg-accent/10">
+                Nexus One <span className="text-[11px]">Experimental</span>
+              </a>
               <InstallNexusButton className="w-full rounded-lg border border-line px-2.5 py-2 text-left text-xs font-semibold" />
               <a className="rounded-lg border border-[#2e2e46] bg-white/5 px-2.5 py-2 text-left text-xs font-semibold text-[#cfcfe0]" href="/download">Download</a>
             </Group>
