@@ -26,6 +26,38 @@ async function rpc(body, headers = {}) {
 const call = (name, args, headers) =>
   rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, headers);
 
+test("nexus_chat allows a cold start and shares one deadline across QAI2 formats", async (t) => {
+  const controller = new AbortController();
+  const timeout = t.mock.method(AbortSignal, "timeout", () => controller.signal);
+  const signals = [];
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    signals.push(init.signal);
+    if (signals.length === 1) return Response.json({}, { status: 404 });
+    return Response.json({ choices: [{ message: { content: "ready" } }] });
+  });
+  const out = await call("nexus_chat", { prompt: "hello" });
+  assert.equal(out.value.result.structuredContent.text, "ready");
+  assert.deepEqual(timeout.mock.calls.map((c) => c.arguments[0]), [90_000]);
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every((s) => s === controller.signal));
+});
+
+test("nexus_chat does not retry or return stale content after the response deadline", async (t) => {
+  const controller = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => controller.signal);
+  const network = t.mock.method(globalThis, "fetch", async () => ({
+    ok: true,
+    async json() {
+      controller.abort(new DOMException("deadline reached", "TimeoutError"));
+      return { message: { content: "stale" } };
+    },
+  }));
+  const out = await call("nexus_chat", { prompt: "hello" });
+  assert.equal(out.value.error.code, -32000);
+  assert.equal(out.value.error.message, "deadline reached");
+  assert.equal(network.mock.callCount(), 1);
+});
+
 test("/mcp is a rewrite, so POST clients never see a redirect", () => {
   const cfg = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
   assert.ok(cfg.rewrites.some((r) => r.source === "/mcp" && r.destination === "/api/mcp"));
