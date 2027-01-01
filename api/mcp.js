@@ -48,18 +48,22 @@ const TOOLS = [
 ];
 
 async function qai2Chat(prompt, system) {
+  // One cold-start budget for both formats; leave other MCP tools' limits alone.
+  const budget = AbortSignal.timeout(90_000);
   const messages = [
     { role: "system", content: system || "You are QAI2 v21 for Quantum Nexus / 13th Chamber LLC." },
     { role: "user", content: String(prompt).slice(0, 28000) },
   ];
   for (const url of [`${QAI2_BASE}/api/chat`, `${QAI2_BASE}/v1/chat/completions`]) {
+    budget.throwIfAborted();
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: QAI2_MODEL, stream: false, messages }),
-      signal: AbortSignal.timeout(45000),
+      signal: budget,
     });
     const data = await res.json().catch(() => ({}));
+    budget.throwIfAborted();
     if (!res.ok) continue;
     const text = data.message?.content || data.choices?.[0]?.message?.content || data.reply || "";
     if (String(text).trim()) return String(text).trim();
